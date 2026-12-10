@@ -7,7 +7,7 @@ from dataclasses import dataclass
 import httpx
 
 from . import __version__
-from .auth import TokenAuth
+from .auth import Authenticator, OwnerToken
 from .bridge.actions import BrowserActions
 from .bridge.hub import AgentHub
 from .config import Settings
@@ -19,6 +19,7 @@ from .resolution.worker import ResolutionWorker
 from .resolution.youtube import YouTubeOEmbedResolver
 from .services.curation import CurationService, TriageService
 from .services.explore import ExploreService
+from .services.housekeeping import Housekeeper
 from .services.overview import SessionOverview
 from .services.playback import PlaybackTracker
 from .services.search import SearchService
@@ -32,7 +33,7 @@ USER_AGENT = f"Mozilla/5.0 (compatible; infocabulator/{__version__})"
 class Container:
     settings: Settings
     store: Store
-    auth: TokenAuth
+    auth: Authenticator
     hub: AgentHub
     search: SearchService
     explore: ExploreService
@@ -42,6 +43,7 @@ class Container:
     curation: CurationService
     triage: TriageService
     actions: BrowserActions
+    housekeeper: Housekeeper
     worker: ResolutionWorker
     http: httpx.AsyncClient
     instance_id: str
@@ -75,7 +77,9 @@ class Container:
         return cls(
             settings=settings,
             store=store,
-            auth=TokenAuth.load_or_create(settings.token_path),
+            auth=Authenticator(
+                OwnerToken.load_or_create(settings.token_path), store.devices, clock
+            ),
             hub=hub,
             search=search,
             explore=ExploreService(search),
@@ -84,7 +88,8 @@ class Container:
             playback=PlaybackTracker(store, clock, on_jobs_queued=worker.wake),
             curation=CurationService(store, clock),
             triage=TriageService(store),
-            actions=BrowserActions(store, hub),
+            actions=BrowserActions(store, hub, clock, settings.command_ttl_hours),
+            housekeeper=Housekeeper(store, clock, settings.stale_agent_hours),
             worker=worker,
             http=http,
             instance_id=store.instance_id(),

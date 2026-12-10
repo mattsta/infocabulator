@@ -123,3 +123,48 @@ def test_multi_tag_item_counts_once_at_shared_ancestor(library, clock):
     CurationService(library, clock).edit_item("yt:aaaaaaaaaaa", ItemEdit(add_tags=("learn/go",)))
     root = ExploreService(SearchService(library)).tree(parse_query(""), Dimension.TAG).root
     assert root.children["learn"].count == 2  # not 3
+
+
+@pytest.mark.parametrize(
+    ("host", "base"),
+    [
+        ("127.0.0.1", "127.0.0.1"),
+        ("192.168.1.20", "192.168.1.20"),
+        ("::1", "::1"),
+        ("localhost", "localhost"),
+        ("docs.example.com", "example.com"),
+        ("blog.example.co.uk", "example.co.uk"),
+        ("user.github.io", "user.github.io"),
+    ],
+)
+def test_base_domain_keeps_ip_addresses_whole(host, base):
+    from infocabulator.services.explore import _base_domain
+
+    assert _base_domain(host) == base
+
+
+def test_site_tree_for_local_addresses(store, clock):
+    SessionSync(store, clock).apply_snapshot(
+        agent(clock),
+        [
+            window(
+                "w",
+                ObservedTab("t1", 0, "http://127.0.0.1:8737/ui/tags", "Tags"),
+                ObservedTab("t2", 1, "http://[::1]:8000/x", "v6"),
+            )
+        ],
+    )
+    root = ExploreService(SearchService(store)).tree(parse_query(""), Dimension.SITE).root
+    assert set(root.children) == {"127.0.0.1", "::1"}
+    assert list(root.children["127.0.0.1"].children) == ["/ui"]
+
+
+def test_ago_wording():
+    from datetime import timedelta
+
+    from infocabulator.api.routes_ui import format_ago, format_ago_text
+
+    now = datetime.now(UTC)
+    assert format_ago_text(now) == "just now" and format_ago(now) == "now"
+    assert format_ago_text(now - timedelta(days=3)) == "3d ago"
+    assert format_ago_text(None) == "never"

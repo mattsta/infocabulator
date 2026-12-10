@@ -2,9 +2,9 @@
 {% for view in hit.placements %}
   {% set p = view.placement %}
   {% if view.window_open and p.agent_id in connected %}
-    {% with agent_id=p.agent_id, tab_uid=p.tab_uid, label=view.window_label ~ ' #' ~ (p.index + 1) %}{% include "_jump.html" %}{% endwith %}
+    {% with agent_id=p.agent_id, tab_uid=p.tab_uid, label=view.where ~ ' #' ~ (p.index + 1) %}{% include "_jump.html" %}{% endwith %}
   {% else %}
-    <span class="muted">{{ view.window_label }}{% if not view.window_open %} (closed){% endif %}</span>
+    <span class="muted">{{ view.where }}{% if not view.window_open %} (closed){% elif p.agent_id not in connected %} (offline){% endif %}</span>
   {% endif %}
 {% else %}
   <span class="muted">not open</span>

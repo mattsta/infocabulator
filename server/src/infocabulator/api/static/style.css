@@ -104,3 +104,9 @@ ul.leaf { list-style: none; margin: .2rem 0 .4rem; padding: 0; }
 ul.leaf li { padding: .1rem 0; }
 ul.leaf li.closed > a:first-child { color: var(--muted); }
 .badge.status-inbox { opacity: .45; }
+table.mini td { padding: .2rem .6rem .2rem 0; }
+label.check { display: inline-flex; gap: .3rem; align-items: center; font-weight: 400; }
+.newtoken { border: 1px solid var(--accent); border-radius: 8px; padding: .4rem 1rem; margin: 1rem 0; }
+.newtoken pre { background: var(--chip); padding: .6rem; border-radius: 6px; user-select: all; overflow-x: auto; }
+.flash.warn { color: var(--warn); }
+form.row input[name=name] { min-width: 16rem; }

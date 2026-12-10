@@ -1,6 +1,6 @@
 # 0007 — Multi-machine via one LAN hub server (hub-and-spoke)
 
-**Status:** Proposed (2026-12-10) — to be accepted when M4 starts
+**Status:** Accepted (2026-12-10, implemented in M4)
 
 ## Context
 The user wants browsers on several machines in the home network to report to one
@@ -27,6 +27,13 @@ Required safeguards before binding beyond localhost:
 
 Provenance: `hello` carries `machine_label` and `platform`; the server records
 remote address and first/last seen per agent, and item sightings per agent.
+
+## Implementation notes (M4)
+- Owner vs device decided per request from the peer address (`auth.Authenticator`);
+  uvicorn honours `X-Forwarded-For` only from loopback, so remote peers can't pose as local.
+- Device tokens: 32 random bytes, stored as SHA-256, `last_used_at` touched at most once a minute.
+- Offline delivery: an outbox table of serialized commands per browser, flushed after the
+  browser's first snapshot on reconnect; expired by the housekeeper.
 
 ## Consequences
 + Almost no domain/storage change: remote machines are just more agents.

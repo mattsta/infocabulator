@@ -123,4 +123,40 @@ MIGRATIONS: list[str] = [
     """
     ALTER TABLE views ADD COLUMN columns TEXT NOT NULL DEFAULT '';
     """,
+    # 6 — M4: machine provenance, sightings, paired devices, offline command outbox
+    """
+    ALTER TABLE agents ADD COLUMN machine TEXT NOT NULL DEFAULT '';
+    ALTER TABLE agents ADD COLUMN platform TEXT NOT NULL DEFAULT '';
+    ALTER TABLE agents ADD COLUMN remote_addr TEXT NOT NULL DEFAULT '';
+    ALTER TABLE agents ADD COLUMN first_seen_at TEXT;
+    UPDATE agents SET first_seen_at = last_seen_at;
+
+    CREATE TABLE item_sightings (
+        item_key      TEXT NOT NULL REFERENCES items(key) ON DELETE CASCADE,
+        agent_id      TEXT NOT NULL REFERENCES agents(agent_id) ON DELETE CASCADE,
+        first_seen_at TEXT NOT NULL,
+        last_seen_at  TEXT NOT NULL,
+        PRIMARY KEY (item_key, agent_id)
+    );
+    INSERT OR IGNORE INTO item_sightings (item_key, agent_id, first_seen_at, last_seen_at)
+        SELECT item_key, agent_id, min(seen_at), max(seen_at) FROM placements
+        GROUP BY item_key, agent_id;
+
+    CREATE TABLE devices (
+        name         TEXT PRIMARY KEY,
+        token_hash   TEXT NOT NULL UNIQUE,
+        created_at   TEXT NOT NULL,
+        last_used_at TEXT,
+        revoked_at   TEXT
+    );
+
+    CREATE TABLE outbox (
+        command_id  TEXT PRIMARY KEY,
+        agent_id    TEXT NOT NULL,
+        command     TEXT NOT NULL,
+        created_at  TEXT NOT NULL,
+        expires_at  TEXT NOT NULL
+    );
+    CREATE INDEX outbox_agent ON outbox(agent_id, created_at);
+    """,
 ]

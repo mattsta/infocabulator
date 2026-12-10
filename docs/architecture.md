@@ -138,9 +138,13 @@ status, window). `services/curation.py` holds human edits
 (status, priority, notes, user titles, tags, window names, views) and triage order.
 
 ## 5. Security
-Server binds to 127.0.0.1. A random token (data dir, mode 0600) is required as
+Server binds to 127.0.0.1 by default. Every request needs a token as
 `Authorization: Bearer`, `?token=` on the WebSocket, or an HttpOnly SameSite
-cookie set by `/ui/login`. Outbound requests: YouTube oEmbed and (configurable)
+cookie set by `/ui/login`:
+- the **owner token** (data dir, mode 0600) — accepted only from loopback;
+- **device tokens** (M4) — issued by pairing, stored as SHA-256, revocable,
+  usable from the network when the hub binds beyond loopback (ideally with TLS).
+Device management is owner-only. Outbound requests: YouTube oEmbed and (configurable)
 page-title fetches only. No cookies are sent to third-party sites.
 
 ## 6. Data directory

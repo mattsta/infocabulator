@@ -38,6 +38,8 @@ def build_archive(store: Store, clock: Clock = utcnow) -> Archive:
                 agent_id=agent.agent_id,
                 label=agent.label,
                 browser=agent.browser,
+                machine=agent.machine,
+                platform=agent.platform,
                 last_seen_at=agent.last_seen_at,
                 windows=[
                     ArchiveWindow(

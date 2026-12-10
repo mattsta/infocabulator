@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+{% block title %}Devices · Infocabulator{% endblock %}
+{% block content %}
+<h1>Devices</h1>
+<p class="muted">Other machines' browsers (and dashboards) connect to this hub with their own
+revocable token. Your main token only works on this machine itself.</p>
+
+{% if new_token %}
+<section class="newtoken">
+  <h2>“{{ new_name }}” paired — copy this token now</h2>
+  <p>It is shown <strong>once</strong> and stored only as a hash.</p>
+  <pre>{{ new_token }}</pre>
+  <ol>
+    <li>On that machine, open the Infocabulator extension options.</li>
+    <li>Server URL: this hub's address as seen from there, e.g. <code>{{ 'https' if settings.tls else 'http' }}://&lt;this-machine&gt;:{{ settings.port }}</code></li>
+    <li>Token: the value above. Machine name: e.g. “{{ new_name }}”. Save &amp; connect (allow the permission prompt).</li>
+    <li>Dashboard there: <code>…/ui/login?token=&lt;token&gt;</code></li>
+  </ol>
+</section>
+{% endif %}
+
+{% if not settings.is_lan_exposed %}
+<p class="flash">This hub listens on <code>{{ settings.host }}</code> only, so other machines can't reach it yet.
+Restart with <code>INFOCAB_HOST=0.0.0.0</code> (ideally with TLS — see the runbook).</p>
+{% elif not settings.tls %}
+<p class="flash warn">Reachable from the network over plain HTTP: tokens and browsing data travel unencrypted.
+Configure TLS (<code>INFOCAB_TLS_CERT</code>/<code>INFOCAB_TLS_KEY</code>) or use a private network such as Tailscale.</p>
+{% endif %}
+
+{% if is_owner %}
+<form class="row" method="post" action="/ui/devices/pair">
+  <input name="name" placeholder="Device name, e.g. Studio Mac" required>
+  <button type="submit">Pair a device</button>
+</form>
+{% else %}
+<p class="muted">Pairing and revoking are only available to the owner on the hub machine.</p>
+{% endif %}
+
+{% if devices %}
+<table class="items">
+  <thead><tr><th>Name</th><th class="num">Paired</th><th class="num">Last used</th><th>Status</th><th></th></tr></thead>
+  <tbody>
+  {% for d in devices %}
+    <tr>
+      <td>{{ d.name }}</td>
+      <td class="num">{{ d.created_at.strftime('%Y-%m-%d') }}</td>
+      <td class="num">{{ d.last_used_at|ago_text }}</td>
+      <td>{% if d.active %}<span class="ok">active</span>{% else %}<span class="muted">revoked {{ d.revoked_at.strftime('%Y-%m-%d') }}</span>{% endif %}</td>
+      <td>{% if is_owner and d.active %}
+        <form class="inline" method="post" action="/ui/devices/revoke"><input type="hidden" name="name" value="{{ d.name }}"><button type="submit" class="danger">Revoke</button></form>
+      {% endif %}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<p class="empty">No devices paired yet.</p>
+{% endif %}
+
+<h2>Browsers seen</h2>
+<table class="items">
+  <thead><tr><th>Browser</th><th>Platform</th><th>From</th><th class="num">First seen</th><th class="num">Last seen</th><th></th></tr></thead>
+  <tbody>
+  {% for a in agents_all %}
+    <tr>
+      <td>{{ a.display_name }}</td><td>{{ a.platform }}</td><td>{{ a.remote_addr }}</td>
+      <td class="num">{{ (a.first_seen_at or a.last_seen_at).strftime('%Y-%m-%d') }}</td>
+      <td class="num">{{ a.last_seen_at|ago_text }}</td>
+      <td>{% if a.agent_id in connected %}<span class="ok">connected</span>{% else %}<span class="muted">offline</span>{% endif %}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endblock %}

@@ -16,6 +16,16 @@
           "title": "Browser",
           "type": "string"
         },
+        "machine": {
+          "default": "",
+          "title": "Machine",
+          "type": "string"
+        },
+        "platform": {
+          "default": "",
+          "title": "Platform",
+          "type": "string"
+        },
         "last_seen_at": {
           "format": "date-time",
           "title": "Last Seen At",

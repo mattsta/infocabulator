@@ -34,7 +34,7 @@ def test_extension_flow_snapshot_search_and_command(client, container):
             ),
         )
         assert (command["op"], command["tab_uid"]) == ("activate", "t1")
-        assert response.json() == {"delivered": True, "ok": True, "error": None}
+        assert response.json() == {"delivered": True, "ok": True, "error": None, "queued": False}
 
         hits = client.get("/api/search?q=xylo", headers=auth(container)).json()
         assert hits[0]["item"]["title"] == "Xylophones"
@@ -59,7 +59,12 @@ def test_browser_failure_is_reported_back(client, container):
             ok=False,
             error="unknown tab gone",
         )
-        assert response.json() == {"delivered": True, "ok": False, "error": "unknown tab gone"}
+        assert response.json() == {
+            "delivered": True,
+            "ok": False,
+            "error": "unknown tab gone",
+            "queued": False,
+        }
 
 
 def test_wrong_protocol_version_is_rejected(client, container):

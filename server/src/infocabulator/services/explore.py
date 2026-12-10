@@ -6,6 +6,7 @@ under both). Nodes aggregate unique items below them, so counts never double.
 
 from __future__ import annotations
 
+import ipaddress
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from enum import StrEnum
@@ -185,6 +186,15 @@ _TWO_LEVEL_SUFFIXES = frozenset(
 
 
 def _base_domain(host: str) -> str:
+    """Registrable-ish domain: ``docs.example.co.uk`` → ``example.co.uk``.
+
+    IP addresses and single-label hosts (``localhost``) are returned whole.
+    """
+    try:
+        ipaddress.ip_address(host.strip("[]"))
+        return host
+    except ValueError:
+        pass
     labels = host.split(".")
     if len(labels) >= 3 and ".".join(labels[-2:]) in _TWO_LEVEL_SUFFIXES:
         return ".".join(labels[-3:])

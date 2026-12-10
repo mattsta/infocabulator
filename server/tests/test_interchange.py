@@ -81,3 +81,17 @@ def test_unknown_fields_are_ignored_and_format_is_checked(clock):
         pass
     else:
         raise AssertionError("wrong format must be rejected")
+
+
+def test_machine_provenance_survives_export_import(clock):
+    from infocabulator.domain.models import Agent
+
+    store = Store.open(":memory:")
+    SessionSync(store, clock).apply_snapshot(
+        Agent("ag", clock(), browser="Firefox", machine="Studio Mac", platform="mac/aarch64"),
+        [window("w", tab("t", "https://example.com/"))],
+    )
+    target = Store.open(":memory:")
+    import_archive(target, build_archive(store, clock), clock=clock)
+    agent = target.sessions.agent("ag")
+    assert (agent.machine, agent.platform) == ("Studio Mac", "mac/aarch64")

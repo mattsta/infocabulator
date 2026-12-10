@@ -7,8 +7,10 @@
 {% for entry in agents %}
   {% set agent = entry.agent %}
   <section class="agent">
-    <h2>{{ agent.label or agent.browser or 'Browser' }}
-      <small>{{ agent.agent_id[:8] }} · {% if agent.agent_id in connected %}<span class="ok">connected</span>{% else %}<span class="muted">offline</span>{% endif %}</small>
+    <h2>{{ agent.display_name }}
+      <small>{% if agent.agent_id in connected %}<span class="ok">connected</span>{% else %}<span class="muted">offline · last seen {{ agent.last_seen_at|ago_text }}</span>{% endif %}
+        · {{ agent.platform or 'unknown platform' }}{% if agent.remote_addr %} · from {{ agent.remote_addr }}{% endif %}
+        · first seen {{ (agent.first_seen_at or agent.last_seen_at).strftime('%Y-%m-%d') }} · id {{ agent.agent_id[:8] }}</small>
     </h2>
     {% for w in entry.windows %}
       <details class="window" {% if w.window.focused %}open{% endif %}>
@@ -24,6 +26,19 @@
           <input name="purpose" value="{{ w.window.purpose }}" placeholder="Purpose (optional)" size="32">
           <button type="submit">Name window</button>
         </form>
+        {% if agents_all|length > 1 and w.tabs %}
+        <form class="row" method="post" action="/ui/windows/send">
+          <input type="hidden" name="from_agent" value="{{ agent.agent_id }}">
+          <input type="hidden" name="window_uid" value="{{ w.window.window_uid }}">
+          <label>Send this window to
+            <select name="to_agent">
+              {% for a in agents_all if a.agent_id != agent.agent_id %}<option value="{{ a.agent_id }}">{{ a.display_name }}{{ '' if a.agent_id in connected else ' (offline — queued)' }}</option>{% endfor %}
+            </select>
+          </label>
+          <label class="check"><input type="checkbox" name="close_source" value="true"> close it here</label>
+          <button type="submit">Send window</button>
+        </form>
+        {% endif %}
         <ol class="tabs">
           {% for t in w.tabs %}
             <li class="{{ 'discarded' if t.placement.discarded else '' }}">

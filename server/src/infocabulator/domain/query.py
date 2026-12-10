@@ -6,6 +6,8 @@ is:queued             status (inbox|queued|watching|done|dropped); repeatable = 
 is:open / is:closed   currently open in some window, or not
 kind:video            video|playlist|page; repeatable = any of
 site:example.com      host is example.com or a subdomain of it ("www." ignored)
+on:studio             open on a machine whose name starts with this (spaces → "-"),
+                      or a browser whose id starts with it; repeatable = any of
 p:2  (priority:2)     minimum priority
 sort:added            sort by a field in its natural direction (newest first for dates)
 sort:-added / +added  … explicitly descending / ascending
@@ -108,6 +110,7 @@ class ItemQuery:
     statuses: tuple[ItemStatus, ...] = ()
     kinds: tuple[ItemKind, ...] = ()
     sites: tuple[str, ...] = ()
+    machines: tuple[str, ...] = ()
     is_open: bool | None = None
     min_priority: int | None = None
     sort: SortSpec | None = None  # None → relevance with terms, recent without
@@ -130,6 +133,7 @@ def parse_query(text: str) -> ItemQuery:
     statuses: list[ItemStatus] = []
     kinds: list[ItemKind] = []
     sites: list[str] = []
+    machines: list[str] = []
     is_open: bool | None = None
     min_priority: int | None = None
     sort: SortSpec | None = None
@@ -156,6 +160,9 @@ def parse_query(text: str) -> ItemQuery:
             if key == "site" and "." in value and "/" not in value:
                 sites.append(value.removeprefix("www."))
                 continue
+            if key == "on":
+                machines.append(value)
+                continue
             if key in ("p", "priority") and value.isdigit():
                 min_priority = min(3, int(value))
                 continue
@@ -170,6 +177,7 @@ def parse_query(text: str) -> ItemQuery:
         statuses=tuple(dict.fromkeys(statuses)),
         kinds=tuple(dict.fromkeys(kinds)),
         sites=tuple(dict.fromkeys(sites)),
+        machines=tuple(dict.fromkeys(machines)),
         is_open=is_open,
         min_priority=min_priority,
         sort=sort,

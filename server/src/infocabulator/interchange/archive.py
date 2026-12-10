@@ -82,6 +82,8 @@ class ArchiveAgent(_Model):
     agent_id: str
     label: str = ""
     browser: str = ""
+    machine: str = ""  # v1.2 (M4), optional
+    platform: str = ""  # v1.2 (M4), optional
     last_seen_at: datetime
     windows: list[ArchiveWindow] = []
 

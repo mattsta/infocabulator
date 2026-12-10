@@ -97,7 +97,7 @@ def barrier(ws):
     assert json.loads(ws.receive_text())["type"] == "error"
 
 
-def call_while_browser_answers(ws, fn, *, ok=True, error=None):
+def call_while_browser_answers(ws, fn, *, ok=True, error=None, data=None):
     """Run a blocking HTTP call that sends a command, answering it as the browser."""
     with ThreadPoolExecutor(1) as pool:
         future = pool.submit(fn)
@@ -109,6 +109,7 @@ def call_while_browser_answers(ws, fn, *, ok=True, error=None):
                     "command_id": command["command_id"],
                     "ok": ok,
                     "error": error,
+                    "data": data,
                 }
             )
         )

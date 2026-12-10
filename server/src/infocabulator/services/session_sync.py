@@ -75,6 +75,7 @@ class SessionSync:
             changed = [item for key, item in current.items() if originals.get(key) != item]
             store.items.save(*changed)
             store.items.touch_seen(current.keys(), now)
+            store.sessions.record_sightings(agent.agent_id, current.keys(), now)
 
             queued = sum(
                 store.jobs.enqueue(item.key, now)

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import sqlite3
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
@@ -13,17 +14,25 @@ from ..interchange.archive import Archive
 from ..interchange.exporter import build_archive
 from ..interchange.importer import ImportMode, ImportReport, import_archive
 from ..services.curation import ItemEdit, NotFound
-from .deps import container_of, require_token
+from .deps import container_of, require_owner, require_token
 from .schemas import (
+    AgentInfoOut,
     AgentOut,
     CommandIn,
+    DeviceOut,
     GroupIn,
     HitOut,
     ItemEditByUrlIn,
     ItemEditIn,
     ItemOut,
+    MoveOut,
     OutcomeOut,
+    PairIn,
+    PairOut,
+    SendWindowIn,
     StatusOut,
+    SummonIn,
+    TabsActionIn,
     TagOut,
     TagRenameIn,
     ViewIn,
@@ -166,7 +175,7 @@ async def name_window(request: Request, body: WindowNameIn) -> OutcomeOut:
     except NotFound:
         raise HTTPException(404, "no such window") from None
     outcome = await c.actions.show_window_name(body.agent_id, body.window_uid)
-    return OutcomeOut(delivered=outcome.delivered, ok=outcome.ok, error=outcome.error)
+    return OutcomeOut.of(outcome)
 
 
 @router.post("/actions/group")
@@ -175,7 +184,86 @@ async def group_tabs(request: Request, body: GroupIn) -> OutcomeOut:
     outcome = await container_of(request).actions.group_matching(
         body.agent_id, parse_query(body.query), body.title
     )
-    return OutcomeOut(delivered=outcome.delivered, ok=outcome.ok, error=outcome.error)
+    return OutcomeOut.of(outcome)
+
+
+@router.get("/agents")
+def agents(request: Request) -> list[AgentInfoOut]:
+    """Every browser that has connected, with machine provenance."""
+    c = container_of(request)
+    return [
+        AgentInfoOut(
+            agent_id=a.agent_id,
+            display_name=a.display_name,
+            machine=a.machine,
+            platform=a.platform,
+            browser=a.browser,
+            remote_addr=a.remote_addr,
+            connected=c.hub.is_connected(a.agent_id),
+            first_seen_at=a.first_seen_at,
+            last_seen_at=a.last_seen_at,
+            queued_commands=c.store.outbox.count(a.agent_id),
+        )
+        for a in c.store.sessions.agents()
+    ]
+
+
+@router.post("/actions/summon")
+async def summon(request: Request, body: SummonIn) -> MoveOut:
+    """Open an item in ``to_agent`` (resuming videos); optionally close it elsewhere."""
+    report = await container_of(request).actions.summon(
+        body.item_key, body.to_agent, close_elsewhere=body.close_elsewhere
+    )
+    return MoveOut.of(report)
+
+
+@router.post("/actions/send-window")
+async def send_window(request: Request, body: SendWindowIn) -> MoveOut:
+    report = await container_of(request).actions.send_window(
+        body.from_agent, body.window_uid, body.to_agent, close_source=body.close_source
+    )
+    return MoveOut.of(report)
+
+
+@router.post("/actions/tabs")
+async def tabs_action(request: Request, body: TabsActionIn) -> OutcomeOut:
+    """Close or unload tabs in any browser (held until it reconnects if offline)."""
+    actions = container_of(request).actions
+    if body.op == "close":
+        outcome = await actions.close_tabs(body.agent_id, body.tab_uids)
+    else:
+        outcome = await actions.discard_tabs(body.agent_id, body.tab_uids)
+    return OutcomeOut.of(outcome)
+
+
+@router.get("/devices", dependencies=[Depends(require_owner)])
+def devices(request: Request) -> list[DeviceOut]:
+    return [
+        DeviceOut(
+            name=d.name,
+            created_at=d.created_at,
+            last_used_at=d.last_used_at,
+            revoked_at=d.revoked_at,
+        )
+        for d in container_of(request).store.devices.all()
+    ]
+
+
+@router.post("/devices", dependencies=[Depends(require_owner)])
+def pair_device(request: Request, body: PairIn) -> PairOut:
+    """Issue a device token. It is returned once and stored only as a hash."""
+    try:
+        token = container_of(request).auth.pair(body.name)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from None
+    except sqlite3.IntegrityError:
+        raise HTTPException(409, f"a device named {body.name!r} already exists") from None
+    return PairOut(name=" ".join(body.name.split()), token=token)
+
+
+@router.delete("/devices/{name}", dependencies=[Depends(require_owner)])
+def revoke_device(request: Request, name: str) -> dict[str, bool]:
+    return {"revoked": container_of(request).auth.revoke(name)}
 
 
 @router.get("/sessions")
@@ -198,7 +286,7 @@ async def send_command(request: Request, body: CommandIn) -> OutcomeOut:
         if not body.url:
             raise HTTPException(422, "open requires url")
         outcome = await actions.open_url(body.agent_id, body.url)
-    return OutcomeOut(delivered=outcome.delivered, ok=outcome.ok, error=outcome.error)
+    return OutcomeOut.of(outcome)
 
 
 @router.get("/export")

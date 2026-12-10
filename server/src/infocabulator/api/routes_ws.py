@@ -33,7 +33,8 @@ _background: set[asyncio.Task] = set()
 @router.websocket("/ws")
 async def agent_socket(websocket: WebSocket, token: str = "") -> None:
     container = websocket.app.state.container
-    if not container.auth.check(token):
+    client_host = websocket.client.host if websocket.client else None
+    if container.auth.authenticate(token, client_host) is None:
         await websocket.close(code=POLICY_VIOLATION, reason="invalid token")
         return
     await websocket.accept()
@@ -66,13 +67,21 @@ async def agent_socket(websocket: WebSocket, token: str = "") -> None:
                 continue
             match message:
                 case Snapshot():
-                    agent = Agent(hello.agent_id, container.clock(), hello.label, hello.browser)
+                    agent = Agent(
+                        agent_id=hello.agent_id,
+                        last_seen_at=container.clock(),
+                        label=hello.label,
+                        browser=hello.browser,
+                        machine=hello.machine.strip(),
+                        platform=hello.platform,
+                        remote_addr=client_host or "",
+                    )
                     report = container.sync.apply_snapshot(agent, message.to_observed())
                     log.info("snapshot from %s: %s", hello.agent_id, report)
                     if first_snapshot:
                         first_snapshot = False
                         # Must not be awaited here: replies arrive through this very loop.
-                        _spawn(container.actions.show_all_window_names(hello.agent_id))
+                        _spawn(container.actions.on_agent_ready(hello.agent_id))
                 case PageMeta():
                     container.playback.observe(
                         PageObservation(

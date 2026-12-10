@@ -27,10 +27,16 @@ class Outcome:
     delivered: bool
     ok: bool
     error: str | None = None
+    queued: bool = False  # held in the outbox until the browser reconnects
+    data: dict[str, str] | None = None
 
     @classmethod
     def offline(cls) -> Outcome:
         return cls(delivered=False, ok=False, error="browser not connected")
+
+    @classmethod
+    def held(cls) -> Outcome:
+        return cls(delivered=False, ok=False, queued=True, error="queued until it reconnects")
 
 
 @dataclass
@@ -53,7 +59,7 @@ class AgentConnection:
             return Outcome(delivered=True, ok=False, error="browser did not answer in time")
         finally:
             self._pending.pop(command.command_id, None)
-        return Outcome(delivered=True, ok=result.ok, error=result.error)
+        return Outcome(delivered=True, ok=result.ok, error=result.error, data=result.data)
 
     def resolve(self, result: CommandResult) -> None:
         future = self._pending.get(result.command_id)

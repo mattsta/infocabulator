@@ -18,7 +18,11 @@
     <input id="serverUrl" name="serverUrl" type="url" required>
     <label for="token">Token</label>
     <input id="token" name="token" type="password" autocomplete="off" required>
-    <small>Run <code>infocab token</code> (or <code>make token</code>) to print it.</small>
+    <small>On the hub machine: <code>infocab token</code>. On another machine: a device token
+      from <code>infocab pair "Machine name"</code> (or the dashboard's Devices page).</small>
+    <label for="machineName">Machine name</label>
+    <input id="machineName" name="machineName" placeholder="e.g. Studio Mac, Work laptop">
+    <small>Shown wherever this browser's tabs appear.</small>
     <br><button type="submit">Save &amp; connect</button>
   </form>
   <p id="result"></p>

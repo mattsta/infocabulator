@@ -22,10 +22,11 @@ Legend: `[x]` done · `[ ]` todo · `[~]` in progress / partial
 | M1 | See Everything | Identity, sync, real titles, search, jump, archive v1 | **Done — pending real-browser verification** |
 | M2 | Know the Content | Durations & progress from live pages, duplicates, dead links | **Done — pending real-browser verification** |
 | M3 | Organize | Tags, status, priority, named windows, triage, saved views, two-way bridge | **Done — pending real-browser verification** |
-| M4 | Many Machines | LAN hub, machine provenance, cross-machine search, summon & remote control | Planned |
+| M4 | Many Machines | LAN hub, machine provenance, cross-machine search, summon & remote control | **Done — pending real-network verification** |
 | M5 | Declutter | Stash / unload / restore, bookmark mirror, window restore | Planned |
 | M6 | Plan & Resurface | Time-fitting planner, activity history, resurfacing forgotten items | Planned |
-| M7 | Smarts | Auto-clustering, optional LLM tag suggestions | Planned |
+| M7 | Smarts | Mechanical + semantic clustering and discovery, derived vs ground-truth metadata | Planned |
+| M8 | Interface pass | Modern UI libraries, richer visualizations, extension UX | Planned |
 | — | Unscheduled | Server-to-server federation (multiple hubs syncing) | Design notes only |
 
 Order after M1 is a recommendation; reorder freely. M4 is cheap because the data
@@ -192,41 +193,58 @@ grouping a tag are visible in Firefox.
 
 ---
 
-## M4 — Many Machines
+## M4 — Many Machines ✅ (pending real-network verification)
 
 **Goal:** every browser on every machine in the house reports to one hub server;
 search and audit everything in one place, and pull things between machines.
 Design: ADR-0007 (hub-and-spoke on the LAN).
 
 ### Provenance
-- [ ] `hello` gains `machine_label` (set in extension options, e.g. "Studio Mac") and
-      `platform` (os/arch from `runtime.getPlatformInfo`) — additive, no protocol bump
-- [ ] Server records each agent's machine, browser, profile label, last remote address, first/last seen
-- [ ] Item sightings: which agents/machines an item was open on, first/last seen per agent
-- [ ] UI everywhere shows "where": machine › browser › window › tab
+- [x] `hello` gains `machine` (set in extension options, e.g. "Studio Mac") and `platform`
+      (os/arch) — additive, no protocol bump
+- [x] Server records each browser's machine, platform, last remote address, first/last seen
+- [x] Item sightings: which browsers/machines an item was open on, first/last seen per browser
+      (backfilled from existing placements on upgrade)
+- [x] "Where" reads machine › window everywhere (dashboard, sidebar, API `placements[].where`)
 
 ### Hub networking & security
-- [ ] Configurable bind (`INFOCAB_HOST=0.0.0.0`) with an explicit LAN-mode warning
-- [ ] Per-device tokens: `infocab pair <name>` issues a token; list / revoke; the
-      owner token stays local-only
-- [ ] TLS option (local CA via mkcert, or run over Tailscale) so tokens aren't
-      sent in clear text on the LAN
-- [ ] Extension: server URL may be a LAN host — request host permission at runtime
-      (`optional_permissions`) instead of granting all hosts up front
-- [ ] Stale agents: mark windows closed when an agent is offline > N minutes (fixes M1 backlog item)
+- [x] `INFOCAB_HOST=0.0.0.0` with startup notice; loud warning when exposed without TLS
+- [x] Per-device tokens: `infocab pair NAME` / `devices` / `revoke`, dashboard *Devices* page,
+      `/api/devices`; tokens stored as SHA-256 only, shown once
+- [x] Owner token accepted **only from loopback**; device management owner-only
+- [x] TLS: `INFOCAB_TLS_CERT` / `INFOCAB_TLS_KEY` (e.g. mkcert); extension uses wss/https
+- [x] Extension asks for host permission for a non-local hub at runtime (`optional_permissions`)
+- [x] Stale browsers: windows closed after `INFOCAB_STALE_AGENT_HOURS` (72) of silence,
+      layouts kept (fixes M1 backlog item)
 
 ### Cross-machine actions
-- [ ] Search/filter by machine and browser; "open on other machines" badges in the sidebar
-- [ ] **Summon**: bring a tab from machine B into this browser (open here at the same
-      position/progress; optionally close it there)
-- [ ] **Send**: push a tab or a whole window to another machine
-- [ ] Remote management: close / unload / move tabs on a connected remote agent
-      (protocol ops `close`, `discard`, `open_window`, `move`), confirmation for bulk actions
-- [ ] Offline agents: queue commands until the agent reconnects (with expiry)
+- [x] `on:<machine>` filter; sidebar shows "on Studio Mac › Window 2" for tabs elsewhere
+- [x] **Summon**: open an item here resuming videos (`&t=`); optionally close it everywhere else
+      (sidebar Enter / Shift+Enter, dashboard item page, `/api/actions/summon`)
+- [x] **Send window**: recreate a window (same tabs/order, unloaded except the first) on another
+      machine, keep its name; optionally close the source
+- [x] Remote close / unload of tabs on any browser (`close`, `discard` ops)
+- [x] Offline browsers: queueable commands wait in an outbox and are delivered on reconnect
+      (`INFOCAB_COMMAND_TTL_HOURS`, 24); focus commands are never queued
+- [x] `command_result.data` (e.g. new `window_uid` from `open_window`)
+- [x] Archive v1.2: agents carry `machine` / `platform`
 
 **Acceptance:** two machines connected to one hub; a search shows both machines'
 tabs with provenance; summoning a tab from the other machine opens it here and
 (optionally) closes it there; a revoked device token is refused immediately.
+
+### Verification
+- [x] 2026-12-10 — 153 automated tests green; ruff clean.
+- [x] 2026-12-10 — Real server over **TLS** (self-signed), two simulated browsers, one presenting
+      as 192.168.1.20: owner token 200 locally / 401 remotely; device token 200 remotely / 403 on
+      device management; provenance recorded; `on:studio` matched; summon opened on the laptop
+      and closed on the studio; offline unload queued; revoked token refused.
+- [ ] Two real machines on the LAN with real Firefox (permission prompt, wss through mkcert).
+
+### Notes
+- A **reverse proxy on the hub machine** (e.g. `tailscale serve`, nginx) makes remote requests
+  arrive from 127.0.0.1. It must send `X-Forwarded-For` (uvicorn trusts it only from loopback),
+  otherwise remote callers would look local and the owner token would work remotely.
 
 ---
 
@@ -273,11 +291,37 @@ more than 30 days.
 
 ---
 
-## M7 — Smarts
+## M7 — Smarts: clustering & discovery
 
-- [ ] Auto-grouping suggestions by channel / site / title-term clustering
-- [ ] Optional LLM tag suggestions (pluggable provider; off by default; local-first)
-- [ ] "Similar to this" across the whole library
+**Goal:** find structure you didn't create by hand — both *mechanical* (from ground-truth
+metadata) and *semantic* (from meaning) — and tell them apart in the UI.
+
+- [ ] Mechanical clustering from ground truth: site, channel, tag co-occurrence, time
+      added/viewed, window co-location (things opened together), session provenance
+- [ ] Derived metadata kept separate from ground truth (source + confidence on every
+      derived field), so suggestions never overwrite what you or the page said
+- [ ] Semantic clustering of titles/descriptions (local embeddings first; optional
+      pluggable provider; off by default)
+- [ ] Content-based features for loaded pages (description, transcript/captions where the
+      page already has them) — only from live pages (ADR-0008)
+- [ ] Discovery views: "similar to this", "these 14 tabs look like one topic", suggested tags
+      and groups with one-click accept
+- [ ] Optional LLM tag/purpose suggestions (pluggable; off by default; local-first)
+
+---
+
+## M8 — Interface pass (requested 2026-12-10)
+
+**Goal:** a stronger, more modern UI for organizing and information management, once the
+data model has settled.
+
+- [ ] Evaluate modern UI libraries for dense data (virtualized sortable/resizable tables,
+      tree/outline views, drag-and-drop between groups, keyboard command palette) —
+      **revisit ADR-0001** (minimal JS) with a new ADR before adopting a frontend stack
+- [ ] Interactive visualizations on demand (treemap/sunburst of the Explore trees,
+      timelines of added vs consumed)
+- [ ] Sidebar/extension UX pass (grouping modes, quick-tag, inline actions)
+- [ ] Usability review against a real 800-tab session
 
 ---
 

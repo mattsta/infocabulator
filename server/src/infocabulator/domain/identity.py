@@ -124,6 +124,8 @@ def _youtube_video_id(host: str, path: str, query: str) -> str | None:
 def _normalize(parts, host: str) -> str:
     port = parts.port
     default_port = {"http": 80, "https": 443}[parts.scheme]
+    if ":" in host:  # IPv6 literal: brackets are part of the URL syntax
+        host = f"[{host}]"
     netloc = host if port in (None, default_port) else f"{host}:{port}"
     query = urlencode(
         sorted(

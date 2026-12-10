@@ -95,6 +95,20 @@ class ItemFinder:
             clauses.append(f"({ors})")
             for site in query.sites:
                 params.extend([site, "%." + site])
+        if query.machines:
+            ors = " OR ".join(
+                "replace(lower(a.machine), ' ', '-') LIKE ? ESCAPE '\\' "
+                "OR a.agent_id LIKE ? ESCAPE '\\'"
+                for _ in query.machines
+            )
+            clauses.append(
+                "EXISTS (SELECT 1 FROM placements p JOIN windows w USING (agent_id, window_uid) "
+                "JOIN agents a USING (agent_id) "
+                f"WHERE p.item_key = i.key AND w.is_open = 1 AND ({ors}))"
+            )
+            for machine in query.machines:
+                like = _escape_like(machine) + "%"
+                params.extend([like, like])
         if query.min_priority is not None:
             clauses.append("i.priority >= ?")
             params.append(query.min_priority)
@@ -111,3 +125,7 @@ class ItemFinder:
 
 def _columns_prefixed(columns: str) -> str:
     return ", ".join("i." + c.strip() for c in columns.split(","))
+
+
+def _escape_like(term: str) -> str:
+    return term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")

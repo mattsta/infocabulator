@@ -39,6 +39,8 @@ export class ServerBridge {
 
     socket.addEventListener("open", async () => {
       const info = await browser.runtime.getBrowserInfo();
+      const platform = await browser.runtime.getPlatformInfo();
+      const { machineName } = await loadSettings();
       this.#send({
         type: "hello",
         protocol: PROTOCOL_VERSION,
@@ -46,6 +48,8 @@ export class ServerBridge {
         browser: `${info.name} ${info.version}`,
         label: "",
         capabilities: capabilities(),
+        machine: machineName,
+        platform: `${platform.os}/${platform.arch}`,
       });
     });
     socket.addEventListener("message", (event) => this.#onMessage(event.data));
@@ -91,7 +95,8 @@ export class ServerBridge {
       case "command": {
         let result = { type: "command_result", command_id: message.command_id, ok: true, error: null };
         try {
-          await this.onCommand(message);
+          const data = await this.onCommand(message);
+          if (data) result.data = data;
         } catch (err) {
           result = { ...result, ok: false, error: String(err?.message ?? err) };
         }

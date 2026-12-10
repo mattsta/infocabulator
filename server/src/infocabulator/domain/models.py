@@ -108,6 +108,13 @@ class Item:
         return min(1.0, self.progress_sec / self.duration_sec)
 
     @property
+    def resume_url(self) -> str:
+        """URL that reopens the item where you left off (videos with known progress)."""
+        if self.kind is ItemKind.VIDEO and self.progress_sec:
+            return f"{self.url}&t={self.progress_sec}s"
+        return self.url
+
+    @property
     def remaining_sec(self) -> int | None:
         if self.duration_sec is None:
             return None
@@ -245,12 +252,36 @@ def _max_optional[T: (int, datetime)](a: T | None, b: T | None) -> T | None:
 
 @dataclass(frozen=True, slots=True)
 class Agent:
-    """One browser profile running the extension."""
+    """One browser profile running the extension, on some machine (ADR-0006/0007)."""
 
     agent_id: str
     last_seen_at: datetime
     label: str = ""
     browser: str = ""
+    machine: str = ""  # user-chosen machine name, e.g. "Studio Mac"
+    platform: str = ""  # e.g. "mac/aarch64"
+    remote_addr: str = ""  # where it last connected from
+    first_seen_at: datetime | None = None
+
+    @property
+    def display_name(self) -> str:
+        """ "Studio Mac · Firefox 146" — falls back to a short id."""
+        parts = [p for p in (self.machine, self.label, self.browser) if p]
+        return " · ".join(parts) if parts else f"browser {self.agent_id[:8]}"
+
+    @property
+    def short_name(self) -> str:
+        return self.machine or self.label or self.browser or self.agent_id[:8]
+
+
+@dataclass(frozen=True, slots=True)
+class Sighting:
+    """An item has been open in this agent's browser between these times."""
+
+    item_key: str
+    agent: Agent
+    first_seen_at: datetime
+    last_seen_at: datetime
 
 
 @dataclass(frozen=True, slots=True)
@@ -289,11 +320,16 @@ class Placement:
 
 @dataclass(frozen=True, slots=True)
 class PlacementView:
-    """A placement joined with its window, for display."""
+    """A placement joined with its window and machine, for display."""
 
     placement: Placement
     window_label: str
     window_open: bool
+    machine: str = ""
+
+    @property
+    def where(self) -> str:
+        return f"{self.machine} › {self.window_label}" if self.machine else self.window_label
 
 
 # --- what a browser reports ----------------------------------------------------

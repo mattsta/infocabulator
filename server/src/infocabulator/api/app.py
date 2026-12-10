@@ -32,14 +32,21 @@ def create_app(
         if container is None:
             container = Container.build(settings or Settings.from_env())
         app.state.container = container
-        worker_task = asyncio.create_task(container.worker.run_forever()) if run_worker else None
+        tasks = (
+            [
+                asyncio.create_task(container.worker.run_forever()),
+                asyncio.create_task(container.housekeeper.run_forever()),
+            ]
+            if run_worker
+            else []
+        )
         try:
             yield
         finally:
-            if worker_task is not None:
-                worker_task.cancel()
+            for task in tasks:
+                task.cancel()
                 with contextlib.suppress(asyncio.CancelledError):
-                    await worker_task
+                    await task
             if owns_container:
                 await container.aclose()
 

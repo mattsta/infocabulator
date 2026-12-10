@@ -5,8 +5,9 @@ from __future__ import annotations
 import sqlite3
 from collections import defaultdict
 from collections.abc import Iterable, Sequence
+from datetime import datetime
 
-from ..domain.models import Agent, Placement, PlacementView, WindowRecord
+from ..domain.models import Agent, Placement, PlacementView, Sighting, WindowRecord
 from .database import Database, dt_from_db, dt_to_db, placeholders
 
 
@@ -16,22 +17,78 @@ class SessionRepository:
 
     # -- agents ---------------------------------------------------------------
     def upsert_agent(self, agent: Agent) -> None:
+        """Record a browser; empty strings never overwrite known values."""
+
+        def keep(col: str) -> str:
+            return (
+                f"{col} = CASE WHEN excluded.{col} != '' THEN excluded.{col} ELSE agents.{col} END"
+            )
+
         self._db.execute(
-            """
-            INSERT INTO agents (agent_id, label, browser, last_seen_at) VALUES (?, ?, ?, ?)
+            f"""
+            INSERT INTO agents (agent_id, label, browser, machine, platform, remote_addr,
+                                first_seen_at, last_seen_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(agent_id) DO UPDATE SET
-                label = CASE WHEN excluded.label != '' THEN excluded.label ELSE agents.label END,
-                browser = CASE WHEN excluded.browser != '' THEN excluded.browser
-                               ELSE agents.browser END,
+                {keep("label")}, {keep("browser")}, {keep("machine")}, {keep("platform")},
+                {keep("remote_addr")},
+                first_seen_at = coalesce(agents.first_seen_at, excluded.first_seen_at),
                 last_seen_at = max(agents.last_seen_at, excluded.last_seen_at)
             """,
-            (agent.agent_id, agent.label, agent.browser, dt_to_db(agent.last_seen_at)),
+            (
+                agent.agent_id,
+                agent.label,
+                agent.browser,
+                agent.machine,
+                agent.platform,
+                agent.remote_addr,
+                dt_to_db(agent.first_seen_at or agent.last_seen_at),
+                dt_to_db(agent.last_seen_at),
+            ),
         )
 
     def agents(self) -> list[Agent]:
         rows = self._db.query("SELECT * FROM agents ORDER BY last_seen_at DESC")
+        return [_agent_from_row(r) for r in rows]
+
+    def agent(self, agent_id: str) -> Agent | None:
+        row = self._db.query_one("SELECT * FROM agents WHERE agent_id = ?", (agent_id,))
+        return _agent_from_row(row) if row else None
+
+    def close_stale_agents(self, cutoff: datetime) -> int:
+        """Mark windows closed for browsers not heard from since ``cutoff`` (layout kept)."""
+        cursor = self._db.execute(
+            "UPDATE windows SET is_open = 0, focused = 0 WHERE is_open = 1 AND agent_id IN "
+            "(SELECT agent_id FROM agents WHERE last_seen_at < ?)",
+            (dt_to_db(cutoff),),
+        )
+        return cursor.rowcount
+
+    # -- sightings ------------------------------------------------------------------
+    def record_sightings(self, agent_id: str, keys: Iterable[str], now: datetime) -> None:
+        stamp = dt_to_db(now)
+        self._db.executemany(
+            """
+            INSERT INTO item_sightings (item_key, agent_id, first_seen_at, last_seen_at)
+            VALUES (?, ?, ?, ?)
+            ON CONFLICT(item_key, agent_id) DO UPDATE SET last_seen_at = excluded.last_seen_at
+            """,
+            [(key, agent_id, stamp, stamp) for key in dict.fromkeys(keys)],
+        )
+
+    def sightings(self, item_key: str) -> list[Sighting]:
+        rows = self._db.query(
+            """
+            SELECT s.first_seen_at AS s_first, s.last_seen_at AS s_last, a.*
+            FROM item_sightings s JOIN agents a USING (agent_id)
+            WHERE s.item_key = ? ORDER BY s.last_seen_at DESC
+            """,
+            (item_key,),
+        )
         return [
-            Agent(r["agent_id"], dt_from_db(r["last_seen_at"]), r["label"], r["browser"])
+            Sighting(
+                item_key, _agent_from_row(r), dt_from_db(r["s_first"]), dt_from_db(r["s_last"])
+            )
             for r in rows
         ]
 
@@ -168,8 +225,10 @@ class SessionRepository:
             chunk = keys[start : start + 500]
             rows = self._db.query(
                 f"""
-                SELECT p.*, w.name AS window_name, w.is_open AS window_open
+                SELECT p.*, w.name AS window_name, w.is_open AS window_open,
+                       a.machine AS machine, a.label AS agent_label, a.browser AS agent_browser
                 FROM placements p JOIN windows w USING (agent_id, window_uid)
+                JOIN agents a USING (agent_id)
                 WHERE p.item_key IN ({placeholders(len(chunk))})
                 ORDER BY w.is_open DESC, p.last_accessed DESC
                 """,
@@ -246,4 +305,18 @@ def _placement_from_row(r: sqlite3.Row) -> Placement:
 
 def _view_from_row(r: sqlite3.Row) -> PlacementView:
     label = r["window_name"] or f"Window {r['window_uid'][:4]}"
-    return PlacementView(_placement_from_row(r), label, bool(r["window_open"]))
+    machine = r["machine"] or r["agent_label"] or r["agent_browser"] or r["agent_id"][:8]
+    return PlacementView(_placement_from_row(r), label, bool(r["window_open"]), machine)
+
+
+def _agent_from_row(r: sqlite3.Row) -> Agent:
+    return Agent(
+        agent_id=r["agent_id"],
+        last_seen_at=dt_from_db(r["last_seen_at"]),
+        label=r["label"],
+        browser=r["browser"],
+        machine=r["machine"],
+        platform=r["platform"],
+        remote_addr=r["remote_addr"],
+        first_seen_at=dt_from_db(r["first_seen_at"]),
+    )

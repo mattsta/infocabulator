@@ -27,6 +27,14 @@ def main(argv: list[str] | None = None) -> int:
     imp.add_argument("path", type=Path)
     imp.add_argument("--mode", choices=["merge", "replace"], default="merge")
 
+    pair = sub.add_parser("pair", help="pair another machine's browser; prints its token once")
+    pair.add_argument("name", help='device name, e.g. "Studio Mac"')
+
+    sub.add_parser("devices", help="list paired devices")
+
+    revoke = sub.add_parser("revoke", help="revoke a paired device's token")
+    revoke.add_argument("name")
+
     schema = sub.add_parser("schema", help="print the archive JSON Schema")
     schema.add_argument("--out", type=Path, help="write to a file instead of stdout")
 
@@ -37,6 +45,9 @@ def main(argv: list[str] | None = None) -> int:
         "token": _token,
         "export": _export,
         "import": _import,
+        "pair": _pair,
+        "devices": _devices,
+        "revoke": _revoke,
         "schema": _schema,
     }[args.command]
     return handler(settings, args)
@@ -49,20 +60,34 @@ def _serve(settings: Settings, args: argparse.Namespace) -> int:
 
     logging.basicConfig(level=args.log_level.upper(), format="%(levelname)s %(name)s: %(message)s")
     print(f"data: {settings.data_dir}\ndashboard login: run `infocab token`", file=sys.stderr)
+    if settings.is_lan_exposed:
+        print(
+            f"NOTE: listening on {settings.host} — reachable from other machines. Only paired "
+            "devices (`infocab pair NAME`) can connect from the network.",
+            file=sys.stderr,
+        )
+        if not settings.tls:
+            print(
+                "WARNING: no TLS — tokens and browsing data travel unencrypted on the network. "
+                "Set INFOCAB_TLS_CERT/INFOCAB_TLS_KEY or use a private network (e.g. Tailscale).",
+                file=sys.stderr,
+            )
     uvicorn.run(
         create_app(settings=settings),
         host=settings.host,
         port=settings.port,
         log_level=args.log_level,
         ws_max_size=64 * 1024 * 1024,  # large sessions produce large snapshots
+        ssl_certfile=str(settings.tls_cert) if settings.tls else None,
+        ssl_keyfile=str(settings.tls_key) if settings.tls else None,
     )
     return 0
 
 
 def _token(settings: Settings, args: argparse.Namespace) -> int:
-    from .auth import TokenAuth
+    from .auth import OwnerToken
 
-    token = TokenAuth.load_or_create(settings.token_path).token
+    token = OwnerToken.load_or_create(settings.token_path).token
     print(f"token:  {token}")
     print(f"login:  {settings.base_url}/ui/login?token={token}")
     return 0
@@ -101,6 +126,56 @@ def _import(settings: Settings, args: argparse.Namespace) -> int:
         f"windows: {report.windows} · tabs: {report.tabs}"
     )
     return 0
+
+
+def _authenticator(settings: Settings):
+    from .auth import Authenticator, OwnerToken
+    from .storage import Store
+
+    store = Store.open(settings.db_path)
+    return store, Authenticator(OwnerToken.load_or_create(settings.token_path), store.devices)
+
+
+def _pair(settings: Settings, args: argparse.Namespace) -> int:
+    import sqlite3
+
+    store, auth = _authenticator(settings)
+    try:
+        token = auth.pair(args.name)
+    except (ValueError, sqlite3.IntegrityError) as exc:
+        print(f"cannot pair {args.name!r}: {exc}", file=sys.stderr)
+        return 1
+    finally:
+        store.close()
+    print(f"paired {args.name!r}. Token (shown once):\n\n  {token}\n")
+    print("On that machine: extension options → Server URL = this hub's address as seen from")
+    print(f"there (port {settings.port}), Token = the value above, Machine name = {args.name!r}.")
+    return 0
+
+
+def _devices(settings: Settings, args: argparse.Namespace) -> int:
+    store, _ = _authenticator(settings)
+    try:
+        devices = store.devices.all()
+    finally:
+        store.close()
+    if not devices:
+        print("no paired devices")
+    for d in devices:
+        state = f"revoked {d.revoked_at:%Y-%m-%d}" if d.revoked_at else "active"
+        used = f"{d.last_used_at:%Y-%m-%d %H:%M}" if d.last_used_at else "never"
+        print(f"{d.name:<24} {state:<20} paired {d.created_at:%Y-%m-%d}  last used {used}")
+    return 0
+
+
+def _revoke(settings: Settings, args: argparse.Namespace) -> int:
+    store, auth = _authenticator(settings)
+    try:
+        revoked = auth.revoke(args.name)
+    finally:
+        store.close()
+    print(f"revoked {args.name!r}" if revoked else f"{args.name!r} is not an active device")
+    return 0 if revoked else 1
 
 
 def _schema(settings: Settings, args: argparse.Namespace) -> int:

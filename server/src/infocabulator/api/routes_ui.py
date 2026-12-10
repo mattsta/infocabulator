@@ -7,6 +7,7 @@ everything works without it (ADR-0001).
 
 from __future__ import annotations
 
+import sqlite3
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Annotated, Any
@@ -24,7 +25,7 @@ from ..domain.tags import InvalidTagPath
 from ..services.curation import ItemEdit, NotFound
 from ..services.explore import DIMENSION_LABELS, Dimension
 from .columns import COLUMNS, DEFAULT_COLUMNS, META_KEY, parse_columns
-from .deps import container_of, is_authorized
+from .deps import container_of, is_authorized, principal_of
 
 templates = Jinja2Templates(directory=Path(__file__).parent / "templates")
 router = APIRouter(prefix="/ui", include_in_schema=False)
@@ -77,7 +78,18 @@ def query_url(path: str, **params: Any) -> str:
 templates.env.filters["duration"] = format_duration
 templates.env.filters["href"] = safe_href
 templates.env.filters["site"] = site_of
-templates.env.filters["ago"] = lambda dt: format_ago(dt)
+templates.env.filters["ago"] = format_ago  # compact, for table cells: "3d"
+
+
+def format_ago_text(when: datetime | None) -> str:
+    """Sentence form: "just now", "3d ago"."""
+    if when is None:
+        return "never"
+    short = format_ago(when)
+    return "just now" if short == "now" else f"{short} ago"
+
+
+templates.env.filters["ago_text"] = format_ago_text
 templates.env.globals["query_url"] = query_url
 templates.env.globals["COLUMNS"] = COLUMNS
 
@@ -92,6 +104,7 @@ def _locked(request: Request) -> Response:
 def _page(request: Request, template: str, **context: Any) -> Response:
     c = container_of(request)
     connected = c.hub.connected_agents()
+    principal = principal_of(request)
     return templates.TemplateResponse(
         request,
         template,
@@ -104,6 +117,9 @@ def _page(request: Request, template: str, **context: Any) -> Response:
             "statuses": STATUSES,
             "sorts": SORTS,
             "columns": _default_columns(request),
+            "agents_all": c.store.sessions.agents(),
+            "is_owner": bool(principal and principal.is_owner),
+            "principal": principal,
             **context,
         },
     )
@@ -130,7 +146,8 @@ def _tags(raw: str) -> tuple[str, ...]:
 
 @router.get("/login")
 def login(request: Request, token: str = "", next: str = "/ui") -> Response:
-    if not container_of(request).auth.check(token):
+    host = request.client.host if request.client else None
+    if container_of(request).auth.authenticate(token, host) is None:
         return _locked(request)
     target = next if next.startswith("/ui") and not next.startswith("/ui/login") else "/ui"
     response = RedirectResponse(target, status_code=303)
@@ -198,10 +215,13 @@ def explore(request: Request, q: str = "", by: str = "tag", size: str = "count")
 def item_page(request: Request, key: str) -> Response:
     if not is_authorized(request):
         return _locked(request)
-    hit = container_of(request).search.get(key)
+    c = container_of(request)
+    hit = c.search.get(key)
     if hit is None:
         return _back("/ui", f"No item {key}")
-    return _page(request, "item.html", hit=hit, item=hit.item)
+    return _page(
+        request, "item.html", hit=hit, item=hit.item, sightings=c.store.sessions.sightings(key)
+    )
 
 
 @router.post("/item")
@@ -397,3 +417,127 @@ async def jump(
         return _locked(request)
     outcome = await container_of(request).actions.focus_tab(agent_id, tab_uid)
     return _back(back, "" if outcome.ok else f"Could not focus tab: {outcome.error}")
+
+
+# --- across machines (M4) -------------------------------------------------------------
+
+
+def _report_msg(report, verb: str) -> str:
+    opened = report.opened
+    if opened.queued:
+        msg = f"{verb}: queued until that browser reconnects"
+    elif opened.ok:
+        msg = f"{verb}: done"
+    else:
+        return f"Not done: {opened.error}"
+    closed_ok = sum(1 for c in report.closed if c.ok)
+    closed_held = sum(1 for c in report.closed if c.queued)
+    if closed_ok or closed_held:
+        msg += f"; closed {closed_ok} tab(s)" + (f", {closed_held} queued" if closed_held else "")
+    return msg
+
+
+@router.post("/summon")
+async def summon(
+    request: Request,
+    key: str = Form(...),
+    to_agent: str = Form(...),
+    close_elsewhere: bool = Form(False),
+    back: str = Form("/ui"),
+) -> Response:
+    if not is_authorized(request):
+        return _locked(request)
+    report = await container_of(request).actions.summon(
+        key, to_agent, close_elsewhere=close_elsewhere
+    )
+    return _back(back, _report_msg(report, "Opened" if not close_elsewhere else "Moved"))
+
+
+@router.post("/tabs")
+async def tabs_action(
+    request: Request,
+    agent_id: str = Form(...),
+    tab_uid: str = Form(...),
+    op: str = Form(...),
+    back: str = Form("/ui"),
+) -> Response:
+    if not is_authorized(request):
+        return _locked(request)
+    actions = container_of(request).actions
+    if op == "close":
+        outcome = await actions.close_tabs(agent_id, [tab_uid])
+    elif op == "discard":
+        outcome = await actions.discard_tabs(agent_id, [tab_uid])
+    else:
+        return _back(back, f"Unknown action {op}")
+    verb = "Closed" if op == "close" else "Unloaded"
+    if outcome.queued:
+        return _back(back, f"{verb}: queued until that browser reconnects")
+    return _back(back, verb if outcome.ok else f"Not done: {outcome.error}")
+
+
+@router.post("/windows/send")
+async def send_window(
+    request: Request,
+    from_agent: str = Form(...),
+    window_uid: str = Form(...),
+    to_agent: str = Form(...),
+    close_source: bool = Form(False),
+) -> Response:
+    if not is_authorized(request):
+        return _locked(request)
+    report = await container_of(request).actions.send_window(
+        from_agent, window_uid, to_agent, close_source=close_source
+    )
+    return _back("/ui/sessions", _report_msg(report, "Window sent"))
+
+
+@router.get("/devices", response_class=HTMLResponse)
+def devices(request: Request) -> Response:
+    if not is_authorized(request):
+        return _locked(request)
+    c = container_of(request)
+    return _page(
+        request,
+        "devices.html",
+        devices=c.store.devices.all(),
+        new_token="",
+        new_name="",
+        settings=c.settings,
+    )
+
+
+@router.post("/devices/pair")
+def device_pair(request: Request, name: str = Form(...)) -> Response:
+    principal = principal_of(request)
+    if principal is None or not principal.is_owner:
+        return _back("/ui/devices", "Only the hub owner, on the hub machine, can pair devices")
+    try:
+        token = container_of(request).auth.pair(name)
+    except ValueError as exc:
+        return _back("/ui/devices", f"Not paired: {exc}")
+    except sqlite3.IntegrityError:
+        return _back("/ui/devices", f"A device named “{name}” already exists")
+    # Shown once on the next page; never stored in clear.
+    return templates.TemplateResponse(
+        request,
+        "devices.html",
+        {
+            "devices": container_of(request).store.devices.all(),
+            "new_token": token,
+            "new_name": " ".join(name.split()),
+            "settings": container_of(request).settings,
+            "is_owner": True,
+            "views": [],
+            "msg": "",
+        },
+    )
+
+
+@router.post("/devices/revoke")
+def device_revoke(request: Request, name: str = Form(...)) -> Response:
+    principal = principal_of(request)
+    if principal is None or not principal.is_owner:
+        return _back("/ui/devices", "Only the hub owner, on the hub machine, can revoke devices")
+    revoked = container_of(request).auth.revoke(name)
+    return _back("/ui/devices", f"Revoked “{name}”" if revoked else f"“{name}” was not active")

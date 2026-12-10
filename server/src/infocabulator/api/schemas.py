@@ -60,6 +60,8 @@ class PlacementOut(BaseModel):
     window_uid: str
     window_label: str
     window_open: bool
+    machine: str
+    where: str
     index: int
     discarded: bool
     pinned: bool
@@ -74,6 +76,8 @@ class PlacementOut(BaseModel):
             window_uid=p.window_uid,
             window_label=view.window_label,
             window_open=view.window_open,
+            machine=view.machine,
+            where=view.where,
             index=p.index,
             discarded=p.discarded,
             pinned=p.pinned,
@@ -120,6 +124,9 @@ class AgentOut(BaseModel):
     agent_id: str
     label: str
     browser: str
+    machine: str
+    platform: str
+    display_name: str
     connected: bool
     last_seen_at: datetime
     windows: list[WindowOut]
@@ -131,6 +138,9 @@ class AgentOut(BaseModel):
             agent_id=a.agent_id,
             label=a.label,
             browser=a.browser,
+            machine=a.machine,
+            platform=a.platform,
+            display_name=a.display_name,
             connected=connected,
             last_seen_at=a.last_seen_at,
             windows=[
@@ -181,6 +191,72 @@ class OutcomeOut(BaseModel):
     delivered: bool
     ok: bool
     error: str | None = None
+    queued: bool = False
+
+    @classmethod
+    def of(cls, outcome) -> OutcomeOut:
+        return cls(
+            delivered=outcome.delivered, ok=outcome.ok, error=outcome.error, queued=outcome.queued
+        )
+
+
+class MoveOut(BaseModel):
+    opened: OutcomeOut
+    closed: list[OutcomeOut]
+
+    @classmethod
+    def of(cls, report) -> MoveOut:
+        return cls(
+            opened=OutcomeOut.of(report.opened), closed=[OutcomeOut.of(c) for c in report.closed]
+        )
+
+
+class AgentInfoOut(BaseModel):
+    agent_id: str
+    display_name: str
+    machine: str
+    platform: str
+    browser: str
+    remote_addr: str
+    connected: bool
+    first_seen_at: datetime | None
+    last_seen_at: datetime
+    queued_commands: int
+
+
+class SummonIn(BaseModel):
+    item_key: str
+    to_agent: str
+    close_elsewhere: bool = False
+
+
+class SendWindowIn(BaseModel):
+    from_agent: str
+    window_uid: str
+    to_agent: str
+    close_source: bool = False
+
+
+class TabsActionIn(BaseModel):
+    agent_id: str
+    tab_uids: list[str] = Field(min_length=1)
+    op: Literal["close", "discard"]
+
+
+class DeviceOut(BaseModel):
+    name: str
+    created_at: datetime
+    last_used_at: datetime | None
+    revoked_at: datetime | None
+
+
+class PairIn(BaseModel):
+    name: str
+
+
+class PairOut(BaseModel):
+    name: str
+    token: str
 
 
 class ItemEditIn(BaseModel):

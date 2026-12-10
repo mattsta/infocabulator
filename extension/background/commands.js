@@ -46,6 +46,30 @@ export function makeCommandHandler(identity) {
         });
         return;
       }
+      case "close": {
+        const tabIds = command.tab_uids.map((uid) => identity.tabs.idFor(uid)).filter((id) => id !== undefined);
+        if (!tabIds.length) throw new Error("none of the tabs are open");
+        await browser.tabs.remove(tabIds);
+        return;
+      }
+      case "discard": {
+        const tabIds = command.tab_uids.map((uid) => identity.tabs.idFor(uid)).filter((id) => id !== undefined);
+        if (!tabIds.length) throw new Error("none of the tabs are open");
+        await browser.tabs.discard(tabIds);
+        return;
+      }
+      case "open_window": {
+        // Open with lazy (unloaded) tabs except the first, so 40 videos don't all start at once.
+        const [first, ...rest] = command.urls;
+        const win = await browser.windows.create({ url: first });
+        for (const url of rest) {
+          await browser.tabs.create({ windowId: win.id, url, active: false, discarded: true }).catch(
+            () => browser.tabs.create({ windowId: win.id, url, active: false }),
+          );
+        }
+        if (command.title) await browser.windows.update(win.id, { titlePreface: `${command.title} — ` });
+        return { window_uid: await identity.windows.uidFor(win.id) };
+      }
       case "ungroup_tabs": {
         const tabIds = command.tab_uids.map((uid) => identity.tabs.idFor(uid)).filter((id) => id !== undefined);
         if (tabIds.length) await browser.tabs.ungroup(tabIds);

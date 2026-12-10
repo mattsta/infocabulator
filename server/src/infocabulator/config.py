@@ -19,6 +19,19 @@ class Settings:
     # External lookups (ADR-0008): oEmbed always, paced; generic page fetching opt-in.
     oembed_interval: float = 1.0
     resolve_pages: bool = False
+    # Multi-machine hub (M4, ADR-0007)
+    tls_cert: Path | None = None
+    tls_key: Path | None = None
+    stale_agent_hours: float = 72.0
+    command_ttl_hours: float = 24.0
+
+    @property
+    def tls(self) -> bool:
+        return self.tls_cert is not None and self.tls_key is not None
+
+    @property
+    def is_lan_exposed(self) -> bool:
+        return self.host not in ("127.0.0.1", "localhost", "::1")
 
     @property
     def db_path(self) -> Path:
@@ -30,7 +43,9 @@ class Settings:
 
     @property
     def base_url(self) -> str:
-        return f"http://{self.host}:{self.port}"
+        scheme = "https" if self.tls else "http"
+        host = "127.0.0.1" if self.host in ("0.0.0.0", "::") else self.host
+        return f"{scheme}://{host}:{self.port}"
 
     @classmethod
     def from_env(cls) -> Settings:
@@ -41,6 +56,10 @@ class Settings:
             port=int(env.get("INFOCAB_PORT", DEFAULT_PORT)),
             oembed_interval=max(0.25, float(env.get("INFOCAB_OEMBED_INTERVAL", 1.0))),
             resolve_pages=_flag(env.get("INFOCAB_RESOLVE_PAGES", "0")),
+            tls_cert=Path(env["INFOCAB_TLS_CERT"]) if env.get("INFOCAB_TLS_CERT") else None,
+            tls_key=Path(env["INFOCAB_TLS_KEY"]) if env.get("INFOCAB_TLS_KEY") else None,
+            stale_agent_hours=float(env.get("INFOCAB_STALE_AGENT_HOURS", 72)),
+            command_ttl_hours=float(env.get("INFOCAB_COMMAND_TTL_HOURS", 24)),
         )
 
 

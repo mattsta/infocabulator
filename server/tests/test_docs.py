@@ -8,7 +8,7 @@ DOCS = Path(__file__).resolve().parents[2] / "docs"
 
 def test_roadmap_keeps_every_milestone_section_and_status_row():
     text = (DOCS / "roadmap.md").read_text()
-    for n in range(8):
+    for n in range(9):
         assert re.search(rf"^## M{n} — ", text, re.M), f"M{n} section missing"
         assert re.search(rf"^\| M{n} \|", text, re.M), f"M{n} status row missing"
     assert "## Unscheduled" in text

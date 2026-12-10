@@ -83,6 +83,36 @@ resolution starts in the background.
   tab-groups extension API (the extension reports it on connect).
 - **Backup:** `uv run --project server infocab export ~/infocab-backup.json`
 
+## 4b. Several machines on your network (M4)
+
+One machine is the **hub** (runs the server); every browser on every machine connects to it.
+
+On the hub:
+```sh
+# Recommended: TLS with a locally trusted certificate (https://github.com/FiloSottile/mkcert)
+mkcert -install && mkcert -cert-file hub.pem -key-file hub-key.pem hub.local 192.168.1.10
+INFOCAB_HOST=0.0.0.0 INFOCAB_TLS_CERT=hub.pem INFOCAB_TLS_KEY=hub-key.pem make serve
+uv run --project server infocab pair "Studio Mac"     # prints that machine's token once
+```
+(The other machine must trust the mkcert CA too: copy `mkcert -CAROOT`'s rootCA.pem there and
+import it into Firefox → Settings → Certificates. Or skip TLS on a private network such as
+Tailscale.)
+
+On each other machine: install the extension, then Options → Server URL
+`https://hub.local:8737`, Token = the paired token, Machine name = "Studio Mac" →
+Save & connect → allow the permission prompt. Its dashboard: `…/ui/login?token=<device token>`.
+
+Then:
+- `on:studio` in any search; the sidebar shows "on Studio Mac › Window 2".
+- Sidebar: **Enter** brings a tab from another machine here (videos resume where you were),
+  **Shift+Enter** moves it (closes it there).
+- Item page: open on any machine, close/unload it anywhere. Sessions page: send a whole window.
+- Offline machines get open/close/unload actions when they reconnect (within 24 h).
+- `infocab devices` / `infocab revoke NAME` (or the Devices page on the hub) to manage access.
+
+⚠️ If you put a reverse proxy on the hub machine (nginx, `tailscale serve`, …) it must pass
+`X-Forwarded-For`; otherwise remote callers look local and the owner token would work remotely.
+
 ## 5. Defaults worth knowing
 
 | Setting | Default | Change with |
@@ -96,6 +126,10 @@ resolution starts in the background.
 | Retry schedule | 1 min × 4ⁿ, max 6 h, 6 attempts then `failed` | code: `resolution/worker.py` |
 | Snapshot debounce | 750 ms, at most 5 s delay | code: `extension/background/main.js` |
 | Private windows | extension not allowed (Firefox default) | `about:addons` → Run in Private Windows |
+| Hub bind address | `127.0.0.1` (this machine only) | `INFOCAB_HOST=0.0.0.0` (+ TLS) |
+| TLS | off | `INFOCAB_TLS_CERT`, `INFOCAB_TLS_KEY` |
+| Silent browser → its windows marked closed | 72 h | `INFOCAB_STALE_AGENT_HOURS` |
+| Queued commands for offline browsers expire | 24 h | `INFOCAB_COMMAND_TTL_HOURS` |
 
 ## 6. What to expect on the first big sync
 - ~800 tabs → one snapshot (~150 KB), processed in well under a second.

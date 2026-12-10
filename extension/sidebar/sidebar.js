@@ -1,6 +1,6 @@
 // Search-as-you-type over the server index; Enter/click jumps to the tab.
 
-import { apiGet } from "../shared/api.js";
+import { apiGet, apiPost } from "../shared/api.js";
 import { agentId, loadSettings } from "../shared/settings.js";
 
 const $query = document.getElementById("query");
@@ -51,7 +51,9 @@ function render() {
       })();
       const where = here
         ? `${here.window_label} #${here.index + 1}${here.discarded ? " (unloaded)" : ""}`
-        : hit.is_open ? "open in another browser" : "not open";
+        : hit.is_open
+          ? `on ${hit.placements.find((p) => p.window_open)?.where ?? "another browser"}`
+          : "not open";
       const meta = document.createElement("div");
       meta.className = "meta";
       const length = item.progress_sec && item.duration_sec
@@ -67,7 +69,8 @@ function render() {
         .join(" · ");
 
       li.append(title, meta);
-      li.addEventListener("click", () => choose(i));
+      li.addEventListener("click", (event) => choose(i, { move: event.shiftKey }));
+      li.title = here ? "Click: focus · Shift+click: move here (close elsewhere)" : "Click: open here · Shift+click: move here (close elsewhere)";
       return li;
     }),
   );
@@ -90,13 +93,28 @@ async function search() {
   }
 }
 
-async function choose(index) {
+// Enter/click: focus it here, or bring it here (resuming videos).
+// Shift+Enter/Shift+click: *move* it here — also close it on other machines.
+async function choose(index, { move = false } = {}) {
   const hit = hits[index];
   if (!hit) return;
   const here = localPlacement(hit);
-  if (here) {
+  if (here && !move) {
     const res = await browser.runtime.sendMessage({ type: "activate-tab", tab_uid: here.tab_uid });
     if (res?.ok) return;
+  }
+  try {
+    const report = await apiPost("/api/actions/summon", {
+      item_key: hit.item.key,
+      to_agent: myAgent,
+      close_elsewhere: move,
+    });
+    if (report.opened.ok) {
+      if (move) setStatus(`Moved here; closed ${report.closed.filter((c) => c.ok || c.queued).length} elsewhere`);
+      return;
+    }
+  } catch {
+    // server unreachable: fall back to opening locally
   }
   await browser.tabs.create({ url: hit.item.url });
 }
@@ -115,7 +133,7 @@ $query.addEventListener("keydown", (event) => {
     $results.children[selected]?.scrollIntoView({ block: "nearest" });
   } else if (event.key === "Enter") {
     event.preventDefault();
-    choose(selected);
+    choose(selected, { move: event.shiftKey });
   } else if (event.key === "Escape") {
     $query.value = "";
     search();

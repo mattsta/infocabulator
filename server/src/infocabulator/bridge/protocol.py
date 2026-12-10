@@ -29,6 +29,9 @@ class Hello(_Message):
     label: str = ""
     # Optional browser features this agent can drive (additive, M3), e.g. "tab_groups".
     capabilities: list[str] = []
+    # Provenance (additive, M4)
+    machine: str = Field(default="", max_length=80)
+    platform: str = Field(default="", max_length=40)
 
 
 class TabState(_Message):
@@ -82,6 +85,7 @@ class CommandResult(_Message):
     command_id: str
     ok: bool
     error: str | None = None
+    data: dict[str, str] | None = None  # e.g. {"window_uid": …} for open_window (M4)
 
 
 class PageMeta(_Message):
@@ -114,7 +118,16 @@ class Welcome(_Message):
     instance_id: str
 
 
-CommandOp = Literal["activate", "open", "set_window_title", "group_tabs", "ungroup_tabs"]
+CommandOp = Literal[
+    "activate",
+    "open",
+    "set_window_title",
+    "group_tabs",
+    "ungroup_tabs",
+    "close",
+    "discard",
+    "open_window",
+]
 
 
 class Command(_Message):
@@ -125,6 +138,9 @@ class Command(_Message):
     set_window_title  window_uid, title ("" clears)
     group_tabs        tab_uids, title, color — native Firefox tab group (needs "tab_groups")
     ungroup_tabs      tab_uids
+    close             tab_uids                      (M4)
+    discard           tab_uids — unload from memory, keep the tab  (M4)
+    open_window       urls, title → result data {"window_uid"}     (M4)
     """
 
     type: Literal["command"] = "command"
@@ -134,6 +150,7 @@ class Command(_Message):
     url: str | None = None
     window_uid: str | None = None
     tab_uids: list[str] | None = None
+    urls: list[str] | None = None
     title: str | None = None
     color: str | None = None
 

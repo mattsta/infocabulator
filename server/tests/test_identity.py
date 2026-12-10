@@ -51,3 +51,8 @@ def test_hash_routes_are_kept():
 @pytest.mark.parametrize("url", ["about:newtab", "moz-extension://abc/page.html", "file:///x", ""])
 def test_internal(url):
     assert identify(url).kind is ItemKind.INTERNAL
+
+
+def test_ipv6_hosts_keep_their_brackets():
+    assert identify("http://[::1]:8000/x").key == "url:http://[::1]:8000/x"
+    assert identify("https://[2001:db8::1]/").canonical_url == "https://[2001:db8::1]/"

@@ -1,39 +1,95 @@
-"""Browser actions: server-side decisions projected onto a browser via primitive commands.
+"""Browser actions: server-side decisions projected onto browsers via primitive commands.
 
 The hierarchy, names and groupings live in Python; this module only translates a
-decision ("gather everything tagged learn/rust into a group in my browser") into
-the commands the extension executes.
+decision ("gather everything tagged learn/rust into a group", "bring this video
+from the studio machine to this laptop") into commands the extensions execute
+(ADR-0009). Commands for an offline browser can wait in the outbox (M4).
 """
 
 from __future__ import annotations
 
+import logging
+from dataclasses import dataclass
+from datetime import timedelta
+
+from ..domain.models import WindowRecord
 from ..domain.query import ItemQuery
+from ..domain.time import Clock, utcnow
 from ..storage import Store
 from .hub import AgentHub, Outcome
 from .protocol import Command
 
+log = logging.getLogger(__name__)
+
 TAB_GROUPS = "tab_groups"
 GROUP_COLORS = ("blue", "cyan", "green", "yellow", "orange", "red", "pink", "purple", "grey")
+QUEUEABLE = frozenset({"open", "open_window", "close", "discard"})
+
+
+@dataclass(frozen=True, slots=True)
+class MoveReport:
+    """Result of an action that may touch several browsers."""
+
+    opened: Outcome
+    closed: list[Outcome]
+
+    @property
+    def ok(self) -> bool:
+        return self.opened.ok or self.opened.queued
 
 
 class BrowserActions:
-    def __init__(self, store: Store, hub: AgentHub) -> None:
+    def __init__(
+        self, store: Store, hub: AgentHub, clock: Clock = utcnow, command_ttl_hours: float = 24
+    ) -> None:
         self._store = store
         self._hub = hub
+        self._clock = clock
+        self._ttl = timedelta(hours=command_ttl_hours)
 
+    # -- dispatch -------------------------------------------------------------------
+    async def _send(self, agent_id: str, command: Command, *, hold: bool = False) -> Outcome:
+        """Deliver now, or (``hold`` and offline) keep it until the browser returns."""
+        if self._hub.is_connected(agent_id) or not hold or command.op not in QUEUEABLE:
+            return await self._hub.request(agent_id, command)
+        now = self._clock()
+        self._store.outbox.put(
+            command.command_id, agent_id, command.model_dump_json(), now, now + self._ttl
+        )
+        return Outcome.held()
+
+    async def on_agent_ready(self, agent_id: str) -> None:
+        """After a browser's first snapshot: restore window names, flush its outbox."""
+        await self.show_all_window_names(agent_id)
+        for queued in self._store.outbox.pending(agent_id, self._clock()):
+            command = Command.model_validate_json(queued.payload)
+            outcome = await self._hub.request(agent_id, command)
+            if outcome.delivered:
+                self._store.outbox.remove(queued.command_id)
+            if not outcome.ok:
+                log.warning("queued %s for %s failed: %s", command.op, agent_id, outcome.error)
+
+    # -- single-browser primitives ---------------------------------------------------
     async def focus_tab(self, agent_id: str, tab_uid: str) -> Outcome:
-        return await self._hub.request(agent_id, Command(op="activate", tab_uid=tab_uid))
+        return await self._send(agent_id, Command(op="activate", tab_uid=tab_uid))
 
-    async def open_url(self, agent_id: str, url: str) -> Outcome:
-        return await self._hub.request(agent_id, Command(op="open", url=url))
+    async def open_url(self, agent_id: str, url: str, *, hold: bool = False) -> Outcome:
+        return await self._send(agent_id, Command(op="open", url=url), hold=hold)
+
+    async def close_tabs(self, agent_id: str, tab_uids: list[str], *, hold: bool = True) -> Outcome:
+        return await self._send(agent_id, Command(op="close", tab_uids=tab_uids), hold=hold)
+
+    async def discard_tabs(
+        self, agent_id: str, tab_uids: list[str], *, hold: bool = True
+    ) -> Outcome:
+        return await self._send(agent_id, Command(op="discard", tab_uids=tab_uids), hold=hold)
 
     async def show_window_name(self, agent_id: str, window_uid: str) -> Outcome:
         window = self._store.sessions.window(agent_id, window_uid)
         if window is None or not window.is_open:
             return Outcome(delivered=False, ok=False, error="window is not open")
-        return await self._hub.request(
-            agent_id,
-            Command(op="set_window_title", window_uid=window_uid, title=window.name),
+        return await self._send(
+            agent_id, Command(op="set_window_title", window_uid=window_uid, title=window.name)
         )
 
     async def show_all_window_names(self, agent_id: str) -> None:
@@ -51,7 +107,55 @@ class BrowserActions:
         if not tabs:
             return Outcome(delivered=False, ok=False, error="no open tabs match")
         color = GROUP_COLORS[sum(map(ord, title)) % len(GROUP_COLORS)]
-        return await self._hub.request(
+        return await self._send(
             agent_id,
             Command(op="group_tabs", tab_uids=[t.tab_uid for t in tabs], title=title, color=color),
         )
+
+    # -- across browsers / machines (M4) -------------------------------------------------
+    async def summon(self, item_key: str, to_agent: str, *, close_elsewhere: bool) -> MoveReport:
+        """Open an item in ``to_agent`` where you left off; optionally close it everywhere else."""
+        item = self._store.items.get(item_key)
+        if item is None:
+            return MoveReport(Outcome(delivered=False, ok=False, error="no such item"), [])
+        here = self._store.sessions.open_tabs_of_items(to_agent, [item_key])
+        if here:  # already open in this browser: just focus it
+            opened = await self.focus_tab(to_agent, here[0].tab_uid)
+        else:
+            opened = await self.open_url(to_agent, item.resume_url, hold=True)
+        closed: list[Outcome] = []
+        if close_elsewhere and (opened.ok or opened.queued):
+            for view in self._store.sessions.placements_for_items([item_key]).get(item_key, []):
+                p = view.placement
+                if view.window_open and p.agent_id != to_agent:
+                    closed.append(await self.close_tabs(p.agent_id, [p.tab_uid]))
+        return MoveReport(opened, closed)
+
+    async def send_window(
+        self, from_agent: str, window_uid: str, to_agent: str, *, close_source: bool
+    ) -> MoveReport:
+        """Recreate a window (same tabs, same order, resume positions) in another browser."""
+        window = self._store.sessions.window(from_agent, window_uid)
+        placements = self._store.sessions.placements_in_window(from_agent, window_uid)
+        if window is None or not placements:
+            return MoveReport(Outcome(delivered=False, ok=False, error="window is empty"), [])
+        items = self._store.items.get_many(p.item_key for p in placements)
+        urls = [items[p.item_key].resume_url if p.item_key in items else p.url for p in placements]
+        opened = await self._send(
+            to_agent, Command(op="open_window", urls=urls, title=window.name), hold=True
+        )
+        new_uid = (opened.data or {}).get("window_uid")
+        if new_uid and window.name:
+            self._store.sessions.upsert_window(
+                WindowRecord(
+                    agent_id=to_agent,
+                    window_uid=new_uid,
+                    last_seen_at=self._clock(),
+                    name=window.name,
+                    purpose=window.purpose,
+                )
+            )
+        closed: list[Outcome] = []
+        if close_source and (opened.ok or opened.queued) and window.is_open:
+            closed.append(await self.close_tabs(from_agent, [p.tab_uid for p in placements]))
+        return MoveReport(opened, closed)

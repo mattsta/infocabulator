@@ -38,6 +38,46 @@
     <button type="submit" data-key="s">Save <kbd>s</kbd></button>
   </form>
 
+  <h3>Across machines</h3>
+  {% set back = query_url('/ui/item', key=item.key) %}
+  {% set open_views = hit.placements|selectattr('window_open')|list %}
+  {% if open_views %}
+  <table class="mini">
+    {% for view in open_views %}{% set p = view.placement %}
+    <tr>
+      <td>{{ view.where }} #{{ p.index + 1 }}{% if p.discarded %} <span class="muted small">(unloaded)</span>{% endif %}
+        {% if p.agent_id not in connected %}<span class="muted small">· offline — actions wait for it</span>{% endif %}</td>
+      <td>
+        {% for op, label in [('discard', 'Unload'), ('close', 'Close')] %}
+        <form class="inline" method="post" action="/ui/tabs">
+          <input type="hidden" name="agent_id" value="{{ p.agent_id }}"><input type="hidden" name="tab_uid" value="{{ p.tab_uid }}">
+          <input type="hidden" name="op" value="{{ op }}"><input type="hidden" name="back" value="{{ back }}">
+          <button type="submit">{{ label }}</button>
+        </form>
+        {% endfor %}
+      </td>
+    </tr>
+    {% endfor %}
+  </table>
+  {% endif %}
+  {% if agents_all %}
+  <form class="row" method="post" action="/ui/summon">
+    <input type="hidden" name="key" value="{{ item.key }}"><input type="hidden" name="back" value="{{ back }}">
+    <label>Open in
+      <select name="to_agent">
+        {% for a in agents_all %}<option value="{{ a.agent_id }}">{{ a.display_name }}{{ '' if a.agent_id in connected else ' (offline — queued)' }}</option>{% endfor %}
+      </select>
+    </label>
+    <label class="check"><input type="checkbox" name="close_elsewhere" value="true"> and close it everywhere else (move)</label>
+    <button type="submit">Send{% if item.progress_sec %} (resumes at {{ item.progress_sec|duration }}){% endif %}</button>
+  </form>
+  {% endif %}
+  {% if sightings %}
+  <p class="muted small">Seen on:
+    {% for s in sightings %}{{ s.agent.display_name }} ({{ s.first_seen_at.strftime('%Y-%m-%d') }} → {{ s.last_seen_at|ago_text }}){{ ', ' if not loop.last }}{% endfor %}
+  </p>
+  {% endif %}
+
   {% if item.tags %}
   <h3>Tags</h3>
   <p>

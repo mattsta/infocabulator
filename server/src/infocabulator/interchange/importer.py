@@ -64,7 +64,14 @@ def import_archive(
         known_keys = {i.key for i in to_save} | set(existing)
         for agent in archive.agents:
             store.sessions.upsert_agent(
-                Agent(agent.agent_id, agent.last_seen_at, agent.label, agent.browser)
+                Agent(
+                    agent.agent_id,
+                    agent.last_seen_at,
+                    agent.label,
+                    agent.browser,
+                    machine=agent.machine,
+                    platform=agent.platform,
+                )
             )
             for window in agent.windows:
                 # Imported layouts describe another place/time — never "open" here.

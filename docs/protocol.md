@@ -14,7 +14,8 @@ Transport: one WebSocket per browser profile at
 
 ```jsonc
 { "type": "hello", "protocol": 1, "agent_id": "uuid", "browser": "Firefox 146.0", "label": "",
-  "capabilities": ["tab_groups"] }   // M3: optional browser features the server may use
+  "capabilities": ["tab_groups"],     // M3: optional browser features the server may use
+  "machine": "Studio Mac", "platform": "mac/aarch64" }   // M4: provenance
 
 { "type": "snapshot", "windows": [
   { "window_uid": "uuid", "focused": true, "incognito": false, "tabs": [
@@ -22,7 +23,8 @@ Transport: one WebSocket per browser profile at
       "title": "…", "pinned": false, "discarded": true, "active": false,
       "last_accessed": 1765380000000 } ] } ] }
 
-{ "type": "command_result", "command_id": "…", "ok": true, "error": null }
+{ "type": "command_result", "command_id": "…", "ok": true, "error": null,
+  "data": { "window_uid": "uuid" } }   // M4: optional result data (open_window)
 
 // M2 — from the YouTube content script (via the background page): on page load and
 // in-page navigation (from YouTube's own player data), while playing (every 15 s), and on
@@ -45,6 +47,10 @@ Snapshots are **complete state**, not deltas (ADR-0004). The server diffs.
 { "type": "command", "command_id": "…", "op": "set_window_title", "window_uid": "uuid", "title": "Rust" }
 { "type": "command", "command_id": "…", "op": "group_tabs", "tab_uids": ["uuid", "…"], "title": "rust", "color": "blue" }
 { "type": "command", "command_id": "…", "op": "ungroup_tabs", "tab_uids": ["uuid", "…"] }
+// M4
+{ "type": "command", "command_id": "…", "op": "close", "tab_uids": ["uuid", "…"] }
+{ "type": "command", "command_id": "…", "op": "discard", "tab_uids": ["uuid", "…"] }
+{ "type": "command", "command_id": "…", "op": "open_window", "urls": ["https://…", "…"], "title": "Music" }
 { "type": "error", "message": "…" }
 ```
 
@@ -53,6 +59,11 @@ Every `command` must be answered with a `command_result` carrying the same
 `command_id` (`ok: false` + `error` on failure). The server waits up to 5 s and
 reports the outcome to whoever asked (dashboard, API). Ops are primitives; the
 server decides what to do, the extension only does it.
+
+## Offline browsers (M4)
+`open`, `open_window`, `close` and `discard` sent to a browser that isn't connected
+are held in the server's outbox and delivered after its next first snapshot
+(expire after 24 h by default). `activate`, titles and grouping are never held.
 
 ## Versioning
 `protocol` is a single integer. Additive message types (e.g. M2 `page_meta`)
