@@ -14,3 +14,4 @@ Consequences. Superseding a decision = new ADR + mark the old one *Superseded by
 | [0007](0007-lan-hub-multi-machine.md) | Multi-machine via one LAN hub server | Accepted |
 | [0008](0008-external-lookups-oembed-only.md) | External lookups: oEmbed only; everything else from live pages | Accepted |
 | [0009](0009-two-way-bridge-primitive-commands.md) | Two-way bridge: server decides, extension executes primitives | Accepted |
+| [0010](0010-full-page-content-capture.md) | Capture full page content from every loaded page | Accepted |

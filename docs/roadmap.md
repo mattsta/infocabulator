@@ -25,7 +25,7 @@ Legend: `[x]` done · `[ ]` todo · `[~]` in progress / partial
 | M4 | Many Machines | LAN hub, machine provenance, cross-machine search, summon & remote control | **Done — pending real-network verification** |
 | M5 | Declutter | Stash / unload / restore, gather, window restore | **Done — pending real-browser verification** |
 | M6 | Plan & Resurface | Time-fitting planner, activity history, resurfacing forgotten items | **Done — pending real-browser verification** |
-| M7 | Smarts | Mechanical + semantic clustering and discovery, derived vs ground-truth metadata | Planned |
+| M7 | Know the pages | Full page capture & extraction, then mechanical + semantic structure | Planned |
 | M8 | Interface pass | Modern UI libraries, richer visualizations, extension UX | In progress |
 | — | Unscheduled | Server-to-server federation (multiple hubs syncing) | Design notes only |
 
@@ -337,22 +337,42 @@ more than 30 days.
 
 ---
 
-## M7 — Smarts: clustering & discovery
+## M7 — Know the pages, then find structure
 
-**Goal:** find structure you didn't create by hand — both *mechanical* (from ground-truth
-metadata) and *semantic* (from meaning) — and tell them apart in the UI.
+**Goal:** every item is a real document, not a title — then find structure you didn't
+create by hand, both *mechanical* (browser facts) and *semantic* (meaning), and keep
+them apart. Design: ADR-0010 (full page capture), reuse of the earlier project's
+embedding stack (see audit notes, 2026-12-10).
 
-- [ ] Mechanical clustering from ground truth: site, channel, tag co-occurrence, time
-      added/viewed, window co-location (things opened together), session provenance
-- [ ] Derived metadata kept separate from ground truth (source + confidence on every
-      derived field), so suggestions never overwrite what you or the page said
-- [ ] Semantic clustering of titles/descriptions (local embeddings first; optional
-      pluggable provider; off by default)
-- [ ] Content-based features for loaded pages (description, transcript/captions where the
-      page already has them) — only from live pages (ADR-0008)
-- [ ] Discovery views: "similar to this", "these 14 tabs look like one topic", suggested tags
-      and groups with one-click accept
-- [ ] Optional LLM tag/purpose suggestions (pluggable; off by default; local-first)
+### M7.1 Capture & extract (ADR-0010)
+- [ ] All-sites capture script (thin): rendered HTML on load / in-page navigation / idle,
+      gzip + size cap; injected into already-loaded tabs at startup
+- [ ] Server extraction queue (Python): main text, metadata, OpenGraph, schema.org JSON-LD,
+      headings, outgoing links, language; content hash + capture time; raw HTML kept short-term
+- [ ] YouTube: full description, chapters, captions/transcript from the open page
+- [ ] PDFs in Firefox's viewer: text layer
+- [ ] Full-text search inside page text and transcripts, with snippets
+- [ ] Reading time for articles (word count) → the M6 planner plans reading, not only videos
+- [ ] Reading position (scroll) as progress → resume articles where you stopped
+- [ ] "Read N unloaded tabs now": load a few at a time, capture, unload again (user-triggered)
+- [ ] Skip list (empty by default); forget a site's captured content
+
+### M7.2 Mechanical structure (no models)
+- [ ] Opened together (same window, close in time), watched/read in sequence (activity log)
+- [ ] Same content at different URLs (content hash / canonical URL) → real duplicates
+- [ ] Link graph: which open/stashed items link to each other
+- [ ] Derived-data table: source, model/method, confidence; never overwrites facts or your edits
+
+### M7.3 Semantic structure (local models)
+- [ ] Local embeddings via an existing embedding stack (llama-server + official GGUFs,
+      reference-verified): EmbeddingGemma-300m default; bge-m3 / Qwen3-Embedding-0.6B for
+      multilingual and long text; content-only text (channel/site shown beside, not embedded)
+- [ ] Chunked page/transcript vectors; best-chunk ranking for "find where I read X"
+- [ ] UMAP → HDBSCAN clusters with c-TF-IDF names and an "explain" panel (site/channel shares);
+      stability reported per cluster, noise excluded from agreement scores
+- [ ] Discovery: "similar to this", "these N tabs look like one topic", suggested tags/groups
+      with accept/dismiss
+- [ ] Extractive summaries and keyphrases; optional local-LLM labels (off by default)
 
 ---
 
