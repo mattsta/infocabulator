@@ -1,6 +1,7 @@
 # Roadmap & Project Status
 
-This file is the **single source of truth for project management**. Update the
+This file is the **single source of truth for project management** — the index. Active
+milestones have detailed, iterative plans in [`plans/`](plans/README.md). Update the
 checkboxes and the status line of a milestone in the same change that does the
 work. Rules of the road:
 
@@ -341,8 +342,10 @@ more than 30 days.
 
 **Goal:** every item is a real document, not a title — then find structure you didn't
 create by hand, both *mechanical* (browser facts) and *semantic* (meaning), and keep
-them apart. Design: ADR-0010 (full page capture), reuse of the earlier project's
-embedding stack (see audit notes, 2026-12-10).
+them apart. **Detailed plan: [`plans/M7-know-the-pages.md`](plans/M7-know-the-pages.md).**
+Design: ADR-0010 (full page capture), ADR-0011 (retention levels: full / digest /
+vectors / skip — process in memory, keep only what's needed), ADR-0012 (own embedding
+implementation adapted from an earlier project).
 
 ### M7.1 Capture & extract (ADR-0010)
 - [ ] All-sites capture script (thin): rendered HTML on load / in-page navigation / idle,
@@ -377,6 +380,8 @@ embedding stack (see audit notes, 2026-12-10).
 ---
 
 ## M8 — Interface pass (requested 2026-12-10)
+
+Detailed plan: [`plans/M8-interface-pass.md`](plans/M8-interface-pass.md).
 
 **Goal:** a stronger, more modern UI for organizing and information management, once the
 data model has settled.

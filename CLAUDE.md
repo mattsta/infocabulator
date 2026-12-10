@@ -2,6 +2,7 @@
 
 ## Read first
 - `docs/roadmap.md` — what's done, what's next, acceptance criteria. **Update it in the same change as the work.**
+- `docs/plans/` — detailed iterative plan for each active milestone (how plans work: `docs/plans/README.md`).
 - `docs/architecture.md` — module responsibilities and dependency direction.
 - `docs/decisions/` — ADRs. New significant decision → new ADR; don't silently contradict an old one.
 
