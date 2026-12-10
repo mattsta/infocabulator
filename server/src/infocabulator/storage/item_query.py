@@ -10,7 +10,7 @@ from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
 
 from ..domain.models import Item
-from ..domain.query import ItemQuery, SortField
+from ..domain.query import DateField, ItemQuery, SortField
 from .database import Database, dt_to_db, placeholders
 from .items import _COLUMNS, _from_row
 from .search_index import SearchIndex
@@ -34,14 +34,24 @@ _SORT_EXPR = {
     SortField.REMAINING: "i.duration_sec - coalesce(i.progress_sec, 0)",
     SortField.PROGRESS: "CAST(i.progress_sec AS REAL) / nullif(i.duration_sec, 0)",
     SortField.ADDED: "i.added_at",
+    SortField.OPENED: "i.first_opened_at",
     SortField.UPDATED: "i.updated_at",
     SortField.SEEN: "i.last_seen_at",
-    SortField.ACCESSED: "(SELECT max(p.last_accessed) FROM placements p WHERE p.item_key = i.key)",
+    SortField.ACCESSED: "i.last_viewed_at",
     SortField.PUBLISHED: "i.published_at",
 }
 
 
 MAX_TEXT_MATCHES = 2000
+
+
+# "viewed" falls back to when it was added: never viewed counts as idle since then.
+_DATE_COLUMN = {
+    DateField.ADDED: "i.added_at",
+    DateField.OPENED: "i.first_opened_at",
+    DateField.VIEWED: "coalesce(i.last_viewed_at, i.added_at)",
+    DateField.PUBLISHED: "i.published_at",
+}
 
 
 class ItemFinder:
@@ -132,10 +142,14 @@ class ItemFinder:
         if query.is_stashed is not None:
             exists = "EXISTS (SELECT 1 FROM stash_items s WHERE s.item_key = i.key)"
             clauses.append(exists if query.is_stashed else f"NOT {exists}")
-        if query.idle_days is not None:
-            cutoff = datetime.now(UTC) - timedelta(days=query.idle_days)
-            clauses.append(f"coalesce(({_SORT_EXPR[SortField.ACCESSED]}), i.added_at) < ?")
-            params.append(dt_to_db(cutoff))
+        for date in query.dates:
+            cutoff = dt_to_db(datetime.now(UTC) - timedelta(days=date.days))
+            column = _DATE_COLUMN[date.field]
+            if date.older:
+                clauses.append(f"{column} < ?")
+            else:
+                clauses.append(f"{column} >= ?")
+            params.append(cutoff)
         if query.min_priority is not None:
             clauses.append("i.priority >= ?")
             params.append(query.min_priority)

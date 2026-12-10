@@ -7,15 +7,18 @@ is:open / is:closed   currently open in some window, or not
 kind:video            video|playlist|page; repeatable = any of
 site:example.com      host is example.com or a subdomain of it ("www." ignored)
 is:stashed            kept in a stash (closed but saved)
-idle:30d              not viewed in Firefox for 30 days (d, w, mo); never viewed = since added
+added:7d              date within the last 7 days; added:>90d = more than 90 days ago.
+                      Dates: added (first tracked), opened (tab opened — browser stamp),
+                      viewed (last viewed in Firefox), published. Units d, w, mo, y.
+idle:30d              same as viewed:>30d (never viewed counts from when it was added)
 on:studio             open on a machine whose name starts with this (spaces → "-"),
                       or a browser whose id starts with it; repeatable = any of
 p:2  (priority:2)     minimum priority
 sort:added            sort by a field in its natural direction (newest first for dates)
 sort:-added / +added  … explicitly descending / ascending
                       fields: relevance title site channel status priority length
-                      remaining progress added updated seen accessed published
-                      aliases: recent (= -seen), oldest (= +added)
+                      remaining progress added opened updated seen viewed published
+                      aliases: recent (= -seen), oldest (= +added), accessed (= viewed)
 """
 
 from __future__ import annotations
@@ -39,9 +42,10 @@ class SortField(StrEnum):
     REMAINING = "remaining"
     PROGRESS = "progress"
     ADDED = "added"
+    OPENED = "opened"
     UPDATED = "updated"
     SEEN = "seen"
-    ACCESSED = "accessed"
+    ACCESSED = "viewed"  # last viewed in Firefox (lastAccessed)
     PUBLISHED = "published"
 
 
@@ -51,6 +55,7 @@ _DESCENDING_BY_DEFAULT = frozenset(
         SortField.PRIORITY,
         SortField.PROGRESS,
         SortField.ADDED,
+        SortField.OPENED,
         SortField.UPDATED,
         SortField.SEEN,
         SortField.ACCESSED,
@@ -96,6 +101,9 @@ class SortSpec:
 
 
 _ALIASES = {
+    "accessed": SortSpec(SortField.ACCESSED, True),
+    "+accessed": SortSpec(SortField.ACCESSED, False),
+    "-accessed": SortSpec(SortField.ACCESSED, True),
     "recent": SortSpec(SortField.SEEN, True),
     "oldest": SortSpec(SortField.ADDED, False),
     "newest": SortSpec(SortField.ADDED, True),
@@ -103,6 +111,22 @@ _ALIASES = {
 
 RELEVANCE = SortSpec(SortField.RELEVANCE, False)
 RECENT = _ALIASES["recent"]
+
+
+class DateField(StrEnum):
+    ADDED = "added"
+    OPENED = "opened"
+    VIEWED = "viewed"
+    PUBLISHED = "published"
+
+
+@dataclass(frozen=True, slots=True)
+class DateFilter:
+    """``field`` within the last ``days`` days, or (``older``) more than ``days`` ago."""
+
+    field: DateField
+    days: int
+    older: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -114,7 +138,7 @@ class ItemQuery:
     sites: tuple[str, ...] = ()
     machines: tuple[str, ...] = ()
     is_stashed: bool | None = None
-    idle_days: int | None = None
+    dates: tuple[DateFilter, ...] = ()
     is_open: bool | None = None
     min_priority: int | None = None
     sort: SortSpec | None = None  # None → relevance with terms, recent without
@@ -139,7 +163,7 @@ def parse_query(text: str) -> ItemQuery:
     sites: list[str] = []
     machines: list[str] = []
     is_stashed: bool | None = None
-    idle_days: int | None = None
+    dates: list[DateFilter] = []
     is_open: bool | None = None
     min_priority: int | None = None
     sort: SortSpec | None = None
@@ -158,8 +182,13 @@ def parse_query(text: str) -> ItemQuery:
                 is_stashed = True
                 continue
             if key == "idle" and (days := _parse_days(value)) is not None:
-                idle_days = days
+                dates.append(DateFilter(DateField.VIEWED, days, older=True))
                 continue
+            if key in DateField._value2member_map_:
+                older = value.startswith(">")
+                if (days := _parse_days(value.lstrip("<>"))) is not None:
+                    dates.append(DateFilter(DateField(key), days, older=older))
+                    continue
             if key == "is" and value in ("open", "closed"):
                 is_open = value == "open"
                 continue
@@ -191,7 +220,7 @@ def parse_query(text: str) -> ItemQuery:
         sites=tuple(dict.fromkeys(sites)),
         machines=tuple(dict.fromkeys(machines)),
         is_stashed=is_stashed,
-        idle_days=idle_days,
+        dates=tuple(dates),
         is_open=is_open,
         min_priority=min_priority,
         sort=sort,

@@ -195,8 +195,8 @@ class SessionRepository:
         self._db.executemany(
             """
             INSERT OR REPLACE INTO placements (agent_id, tab_uid, window_uid, item_key, idx, url,
-                raw_title, pinned, discarded, active, last_accessed, seen_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                raw_title, pinned, discarded, active, last_accessed, seen_at, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             [
                 (
@@ -212,6 +212,7 @@ class SessionRepository:
                     int(p.active),
                     dt_to_db(p.last_accessed),
                     dt_to_db(p.seen_at),
+                    dt_to_db(p.created_at),
                 )
                 for p in placements
             ],
@@ -323,6 +324,7 @@ def _placement_from_row(r: sqlite3.Row) -> Placement:
         discarded=bool(r["discarded"]),
         active=bool(r["active"]),
         last_accessed=dt_from_db(r["last_accessed"]),
+        created_at=dt_from_db(r["created_at"]),
     )
 
 

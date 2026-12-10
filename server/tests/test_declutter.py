@@ -182,7 +182,9 @@ def test_idle_filter_uses_last_viewed_or_added(store, clock):
     )
     keys = [h.item.key for h in SearchService(store).search("idle:30d")]
     assert keys == ["url:https://ex.com/old"]
-    assert parse_query("idle:2w").idle_days == 14 and parse_query("idle:6mo").idle_days == 180
+    assert (
+        parse_query("idle:2w").dates[0].days == 14 and parse_query("idle:6mo").dates[0].days == 180
+    )
 
 
 def test_stashes_survive_export_import(setup, clock):

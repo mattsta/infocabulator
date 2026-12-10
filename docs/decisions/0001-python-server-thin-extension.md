@@ -18,6 +18,10 @@ The dashboard is server-rendered HTML with no client JS.
 `static/keys.js`, maps single keys to buttons marked `data-key` (keyboard triage).
 Every page still works without it.
 
+*Amendment (M3.2):* `static/live.js` (~40 lines, also progressive enhancement) refreshes a
+page region while typing by fetching the same server-rendered page and swapping the
+region — the server stays the only producer of HTML.
+
 ## Consequences
 + Logic is testable with pytest; one language for the domain.
 + Data survives browser profile loss; multiple browsers can share one server.

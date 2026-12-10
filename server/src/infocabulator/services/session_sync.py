@@ -54,6 +54,7 @@ class SessionSync:
                         source = TitleSource.SESSION if tab.discarded else TitleSource.LIVE_TAB
                         item = item.offer_title(title, source, now)
                     item = item.seed_progress(start_offset(tab.url), now)
+                    item = item.observe_times(tab.created_at, tab.last_accessed)
                     current[identity.key] = item
                     placements.append(
                         Placement(
@@ -69,6 +70,7 @@ class SessionSync:
                             discarded=tab.discarded,
                             active=tab.active,
                             last_accessed=tab.last_accessed,
+                            created_at=tab.created_at,
                         )
                     )
 

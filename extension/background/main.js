@@ -2,6 +2,7 @@
 
 import { ServerBridge } from "./bridge.js";
 import { focusTab, makeCommandHandler } from "./commands.js";
+import { forgetCreated } from "./created.js";
 import { IdentityRegistry } from "./identity.js";
 import { installTabMenu } from "./menus.js";
 import { collectSnapshot } from "./snapshot.js";
@@ -51,6 +52,7 @@ browser.tabs.onUpdated.addListener(changed, {
 });
 browser.tabs.onRemoved.addListener((tabId) => {
   identity.tabs.forget(tabId);
+  forgetCreated(tabId);
   changed();
 });
 browser.windows.onCreated.addListener(changed);

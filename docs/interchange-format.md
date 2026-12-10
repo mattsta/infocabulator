@@ -55,6 +55,8 @@ and (later) the replication payload between machines.
 - Unknown fields are ignored, so v1 readers can read v1.x archives.
 - v1.1 (M2): optional item `published_at`.
 - v1.2 (M4): optional agent `machine` and `platform`.
+- v1.4 (M3.2): optional item `first_opened_at` (tab-open stamp) and `last_viewed_at`
+  (browser lastAccessed).
 - v1.3 (M5): optional top-level `stashes`:
   `[{ "name", "purpose", "source", "created_at", "entries": [{ "item_key", "url", "pinned", "stashed_at" }] }]`;
   merged by name on import (entries for known items appended once).

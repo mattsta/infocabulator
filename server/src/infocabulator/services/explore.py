@@ -9,6 +9,7 @@ from __future__ import annotations
 import ipaddress
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
+from datetime import datetime
 from enum import StrEnum
 from urllib.parse import urlsplit
 
@@ -26,6 +27,9 @@ class Dimension(StrEnum):
     SITE = "site"
     CHANNEL = "channel"
     ADDED = "added"
+    OPENED = "opened"
+    VIEWED = "viewed"
+    PUBLISHED = "published"
     STATUS = "status"
     WINDOW = "window"
 
@@ -34,7 +38,10 @@ DIMENSION_LABELS = {
     Dimension.TAG: "Tag hierarchy",
     Dimension.SITE: "Domain → subdomain → section (YouTube: channel)",
     Dimension.CHANNEL: "Channel",
-    Dimension.ADDED: "Date added (year → month → day)",
+    Dimension.VIEWED: "Last viewed (browser) — year → month → day",
+    Dimension.OPENED: "Tab opened (browser stamp) — year → month → day",
+    Dimension.ADDED: "First tracked — year → month → day",
+    Dimension.PUBLISHED: "Published — year → month → day",
     Dimension.STATUS: "Status → priority",
     Dimension.WINDOW: "Browser → window",
 }
@@ -64,7 +71,12 @@ class Node:
 
     @property
     def sorted_children(self) -> list[Node]:
-        return sorted(self.children.values(), key=lambda n: (-n.count, n.name.lower()))
+        """Dates newest first (unknown last); everything else biggest first."""
+        kids = list(self.children.values())
+        if kids and all(_is_date_label(k.name) for k in kids):
+            known = sorted((k for k in kids if k.name != UNKNOWN_DATE), key=lambda n: n.name)
+            return known[::-1] + [k for k in kids if k.name == UNKNOWN_DATE]
+        return sorted(kids, key=lambda n: (-n.count, n.name.lower()))
 
     def size(self, by: str) -> int:
         return self.total_duration if by == "length" else self.count
@@ -134,9 +146,17 @@ def _by_channel(hit: SearchHit) -> Iterable[tuple[str, ...]]:
     return [(hit.item.channel,)] if hit.item.channel else [("(no channel)",)]
 
 
-def _by_added(hit: SearchHit) -> Iterable[tuple[str, ...]]:
-    added = hit.item.added_at
-    return [(f"{added:%Y}", f"{added:%Y-%m}", f"{added:%Y-%m-%d}")]
+UNKNOWN_DATE = "(unknown)"
+
+
+def _by_date(get: Callable[[SearchHit], datetime | None]):
+    def paths(hit: SearchHit) -> Iterable[tuple[str, ...]]:
+        when = get(hit)
+        if when is None:
+            return [(UNKNOWN_DATE,)]
+        return [(f"{when:%Y}", f"{when:%Y-%m}", f"{when:%Y-%m-%d}")]
+
+    return paths
 
 
 def _by_status(hit: SearchHit) -> Iterable[tuple[str, ...]]:
@@ -157,7 +177,10 @@ _DIMENSIONS: dict[Dimension, Callable[[SearchHit], Iterable[tuple[str, ...]]]] =
     Dimension.TAG: _by_tag,
     Dimension.SITE: _by_site,
     Dimension.CHANNEL: _by_channel,
-    Dimension.ADDED: _by_added,
+    Dimension.ADDED: _by_date(lambda h: h.item.added_at),
+    Dimension.OPENED: _by_date(lambda h: h.item.first_opened_at),
+    Dimension.VIEWED: _by_date(lambda h: h.item.last_viewed_at),
+    Dimension.PUBLISHED: _by_date(lambda h: h.item.published_at),
     Dimension.STATUS: _by_status,
     Dimension.WINDOW: _by_window,
 }
@@ -199,3 +222,7 @@ def _base_domain(host: str) -> str:
     if len(labels) >= 3 and ".".join(labels[-2:]) in _TWO_LEVEL_SUFFIXES:
         return ".".join(labels[-3:])
     return ".".join(labels[-2:]) if len(labels) >= 2 else host
+
+
+def _is_date_label(name: str) -> bool:
+    return name == UNKNOWN_DATE or (name[:4].isdigit() and len(name) in (4, 7, 10))

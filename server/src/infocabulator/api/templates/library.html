@@ -1,13 +1,14 @@
 {% extends "base.html" %}
 {% block content %}
-<form class="search" method="get" action="/ui">
-  <input type="search" name="q" value="{{ q }}" autofocus
-         placeholder="Search">
+<form class="search" method="get" action="/ui" data-live="#results">
+  <input type="search" name="q" value="{{ q }}" autofocus placeholder="Search" data-focus-key="/">
   <input type="hidden" name="cols" value="{{ cols }}">
-  <button type="submit">Search</button>
+  <input type="hidden" name="sort" value="{{ sort }}">
+  <button type="submit" data-live-hide>Search</button>
 </form>
 <p class="syntax muted small">Filters: <code>#tag</code> <code>is:queued</code> <code>is:open</code> <code>is:stashed</code> <code>kind:video</code> <code>site:</code> <code>on:</code> <code>idle:30d</code> <code>p:2</code> <code>sort:-added</code></p>
 
+<div id="results">
 <div class="resultbar">
   <span>{{ page.total }} match{{ '' if page.total == 1 else 'es' }}
     · sorted by <strong>{{ active_sort.field.value }}</strong>{% if active_sort.field.value != 'relevance' %} {{ 'newest/highest first' if active_sort.descending else 'oldest/lowest first' }}{% endif %}
@@ -91,4 +92,5 @@
     <span class="muted">({{ page.hits|length }} of {{ page.total }} shown)</span></p>
   {% endif %}
 {% endif %}
+</div>
 {% endblock %}

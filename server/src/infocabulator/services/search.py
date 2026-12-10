@@ -22,9 +22,8 @@ class SearchHit:
 
     @property
     def last_accessed(self) -> datetime | None:
-        """When Firefox last showed this item in any tab."""
-        times = [p.placement.last_accessed for p in self.placements if p.placement.last_accessed]
-        return max(times, default=None)
+        """When Firefox last showed this item (kept after the tab closes)."""
+        return self.item.last_viewed_at
 
 
 @dataclass(frozen=True, slots=True)

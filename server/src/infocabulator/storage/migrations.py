@@ -180,4 +180,16 @@ MIGRATIONS: list[str] = [
     );
     CREATE INDEX stash_items_item ON stash_items(item_key);
     """,
+    # 8 — ground-truth times: when a tab was opened (stamped by the extension from now on)
+    #     and when it was last viewed (Firefox lastAccessed), kept on the item so they
+    #     survive closing and stashing
+    """
+    ALTER TABLE items ADD COLUMN first_opened_at TEXT;
+    ALTER TABLE items ADD COLUMN last_viewed_at TEXT;
+    ALTER TABLE placements ADD COLUMN created_at TEXT;
+    UPDATE items SET last_viewed_at = (
+        SELECT max(p.last_accessed) FROM placements p WHERE p.item_key = items.key
+    );
+    CREATE INDEX items_last_viewed ON items(last_viewed_at);
+    """,
 ]

@@ -68,7 +68,10 @@ class Item:
     priority: int = 0
     notes: str = ""
     resolution: Resolution = Resolution.PENDING
-    last_seen_at: datetime | None = None
+    last_seen_at: datetime | None = None  # last time Infocabulator saw it open
+    # Ground truth from the browser (M3.2): earliest tab-open stamp, latest Firefox lastAccessed.
+    first_opened_at: datetime | None = None
+    last_viewed_at: datetime | None = None
     tags: tuple[str, ...] = field(default=(), compare=False)  # loaded on demand
 
     # -- construction -------------------------------------------------------
@@ -160,6 +163,15 @@ class Item:
             item = replace(item, updated_at=now, **changes)
         return item._settled()
 
+    def observe_times(self, opened: datetime | None, viewed: datetime | None) -> Item:
+        """Fold in browser timestamps: earliest open, latest view. Not a content change,
+        so ``updated_at`` is left alone."""
+        first = _min_optional(self.first_opened_at, opened)
+        last = _max_optional(self.last_viewed_at, viewed)
+        if first == self.first_opened_at and last == self.last_viewed_at:
+            return self
+        return replace(self, first_opened_at=first, last_viewed_at=last)
+
     def record_playback(self, position_sec: float, now: datetime) -> Item:
         """The player reported a position: that is the resume point (even after rewinding)."""
         position = max(0, int(position_sec))
@@ -224,6 +236,8 @@ class Item:
             progress_sec=_max_optional(merged.progress_sec, other.progress_sec),
             added_at=min(self.added_at, other.added_at),
             last_seen_at=_max_optional(self.last_seen_at, other.last_seen_at),
+            first_opened_at=_min_optional(self.first_opened_at, other.first_opened_at),
+            last_viewed_at=_max_optional(self.last_viewed_at, other.last_viewed_at),
             tags=tuple(sorted(set(self.tags) | set(other.tags))),
         )
         if other.updated_at > self.updated_at:
@@ -237,6 +251,14 @@ class Item:
         if self.resolution in (Resolution.PENDING, Resolution.FAILED) and self.is_complete:
             return replace(self, resolution=Resolution.RESOLVED)
         return self
+
+
+def _min_optional[T: (int, datetime)](a: T | None, b: T | None) -> T | None:
+    if a is None:
+        return b
+    if b is None:
+        return a
+    return min(a, b)
 
 
 def _max_optional[T: (int, datetime)](a: T | None, b: T | None) -> T | None:
@@ -316,6 +338,7 @@ class Placement:
     discarded: bool = False
     active: bool = False
     last_accessed: datetime | None = None
+    created_at: datetime | None = None  # tab-open stamp; None when unknown
 
 
 @dataclass(frozen=True, slots=True)
@@ -345,6 +368,7 @@ class ObservedTab:
     discarded: bool = False
     active: bool = False
     last_accessed: datetime | None = None
+    created_at: datetime | None = None  # stamped by the extension; None = predates stamping
 
 
 @dataclass(frozen=True, slots=True)

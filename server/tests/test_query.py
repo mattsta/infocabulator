@@ -41,7 +41,10 @@ def test_default_sort_depends_on_terms():
         ("recent", SortField.SEEN, True, "seen"),
         ("title", SortField.TITLE, False, "title"),
         ("-title", SortField.TITLE, True, "-title"),
-        ("accessed", SortField.ACCESSED, True, "accessed"),
+        ("accessed", SortField.ACCESSED, True, "viewed"),
+        ("viewed", SortField.ACCESSED, True, "viewed"),
+        ("opened", SortField.OPENED, True, "opened"),
+        ("+opened", SortField.OPENED, False, "+opened"),
     ],
 )
 def test_sort_tokens(token, field, descending, canonical):
@@ -49,3 +52,17 @@ def test_sort_tokens(token, field, descending, canonical):
     assert (spec.field, spec.descending, spec.token) == (field, descending, canonical)
     assert SortSpec.parse(spec.token) == spec
     assert spec.toggled().toggled() == spec
+
+
+def test_date_filters():
+    from infocabulator.domain.query import DateField, DateFilter
+
+    q = parse_query("added:7d opened:>2w viewed:<30d published:>1y idle:6mo")
+    assert q.dates == (
+        DateFilter(DateField.ADDED, 7),
+        DateFilter(DateField.OPENED, 14, older=True),
+        DateFilter(DateField.VIEWED, 30),
+        DateFilter(DateField.PUBLISHED, 365, older=True),
+        DateFilter(DateField.VIEWED, 180, older=True),
+    )
+    assert parse_query("added:soon").terms == ("added:soon",)

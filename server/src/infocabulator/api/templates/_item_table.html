@@ -4,7 +4,7 @@
   <thead><tr>
   {% for key in columns %}
     {% set col = COLUMNS[key] %}
-    <th class="col-{{ key }}{{ ' num' if col.numeric }}">
+    <th class="col-{{ key }}{{ ' num' if col.numeric }}"{% if col.help %} title="{{ col.help }}"{% endif %}>
       {% if sortable and col.sort %}
         {% set is_active = active_sort.field.value == col.sort.value %}
         {% if is_active %}
@@ -13,7 +13,7 @@
           {% set next = col.sort.value %}
         {% endif %}
         <a class="sort{{ ' active' if is_active }}" href="{{ query_url('/ui', q=q, sort=next, cols=cols) }}"
-           title="Sort by {{ col.label or key }}">{{ col.label }}{% if is_active %} {{ '▼' if active_sort.descending else '▲' }}{% endif %}</a>
+           title="{{ col.help ~ ' — ' if col.help }}click to sort">{{ col.label }}{% if is_active %} {{ '▼' if active_sort.descending else '▲' }}{% endif %}</a>
       {% else %}{{ col.label }}{% endif %}
     </th>
   {% endfor %}

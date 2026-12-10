@@ -194,6 +194,32 @@
           ],
           "default": null,
           "title": "Last Seen At"
+        },
+        "first_opened_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "First Opened At"
+        },
+        "last_viewed_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Last Viewed At"
         }
       },
       "required": [

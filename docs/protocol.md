@@ -21,7 +21,8 @@ Transport: one WebSocket per browser profile at
   { "window_uid": "uuid", "focused": true, "incognito": false, "tabs": [
     { "tab_uid": "uuid", "index": 0, "url": "https://www.youtube.com/watch?v=…",
       "title": "…", "pinned": false, "discarded": true, "active": false,
-      "last_accessed": 1765380000000 } ] } ] }
+      "last_accessed": 1765380000000,
+      "created_at": 1765300000000 } ] } ] }   // M3.2: tab-open stamp (null = unknown)
 
 { "type": "command_result", "command_id": "…", "ok": true, "error": null,
   "data": { "window_uid": "uuid" } }   // M4: optional result data (open_window)

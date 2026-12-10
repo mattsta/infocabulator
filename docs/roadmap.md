@@ -191,6 +191,20 @@ grouping a tag are visible in Firefox.
 - [x] Verified: 141 tests; screenshots of Library (columns/sort) and Explore (domain tree)
       rendered in headless Chrome against a real server with live oEmbed data
 
+### M3.2 — Live views & ground-truth dates (from usability feedback, 2026-12-10)
+- [x] Library and Explore update live while typing and when a dropdown changes (no submit);
+      region swap keeps focus, URL stays shareable, works without JS (`static/live.js`)
+- [x] Ground-truth browser dates kept on the item: **last viewed** (Firefox lastAccessed,
+      survives closing/stashing) and **tab opened** (stamped by the extension from now on;
+      tabs predating the stamp are "unknown", never guessed); migration 8 backfills last viewed
+- [x] Date filters for any date: `added:7d`, `opened:>2w`, `viewed:<30d`, `published:>1y`
+      (`idle:` = `viewed:>`); sorts `opened`, `viewed`
+- [x] Explore trees by tracked / opened / last viewed / published date (newest first, unknown last)
+- [x] Columns: "Added" → **Tracked**; new **Opened**; every date column explains its source
+- [x] `/` focuses the search box on Library and Explore
+- [x] Verified in real headless Chrome via DevTools protocol: typing narrows the tree, dropdown
+      redraws it by date, URL updates, no reload, focus kept; Library live too
+
 ---
 
 ## M4 — Many Machines ✅ (pending real-network verification)

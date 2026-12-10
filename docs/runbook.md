@@ -71,6 +71,12 @@ resolution starts in the background.
   kind:video site:youtube.com p:2 sort:-added`. `sort:` takes any column (`added`, `accessed`,
   `title`, `length`, …), `-`/`+` for direction. Save any search as a *view* (it keeps its
   columns and sort).
+- **Live search:** Library and Explore update as you type or change a dropdown; `/` jumps to
+  the search box.
+- **Dates:** *Tracked* = when Infocabulator first saw it; *Opened* = when the tab was opened
+  (stamped by the extension — tabs that existed before are "unknown"); *Last viewed* = Firefox's
+  own last-viewed time; *Published* = the page's date. Filter any of them: `opened:7d`,
+  `viewed:>90d`, `added:<30d`, `published:>1y`.
 - **Library columns:** *Columns* picker above the table; click any header to sort, again to
   reverse. "Make these the default" stores your preferred set.
 - **Declutter:** search (e.g. `idle:30d is:open`), open *Declutter the open tabs matching

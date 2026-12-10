@@ -11,7 +11,8 @@ from .search_index import SearchIndex
 
 _COLUMNS = (
     "key, kind, url, title, title_source, channel, thumbnail_url, duration_sec, progress_sec, "
-    "status, priority, notes, resolution, added_at, updated_at, last_seen_at, published_at"
+    "status, priority, notes, resolution, added_at, updated_at, last_seen_at, published_at, "
+    "first_opened_at, last_viewed_at"
 )
 
 
@@ -60,7 +61,7 @@ class ItemRepository:
         with self._db.transaction():
             self._db.executemany(
                 f"""
-                INSERT INTO items ({_COLUMNS}) VALUES ({placeholders(17)})
+                INSERT INTO items ({_COLUMNS}) VALUES ({placeholders(19)})
                 ON CONFLICT(key) DO UPDATE SET
                     kind=excluded.kind, url=excluded.url, title=excluded.title,
                     title_source=excluded.title_source, channel=excluded.channel,
@@ -69,7 +70,9 @@ class ItemRepository:
                     priority=excluded.priority, notes=excluded.notes,
                     resolution=excluded.resolution, added_at=excluded.added_at,
                     updated_at=excluded.updated_at, last_seen_at=excluded.last_seen_at,
-                    published_at=excluded.published_at
+                    published_at=excluded.published_at,
+                    first_opened_at=excluded.first_opened_at,
+                    last_viewed_at=excluded.last_viewed_at
                 """,
                 [_to_row(i) for i in items],
             )
@@ -116,6 +119,8 @@ def _to_row(item: Item) -> tuple:
         dt_to_db(item.updated_at),
         dt_to_db(item.last_seen_at),
         dt_to_db(item.published_at),
+        dt_to_db(item.first_opened_at),
+        dt_to_db(item.last_viewed_at),
     )
 
 
@@ -138,4 +143,6 @@ def _from_row(row: sqlite3.Row) -> Item:
         updated_at=dt_from_db(row["updated_at"]),
         last_seen_at=dt_from_db(row["last_seen_at"]),
         published_at=dt_from_db(row["published_at"]),
+        first_opened_at=dt_from_db(row["first_opened_at"]),
+        last_viewed_at=dt_from_db(row["last_viewed_at"]),
     )

@@ -42,7 +42,8 @@ class TabState(_Message):
     pinned: bool = False
     discarded: bool = False
     active: bool = False
-    last_accessed: float | None = None  # epoch milliseconds
+    last_accessed: float | None = None  # epoch milliseconds (Firefox lastAccessed)
+    created_at: float | None = None  # epoch ms, stamped by the extension; null = unknown
 
 
 class WindowState(_Message):
@@ -72,6 +73,7 @@ class Snapshot(_Message):
                         discarded=t.discarded,
                         active=t.active,
                         last_accessed=from_epoch_ms(t.last_accessed),
+                        created_at=from_epoch_ms(t.created_at),
                     )
                     for t in w.tabs
                 ),

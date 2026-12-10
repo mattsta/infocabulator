@@ -142,5 +142,7 @@ def _to_item(a: ArchiveItem) -> Item:
         notes=a.notes,
         resolution=a.resolution,
         last_seen_at=a.last_seen_at,
+        first_opened_at=a.first_opened_at,
+        last_viewed_at=a.last_viewed_at,
         tags=tuple(a.tags),
     )

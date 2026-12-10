@@ -106,4 +106,6 @@ def _item(item: Item, tags: tuple[str, ...]) -> ArchiveItem:
         added_at=item.added_at,
         updated_at=item.updated_at,
         last_seen_at=item.last_seen_at,
+        first_opened_at=item.first_opened_at,
+        last_viewed_at=item.last_viewed_at,
     )

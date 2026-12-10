@@ -33,8 +33,8 @@
   <td class="num">{% if item.progress_ratio is not none %}{{ (item.progress_ratio * 100)|round|int }}%<div class="progress"><span style="width: {{ (item.progress_ratio * 100)|round(1) }}%"></span></div>{% endif %}</td>
   {% elif key == 'remaining' %}
   <td class="num">{{ item.remaining_sec|duration if item.progress_sec else '' }}</td>
-  {% elif key in ('added', 'updated', 'seen', 'accessed', 'published') %}
-    {% set when = {'added': item.added_at, 'updated': item.updated_at, 'seen': item.last_seen_at, 'accessed': hit.last_accessed, 'published': item.published_at}[key] %}
+  {% elif key in ('added', 'opened', 'updated', 'seen', 'accessed', 'published') %}
+    {% set when = {'added': item.added_at, 'opened': item.first_opened_at, 'updated': item.updated_at, 'seen': item.last_seen_at, 'accessed': item.last_viewed_at, 'published': item.published_at}[key] %}
   <td class="num">{% if when %}<time datetime="{{ when.isoformat() }}" title="{{ when.strftime('%Y-%m-%d %H:%M') }} UTC">{{ when|ago }}</time>{% endif %}</td>
   {% elif key == 'where' %}
   <td class="where">{% include "_where.html" %}</td>

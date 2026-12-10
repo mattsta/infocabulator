@@ -50,6 +50,8 @@ class ArchiveItem(_Model):
     added_at: datetime
     updated_at: datetime
     last_seen_at: datetime | None = None
+    first_opened_at: datetime | None = None  # v1.4, optional
+    last_viewed_at: datetime | None = None  # v1.4, optional
 
 
 class ArchiveView(_Model):

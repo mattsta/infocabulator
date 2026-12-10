@@ -46,3 +46,26 @@ def test_v5_database_gains_provenance_and_backfilled_sightings(tmp_path):
     assert agent.first_seen_at == agent.last_seen_at and agent.machine == ""
     (sighting,) = store.sessions.sightings("url:https://a/")
     assert sighting.agent.agent_id == "ag"
+
+
+def test_v7_database_backfills_last_viewed_from_open_tabs(tmp_path):
+    path = tmp_path / "v7.sqlite3"
+    conn = sqlite3.connect(path)
+    conn.executescript(";\n".join(MIGRATIONS[:7]) + ";\nPRAGMA user_version = 7;")
+    stamp = "2026-01-01T00:00:00+00:00"
+    conn.executescript(
+        f"""
+        INSERT INTO items (key, kind, url, added_at, updated_at)
+            VALUES ('url:https://a/', 'page', 'https://a/', '{stamp}', '{stamp}');
+        INSERT INTO agents (agent_id, last_seen_at) VALUES ('ag', '{stamp}');
+        INSERT INTO windows (agent_id, window_uid, last_seen_at) VALUES ('ag', 'w', '{stamp}');
+        INSERT INTO placements (agent_id, tab_uid, window_uid, item_key, idx, url, seen_at,
+                                last_accessed)
+            VALUES ('ag', 't', 'w', 'url:https://a/', 0, 'https://a/', '{stamp}',
+                    '2026-02-02T00:00:00+00:00');
+        """
+    )
+    conn.commit()
+    conn.close()
+    item = Store.open(path).items.get("url:https://a/")
+    assert item.last_viewed_at.month == 2 and item.first_opened_at is None

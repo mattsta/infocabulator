@@ -31,8 +31,8 @@
   {% endfor %}
 {% endmacro %}
 {% block content %}
-<form class="search" method="get" action="/ui/explore">
-  <input type="search" name="q" value="{{ q }}" placeholder="Filter (optional)">
+<form class="search" method="get" action="/ui/explore" data-live="#tree-region">
+  <input type="search" name="q" value="{{ q }}" placeholder="Filter (optional)" data-focus-key="/">
   <select name="by" title="Arrange by">
     {% for key, label in dimensions.items() %}<option value="{{ key.value }}" {{ 'selected' if key.value == by }}>{{ label }}</option>{% endfor %}
   </select>
@@ -40,12 +40,14 @@
     <option value="count" {{ 'selected' if size == 'count' }}>bars: item count</option>
     <option value="length" {{ 'selected' if size == 'length' }}>bars: total length</option>
   </select>
-  <button type="submit">Explore</button>
+  <button type="submit" data-live-hide>Explore</button>
 </form>
+<div id="tree-region">
 <p class="muted">{{ tree.root.count }} items{% if tree.root.total_duration %} · {{ tree.root.total_duration|duration }} known length{% endif %} · {{ tree.root.open_count }} open{% if tree.truncated %} · <span class="warn">showing the first 5000 — narrow the filter</span>{% endif %}</p>
 {% if tree.root.children %}
   <div class="tree">{{ node_view(tree.root, 0, size) }}</div>
 {% else %}
   <p class="empty">Nothing to arrange.</p>
 {% endif %}
+</div>
 {% endblock %}
