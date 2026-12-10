@@ -128,9 +128,14 @@ page-title fetches only. No cookies are sent to third-party sites.
 `platformdirs.user_data_dir("infocabulator")` (macOS: `~/Library/Application Support/infocabulator`),
 override with `INFOCAB_DATA_DIR`. Contains `infocab.sqlite3` and `token`.
 
-## 7. Future: federation (unscheduled)
-Hooks in place: server `instance_id` (meta table), agent-namespaced sessions,
-archive as replication payload, protocol versioning in `hello`. A network
-adapter would be a new `bridge`-level component that speaks to peer servers;
-domain and storage need no changes to *view* remote sessions (they are just
-more agents). Write-replication needs per-field timestamps — decide in a future ADR.
+## 7. Multiple machines (M4) and federation (unscheduled)
+**M4 — LAN hub (ADR-0007):** one server, many extensions across machines. Already
+supported by the model: agents are namespaced, so remote browsers are just more
+agents. M4 adds per-device tokens, optional TLS, machine provenance
+(`machine_label`, platform, remote address, item sightings) and cross-machine
+commands (summon, send, close, discard, open_window, move).
+
+**Federation (unscheduled):** several hubs syncing with each other. Hooks in place:
+server `instance_id`, agent-namespaced sessions, archive as replication payload,
+protocol versioning in `hello`. Two-way sync needs per-field timestamps and a
+conflict policy — future ADR.

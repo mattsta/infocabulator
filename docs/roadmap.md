@@ -22,10 +22,14 @@ Legend: `[x]` done · `[ ]` todo · `[~]` in progress / partial
 | M1 | See Everything | Identity, sync, real titles, search, jump, archive v1 | **Done — pending real-browser verification** |
 | M2 | Know the Content | Durations, watch progress, duplicates, dead links | Planned |
 | M3 | Organize | Tags, status, priority, named windows, triage, saved views | Planned |
-| M4 | Declutter | Stash / unload / restore, bookmark mirror, window restore | Planned |
-| M5 | Plan Time | Remaining-time math, "I have N minutes", weekly bin-packing | Planned |
-| M6 | Smarts | Auto-clustering, optional LLM tag suggestions | Planned |
-| — | Unscheduled | Network adapters / federation across browsers & machines | Design notes only |
+| M4 | Many Machines | LAN hub, machine provenance, cross-machine search, summon & remote control | Planned |
+| M5 | Declutter | Stash / unload / restore, bookmark mirror, window restore | Planned |
+| M6 | Plan & Resurface | Time-fitting planner, activity history, resurfacing forgotten items | Planned |
+| M7 | Smarts | Auto-clustering, optional LLM tag suggestions | Planned |
+| — | Unscheduled | Server-to-server federation (multiple hubs syncing) | Design notes only |
+
+Order after M1 is a recommendation; reorder freely. M4 is cheap because the data
+model is already multi-agent (ADR-0006) — it is mostly security and UI.
 
 ---
 
@@ -131,7 +135,45 @@ under 10 minutes; tags/status survive export → import.
 
 ---
 
-## M4 — Declutter
+## M4 — Many Machines
+
+**Goal:** every browser on every machine in the house reports to one hub server;
+search and audit everything in one place, and pull things between machines.
+Design: ADR-0007 (hub-and-spoke on the LAN).
+
+### Provenance
+- [ ] `hello` gains `machine_label` (set in extension options, e.g. "Studio Mac") and
+      `platform` (os/arch from `runtime.getPlatformInfo`) — additive, no protocol bump
+- [ ] Server records each agent's machine, browser, profile label, last remote address, first/last seen
+- [ ] Item sightings: which agents/machines an item was open on, first/last seen per agent
+- [ ] UI everywhere shows "where": machine › browser › window › tab
+
+### Hub networking & security
+- [ ] Configurable bind (`INFOCAB_HOST=0.0.0.0`) with an explicit LAN-mode warning
+- [ ] Per-device tokens: `infocab pair <name>` issues a token; list / revoke; the
+      owner token stays local-only
+- [ ] TLS option (local CA via mkcert, or run over Tailscale) so tokens aren't
+      sent in clear text on the LAN
+- [ ] Extension: server URL may be a LAN host — request host permission at runtime
+      (`optional_permissions`) instead of granting all hosts up front
+- [ ] Stale agents: mark windows closed when an agent is offline > N minutes (fixes M1 backlog item)
+
+### Cross-machine actions
+- [ ] Search/filter by machine and browser; "open on other machines" badges in the sidebar
+- [ ] **Summon**: bring a tab from machine B into this browser (open here at the same
+      position/progress; optionally close it there)
+- [ ] **Send**: push a tab or a whole window to another machine
+- [ ] Remote management: close / unload / move tabs on a connected remote agent
+      (protocol ops `close`, `discard`, `open_window`, `move`), confirmation for bulk actions
+- [ ] Offline agents: queue commands until the agent reconnects (with expiry)
+
+**Acceptance:** two machines connected to one hub; a search shows both machines'
+tabs with provenance; summoning a tab from the other machine opens it here and
+(optionally) closes it there; a revoked device token is refused immediately.
+
+---
+
+## M5 — Declutter
 
 **Goal:** close tabs without fear.
 
@@ -147,35 +189,43 @@ under 10 minutes; tags/status survive export → import.
 
 ---
 
-## M5 — Plan Time
+## M6 — Plan & Resurface
 
-**Goal:** match the backlog to the time you actually have.
+**Goal:** match the backlog to the time you actually have, and stop things
+vanishing just because they were saved a long time ago.
 
+### Plan time
 - [ ] Remaining time = (duration − progress) ÷ preferred playback rate
 - [ ] "I have N minutes": value-weighted knapsack (priority, age, partial-progress boost)
 - [ ] Weekly planner: user-defined time slots, first-fit-decreasing bin packing
-- [ ] Backlog stats: total hours, by tag/channel, trend over time
-- [ ] Activity log: opened / watched / triaged events
+- [ ] Backlog stats: total hours, by tag/channel/machine, trend over time
+
+### History & resurfacing
+- [ ] Activity log: added, opened, watched (progress deltas), triaged, tagged, stashed, closed
+- [ ] Timeline view: what came in vs what got consumed, per week
+- [ ] Resurfacing queue: forgotten items (old, untouched, still unwatched) offered a
+      few at a time with keep / drop / schedule actions
+- [ ] Weekly digest page: new this week, finished, stalled half-watched, oldest untouched
+- [ ] Per-tag and per-channel views over time (what you keep saving vs actually watching)
 
 **Acceptance:** given slots and a queue, produces a plan whose per-slot total never
-exceeds the slot and explains what didn't fit.
+exceeds the slot and explains what didn't fit; the digest lists items untouched for
+more than 30 days.
 
 ---
 
-## M6 — Smarts
+## M7 — Smarts
 
 - [ ] Auto-grouping suggestions by channel / site / title-term clustering
 - [ ] Optional LLM tag suggestions (pluggable provider; off by default; local-first)
+- [ ] "Similar to this" across the whole library
 
 ---
 
-## Unscheduled — Network adapters / federation
+## Unscheduled — Server-to-server federation
 
-Not part of any milestone. Design hooks already in place (see
-`docs/architecture.md` § Future: federation and ADR-0006):
-- every server has an `instance_id`; every browser profile has an `agent_id`
-- placements and windows are namespaced by `agent_id`
-- the archive format is the natural replication payload
-
-Ideas: peer discovery on the LAN, read-only remote session views, pull-based
-replication of items/tags, "send this tab to my other machine".
+M4 makes one hub serve many machines. Federation is the next step: several
+independent hubs (e.g. home and work) syncing with each other. Hooks already in
+place: per-server `instance_id`, agent-namespaced sessions, the archive as a
+replication payload. Two-way sync needs per-field timestamps and a conflict
+policy — decide in a future ADR.
