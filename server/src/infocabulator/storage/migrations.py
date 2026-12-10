@@ -192,4 +192,22 @@ MIGRATIONS: list[str] = [
     );
     CREATE INDEX items_last_viewed ON items(last_viewed_at);
     """,
+    # 9 — M6: attention / watch time, snoozing, and the activity log
+    """
+    ALTER TABLE items ADD COLUMN focus_sec INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE items ADD COLUMN watch_sec INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE items ADD COLUMN snoozed_until TEXT;
+
+    CREATE TABLE events (
+        id       INTEGER PRIMARY KEY,
+        at       TEXT NOT NULL,
+        kind     TEXT NOT NULL,
+        item_key TEXT REFERENCES items(key) ON DELETE CASCADE,
+        agent_id TEXT,
+        amount   INTEGER NOT NULL DEFAULT 0,  -- seconds for watched/focused, else 0
+        detail   TEXT NOT NULL DEFAULT ''
+    );
+    CREATE INDEX events_at ON events(at);
+    CREATE INDEX events_item ON events(item_key, at);
+    """,
 ]

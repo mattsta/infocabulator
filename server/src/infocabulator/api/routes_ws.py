@@ -76,7 +76,9 @@ async def agent_socket(websocket: WebSocket, token: str = "") -> None:
                         platform=hello.platform,
                         remote_addr=client_host or "",
                     )
-                    report = container.sync.apply_snapshot(agent, message.to_observed())
+                    observed = message.to_observed()
+                    report = container.sync.apply_snapshot(agent, observed)
+                    container.attention.observe(hello.agent_id, observed)
                     log.info("snapshot from %s: %s", hello.agent_id, report)
                     if first_snapshot:
                         first_snapshot = False
@@ -91,6 +93,9 @@ async def agent_socket(websocket: WebSocket, token: str = "") -> None:
                             published_at=message.published_at,
                             duration_sec=message.duration_sec,
                             position_sec=message.position_sec,
+                            playback_rate=message.playback_rate,
+                            paused=message.paused,
+                            agent_id=hello.agent_id,
                         )
                     )
                 case CommandResult():
@@ -103,6 +108,7 @@ async def agent_socket(websocket: WebSocket, token: str = "") -> None:
         pass
     finally:
         container.hub.unregister(connection)
+        container.attention.disconnect(hello.agent_id)
         log.info("agent %s disconnected", hello.agent_id)
 
 

@@ -52,6 +52,9 @@ class ArchiveItem(_Model):
     last_seen_at: datetime | None = None
     first_opened_at: datetime | None = None  # v1.4, optional
     last_viewed_at: datetime | None = None  # v1.4, optional
+    focus_sec: int = 0  # v1.5, optional
+    watch_sec: int = 0  # v1.5, optional
+    snoozed_until: datetime | None = None  # v1.5, optional
 
 
 class ArchiveView(_Model):

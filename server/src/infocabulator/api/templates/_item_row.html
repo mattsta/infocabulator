@@ -36,6 +36,10 @@
   {% elif key in ('added', 'opened', 'updated', 'seen', 'accessed', 'published') %}
     {% set when = {'added': item.added_at, 'opened': item.first_opened_at, 'updated': item.updated_at, 'seen': item.last_seen_at, 'accessed': item.last_viewed_at, 'published': item.published_at}[key] %}
   <td class="num">{% if when %}<time datetime="{{ when.isoformat() }}" title="{{ when.strftime('%Y-%m-%d %H:%M') }} UTC">{{ when|ago }}</time>{% endif %}</td>
+  {% elif key == 'attention' %}
+  <td class="num">{{ item.focus_sec|duration }}</td>
+  {% elif key == 'watched' %}
+  <td class="num">{{ item.watch_sec|duration }}</td>
   {% elif key == 'where' %}
   <td class="where">{% include "_where.html" %}</td>
   {% endif %}

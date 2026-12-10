@@ -144,5 +144,8 @@ def _to_item(a: ArchiveItem) -> Item:
         last_seen_at=a.last_seen_at,
         first_opened_at=a.first_opened_at,
         last_viewed_at=a.last_viewed_at,
+        focus_sec=a.focus_sec,
+        watch_sec=a.watch_sec,
+        snoozed_until=a.snoozed_until,
         tags=tuple(a.tags),
     )

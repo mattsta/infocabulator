@@ -72,6 +72,10 @@ class Item:
     # Ground truth from the browser (M3.2): earliest tab-open stamp, latest Firefox lastAccessed.
     first_opened_at: datetime | None = None
     last_viewed_at: datetime | None = None
+    # M6: measured attention (tab visible in a focused window) and real playing time.
+    focus_sec: int = 0
+    watch_sec: int = 0
+    snoozed_until: datetime | None = None  # resurfacing: "keep, but not now"
     tags: tuple[str, ...] = field(default=(), compare=False)  # loaded on demand
 
     # -- construction -------------------------------------------------------
@@ -172,6 +176,21 @@ class Item:
             return self
         return replace(self, first_opened_at=first, last_viewed_at=last)
 
+    def add_attention(self, *, focus_sec: int = 0, watch_sec: int = 0) -> Item:
+        """Accumulate measured time. Not a content change: ``updated_at`` stays."""
+        if focus_sec <= 0 and watch_sec <= 0:
+            return self
+        return replace(
+            self,
+            focus_sec=self.focus_sec + max(0, focus_sec),
+            watch_sec=self.watch_sec + max(0, watch_sec),
+        )
+
+    def snooze(self, until: datetime | None, now: datetime) -> Item:
+        if until == self.snoozed_until:
+            return self
+        return replace(self, snoozed_until=until, updated_at=now)
+
     def record_playback(self, position_sec: float, now: datetime) -> Item:
         """The player reported a position: that is the resume point (even after rewinding)."""
         position = max(0, int(position_sec))
@@ -238,6 +257,9 @@ class Item:
             last_seen_at=_max_optional(self.last_seen_at, other.last_seen_at),
             first_opened_at=_min_optional(self.first_opened_at, other.first_opened_at),
             last_viewed_at=_max_optional(self.last_viewed_at, other.last_viewed_at),
+            focus_sec=max(self.focus_sec, other.focus_sec),
+            watch_sec=max(self.watch_sec, other.watch_sec),
+            snoozed_until=_max_optional(self.snoozed_until, other.snoozed_until),
             tags=tuple(sorted(set(self.tags) | set(other.tags))),
         )
         if other.updated_at > self.updated_at:

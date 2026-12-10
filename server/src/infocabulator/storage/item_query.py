@@ -33,6 +33,8 @@ _SORT_EXPR = {
     SortField.LENGTH: "i.duration_sec",
     SortField.REMAINING: "i.duration_sec - coalesce(i.progress_sec, 0)",
     SortField.PROGRESS: "CAST(i.progress_sec AS REAL) / nullif(i.duration_sec, 0)",
+    SortField.ATTENTION: "nullif(i.focus_sec, 0)",
+    SortField.WATCHED: "nullif(i.watch_sec, 0)",
     SortField.ADDED: "i.added_at",
     SortField.OPENED: "i.first_opened_at",
     SortField.UPDATED: "i.updated_at",

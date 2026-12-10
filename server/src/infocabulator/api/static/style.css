@@ -124,3 +124,18 @@ form.row input[name=name] { min-width: 16rem; }
 .win-body > summary { cursor: pointer; margin-top: .2rem; }
 .panel { border: 1px solid var(--line); border-radius: 8px; padding: .3rem .9rem .5rem; margin: 0 0 1rem; }
 .panel h3 { margin: .3rem 0 .4rem; font-size: 14px; }
+ol.plan { margin: .3rem 0 .6rem; padding-left: 1.6rem; }
+ol.plan li { padding: .12rem 0; }
+.two-col { display: grid; grid-template-columns: repeat(auto-fit, minmax(22rem, 1fr)); gap: .5rem 2rem; }
+.panel h4 { margin: .6rem 0 .2rem; font-size: 13px; }
+.resurface { display: flex; justify-content: space-between; gap: 1rem; align-items: center; padding: .4rem 0; border-bottom: 1px solid var(--line); }
+.resurface:last-child { border-bottom: none; }
+.inline-label { display: flex; gap: .4rem; align-items: center; white-space: nowrap; }
+form.settings { display: flex; flex-direction: column; gap: .6rem; max-width: 34rem; margin-top: .6rem; }
+form.settings label { display: flex; flex-direction: column; gap: .25rem; }
+a.active { font-weight: 600; text-decoration: none; }
+.two-col { align-items: start; }
+table.mini { border-collapse: collapse; width: 100%; }
+table.mini th { text-align: left; color: var(--muted); font-weight: 500; padding: .2rem .6rem .2rem 0; border-bottom: 1px solid var(--line); }
+table.mini th.num, table.mini td.num { text-align: right; }
+table.mini td { padding: .15rem .6rem .15rem 0; }

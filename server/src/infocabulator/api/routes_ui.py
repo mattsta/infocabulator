@@ -684,3 +684,73 @@ def window_forget(
         "/ui/sessions?closed=1",
         "Window layout forgotten" if ok else "Only closed windows can be forgotten",
     )
+
+
+# --- plan & review (M6) ---------------------------------------------------------------
+
+
+@router.get("/plan", response_class=HTMLResponse)
+def plan(request: Request, minutes: str = "30", q: str = "") -> Response:
+    if not is_authorized(request):
+        return _locked(request)
+    planner = container_of(request).planner
+    budget = int(minutes) if minutes.isdigit() else 30
+    budget = max(1, min(budget, 24 * 60))
+    return _page(
+        request,
+        "plan.html",
+        minutes=budget,
+        q=q,
+        result=planner.pick(budget, q),
+        week=planner.week(q),
+        backlog=planner.backlog(q),
+        rate=planner.rate,
+        slots_text=planner.slots_text,
+    )
+
+
+@router.post("/plan/settings")
+def plan_settings(request: Request, rate: str = Form("1"), slots: str = Form("")) -> Response:
+    if not is_authorized(request):
+        return _locked(request)
+    planner = container_of(request).planner
+    try:
+        planner.set_rate(float(rate))
+        if slots.strip():
+            planner.set_slots(slots)
+    except ValueError as exc:
+        return _back("/ui/plan", f"Not saved: {exc}")
+    return _back("/ui/plan", "Saved")
+
+
+@router.get("/review", response_class=HTMLResponse)
+def review(request: Request, habits_by: str = "tag") -> Response:
+    if not is_authorized(request):
+        return _locked(request)
+    service = container_of(request).review
+    forgotten, forgotten_total = service.forgotten()
+    by = "channel" if habits_by == "channel" else "tag"
+    return _page(
+        request,
+        "review.html",
+        forgotten=container_of(request).search.hydrate(forgotten),
+        forgotten_total=forgotten_total,
+        digest=service.digest(),
+        history=service.history(),
+        habits=service.habits(by),
+        habits_by=by,
+    )
+
+
+@router.post("/review")
+def review_act(request: Request, key: str = Form(...), action: str = Form(...)) -> Response:
+    if not is_authorized(request):
+        return _locked(request)
+    service = container_of(request).review
+    if action == "keep":
+        service.keep(key)
+        return _back("/ui/review", "Kept — it won't resurface for 30 days")
+    if action in ("queued", "dropped", "done"):
+        service.decide(key, ItemStatus(action))
+        return _back("/ui/review", f"Marked {action}")
+    return _back("/ui/review", f"Unknown action {action}")

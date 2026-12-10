@@ -83,6 +83,11 @@ resolution starts in the background.
   this search* → **Stash & close**, **Unload**, or **Gather into one window**. Single tabs:
   ✎ → Stash. Whole windows: Sessions → Stash window. Everything stashed lives on the
   *Stash* page — restore as a window in any browser, or one item at a time.
+- **Plan:** "I have N minutes" picks the best set that fits (priority, half-watched, queued,
+  waiting longest), plus a week plan from your own slots (edit under *Playback speed and weekly
+  time slots*). Only items with a known length can be planned — open a video once to learn it.
+- **Review:** forgotten items a few at a time (Keep hides one for 30 days), this week's digest,
+  weekly history, and "saving vs getting through" by tag or channel. *Attention* is approximate.
 - **Explore:** the same items as trees — by tag, domain, channel, date added, status, window.
 - **Organize:** ✎ next to any item; *Triage* for one-at-a-time inbox decisions (keys
   `q` queue, `w` watching, `d` done, `x` drop, `3` important, `s` skip, `t` type tags);

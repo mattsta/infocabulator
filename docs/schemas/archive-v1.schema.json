@@ -220,6 +220,29 @@
           ],
           "default": null,
           "title": "Last Viewed At"
+        },
+        "focus_sec": {
+          "default": 0,
+          "title": "Focus Sec",
+          "type": "integer"
+        },
+        "watch_sec": {
+          "default": 0,
+          "title": "Watch Sec",
+          "type": "integer"
+        },
+        "snoozed_until": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Snoozed Until"
         }
       },
       "required": [

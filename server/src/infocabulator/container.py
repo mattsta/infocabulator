@@ -18,11 +18,14 @@ from .resolution.pages import PageTitleResolver
 from .resolution.throttle import HostThrottle
 from .resolution.worker import ResolutionWorker
 from .resolution.youtube import YouTubeOEmbedResolver
+from .services.activity import AttentionMeter
 from .services.curation import CurationService, TriageService
 from .services.explore import ExploreService
 from .services.housekeeping import Housekeeper
 from .services.overview import SessionOverview
+from .services.planner import PlannerService
 from .services.playback import PlaybackTracker
+from .services.review import ReviewService
 from .services.search import SearchService
 from .services.session_sync import SessionSync
 from .storage import Store
@@ -41,6 +44,9 @@ class Container:
     overview: SessionOverview
     sync: SessionSync
     playback: PlaybackTracker
+    attention: AttentionMeter
+    planner: PlannerService
+    review: ReviewService
     curation: CurationService
     triage: TriageService
     actions: BrowserActions
@@ -77,6 +83,10 @@ class Container:
         hub = AgentHub()
         search = SearchService(store)
         actions = BrowserActions(store, hub, clock, settings.command_ttl_hours)
+        playback = PlaybackTracker(store, clock, on_jobs_queued=worker.wake)
+        attention = AttentionMeter(store, clock)
+        curation = CurationService(store, clock)
+        playback.on_playing = attention.note_playing
         return cls(
             settings=settings,
             store=store,
@@ -88,8 +98,11 @@ class Container:
             explore=ExploreService(search),
             overview=SessionOverview(store),
             sync=SessionSync(store, clock, on_jobs_queued=worker.wake),
-            playback=PlaybackTracker(store, clock, on_jobs_queued=worker.wake),
-            curation=CurationService(store, clock),
+            playback=playback,
+            attention=attention,
+            curation=curation,
+            planner=PlannerService(store, clock),
+            review=ReviewService(store, curation, clock),
             triage=TriageService(store),
             actions=actions,
             declutter=Declutter(store, actions, clock),

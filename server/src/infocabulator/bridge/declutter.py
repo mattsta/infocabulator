@@ -14,6 +14,7 @@ from ..domain.models import Placement, StashEntry
 from ..domain.query import ItemQuery
 from ..domain.time import Clock, utcnow
 from ..storage import Store
+from ..storage.events import Event, EventKind
 from .actions import BrowserActions
 from .hub import Outcome
 
@@ -97,6 +98,9 @@ class Declutter:
                 ],
                 now,
             )
+            self._store.events.record(
+                Event(now, EventKind.STASHED, p.item_key, agent_id, detail=name) for p in placements
+            )
         closed = (
             await self._actions.close_tabs(agent_id, [p.tab_uid for p in placements])
             if close
@@ -126,6 +130,11 @@ class Declutter:
             items[e.item_key].resume_url if e.item_key in items else e.url for e in stash.entries
         ]
         opened = await self._actions.open_window(to_agent, urls, stash.name, stash.purpose)
+        if opened.ok or opened.queued:
+            self._store.events.record(
+                Event(self._clock(), EventKind.RESTORED, e.item_key, to_agent, detail=stash.name)
+                for e in stash.entries
+            )
         if (opened.ok or opened.queued) and not keep:
             self._store.stashes.delete(stash_id)
         return opened
@@ -140,6 +149,9 @@ class Declutter:
             to_agent, item.resume_url if item else entry.url, hold=True
         )
         if opened.ok or opened.queued:
+            self._store.events.record(
+                [Event(self._clock(), EventKind.RESTORED, item_key, to_agent, detail=stash.name)]
+            )
             self._store.stashes.remove(stash_id, [item_key])
             self._store.stashes.delete_if_empty(stash_id)
         return opened

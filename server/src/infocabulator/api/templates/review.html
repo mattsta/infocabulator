@@ -1,0 +1,69 @@
+{% extends "base.html" %}
+{% block title %}Review · Infocabulator{% endblock %}
+{% macro item_line(item) %}
+  <li>
+    <a href="{{ item.resume_url|href }}" target="_blank" rel="noopener noreferrer">{{ item.display_title }}</a>
+    <a class="edit" href="{{ query_url('/ui/item', key=item.key) }}">✎</a>
+    <span class="muted small">{{ item.channel or (item.url|site) }}{% if item.duration_sec %} · {{ item.duration_sec|duration }}{% endif %}{% if item.progress_ratio %} · {{ (item.progress_ratio * 100)|round|int }}% watched{% endif %} · last viewed {{ item.last_viewed_at|ago_text }}</span>
+  </li>
+{% endmacro %}
+{% block content %}
+<h1>Review</h1>
+
+<section class="panel">
+  <h3>Forgotten <span class="muted small">{{ forgotten_total }} not looked at for 30+ days — a few at a time</span></h3>
+  {% if not forgotten %}
+    <p class="empty">Nothing forgotten. 🎉</p>
+  {% endif %}
+  {% for hit in forgotten %}{% set item = hit.item %}
+    <div class="resurface">
+      <div>
+        <a href="{{ item.resume_url|href }}" target="_blank" rel="noopener noreferrer">{{ item.display_title }}</a>
+        <a class="edit" href="{{ query_url('/ui/item', key=item.key) }}">✎</a>
+        <div class="muted small">{{ item.channel or (item.url|site) }}{% if item.duration_sec %} · {{ item.duration_sec|duration }}{% endif %} · tracked {{ item.added_at|ago_text }} · last viewed {{ item.last_viewed_at|ago_text }} · {% include "_where.html" %}</div>
+      </div>
+      <form class="inline" method="post" action="/ui/review">
+        <input type="hidden" name="key" value="{{ item.key }}">
+        <button name="action" value="keep" title="Still want it, not now — hide for 30 days">Keep</button>
+        <button name="action" value="queued">Queue</button>
+        <button name="action" value="done">Done</button>
+        <button name="action" value="dropped" class="danger">Drop</button>
+      </form>
+    </div>
+  {% endfor %}
+</section>
+
+<section class="panel">
+  <h3>This week</h3>
+  {% if digest.week %}
+  <p class="muted">{{ digest.week.added }} added · {{ digest.week.finished }} finished · {{ digest.week.dropped }} dropped ·
+    {{ digest.week.watched_sec|duration or '0:00' }} played · ~{{ digest.week.focused_sec|duration or '0:00' }} attention</p>
+  {% endif %}
+  <div class="two-col">
+    <div><h4>New</h4>{% if digest.new %}<ol class="plan">{% for i in digest.new %}{{ item_line(i) }}{% endfor %}</ol>{% else %}<p class="muted small">nothing new</p>{% endif %}</div>
+    <div><h4>Finished</h4>{% if digest.finished %}<ol class="plan">{% for i in digest.finished %}{{ item_line(i) }}{% endfor %}</ol>{% else %}<p class="muted small">nothing marked done</p>{% endif %}</div>
+    <div><h4>Stalled halfway</h4>{% if digest.stalled %}<ol class="plan">{% for i in digest.stalled %}{{ item_line(i) }}{% endfor %}</ol>{% else %}<p class="muted small">nothing stalled</p>{% endif %}</div>
+    <div><h4>Oldest untouched</h4>{% if digest.oldest %}<ol class="plan">{% for i in digest.oldest %}{{ item_line(i) }}{% endfor %}</ol>{% else %}<p class="muted small">inbox is empty</p>{% endif %}</div>
+  </div>
+</section>
+
+<section class="panel">
+  <h3>History <span class="muted small">by week</span></h3>
+  {% if history %}
+  <table class="items">
+    <thead><tr><th>Week</th><th class="num">Added</th><th class="num">Finished</th><th class="num">Dropped</th><th class="num">Played</th><th class="num" title="Approximate">Attention</th></tr></thead>
+    <tbody>{% for w in history %}<tr><td>{{ w.week }}</td><td class="num">{{ w.added }}</td><td class="num">{{ w.finished }}</td><td class="num">{{ w.dropped }}</td><td class="num">{{ w.watched_sec|duration }}</td><td class="num">{{ w.focused_sec|duration }}</td></tr>{% endfor %}</tbody>
+  </table>
+  {% else %}<p class="muted small">History starts collecting from now on.</p>{% endif %}
+</section>
+
+<section class="panel">
+  <h3>Saving vs getting through
+    <span class="muted small">by <a href="{{ query_url('/ui/review', habits_by='tag') }}"{{ ' class=active' if habits_by == 'tag' }}>tag</a> ·
+    <a href="{{ query_url('/ui/review', habits_by='channel') }}"{{ ' class=active' if habits_by == 'channel' }}>channel / site</a></span></h3>
+  <table class="items">
+    <thead><tr><th>{{ 'Tag' if habits_by == 'tag' else 'Channel / site' }}</th><th class="num">Saved</th><th class="num">Finished</th><th class="num">Played</th><th class="num" title="Approximate">Attention</th></tr></thead>
+    <tbody>{% for h in habits %}<tr><td>{{ h.name }}</td><td class="num">{{ h.saved }}</td><td class="num">{{ h.finished }}</td><td class="num">{{ h.watched_sec|duration }}</td><td class="num">{{ h.focused_sec|duration }}</td></tr>{% endfor %}</tbody>
+  </table>
+</section>
+{% endblock %}

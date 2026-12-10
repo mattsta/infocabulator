@@ -47,6 +47,8 @@ class SortField(StrEnum):
     SEEN = "seen"
     ACCESSED = "viewed"  # last viewed in Firefox (lastAccessed)
     PUBLISHED = "published"
+    ATTENTION = "attention"  # measured time in front of you
+    WATCHED = "watched"  # real playing time
 
 
 # Natural direction when no sign is given: what you most likely mean.
@@ -60,6 +62,8 @@ _DESCENDING_BY_DEFAULT = frozenset(
         SortField.SEEN,
         SortField.ACCESSED,
         SortField.PUBLISHED,
+        SortField.ATTENTION,
+        SortField.WATCHED,
     }
 )
 

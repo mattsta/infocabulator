@@ -10,6 +10,7 @@ from ..domain.query import parse_query
 from ..domain.tags import normalize_tag_path
 from ..domain.time import Clock, utcnow
 from ..storage import Store
+from ..storage.events import Event, EventKind
 
 
 class NotFound(LookupError):
@@ -49,8 +50,17 @@ class CurationService:
                 updated = updated.rename(edit.title, now)
             if updated != item:
                 store.items.save(updated)
+            events = []
+            if updated.status != item.status:
+                events.append(Event(now, EventKind.STATUS, key, detail=updated.status.value))
             if edit.add_tags:
+                before = set(store.tags.tags_for([key]).get(key, ()))
                 store.tags.add_to_item(key, edit.add_tags, now)
+                after = set(store.tags.tags_for([key]).get(key, ()))
+                events += [
+                    Event(now, EventKind.TAGGED, key, detail=t) for t in sorted(after - before)
+                ]
+            store.events.record(events)
             for path in edit.remove_tags:
                 store.tags.remove_from_item(key, normalize_tag_path(path))
         return updated

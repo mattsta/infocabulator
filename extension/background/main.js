@@ -56,6 +56,8 @@ browser.tabs.onRemoved.addListener((tabId) => {
   changed();
 });
 browser.windows.onCreated.addListener(changed);
+// Focus changes matter for attention time (M6), including leaving Firefox entirely.
+browser.windows.onFocusChanged.addListener(changed);
 browser.windows.onRemoved.addListener((windowId) => {
   identity.windows.forget(windowId);
   changed();

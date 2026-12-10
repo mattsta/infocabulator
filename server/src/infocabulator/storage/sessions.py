@@ -254,6 +254,15 @@ class SessionRepository:
         )
         return [r["item_key"] for r in rows]
 
+    def open_tab_items(self, agent_id: str) -> dict[str, str]:
+        """tab_uid → item_key for this browser's tabs in open windows."""
+        rows = self._db.query(
+            "SELECT p.tab_uid, p.item_key FROM placements p JOIN windows w "
+            "USING (agent_id, window_uid) WHERE p.agent_id = ? AND w.is_open = 1",
+            (agent_id,),
+        )
+        return {r["tab_uid"]: r["item_key"] for r in rows}
+
     def placements_by_uids(self, agent_id: str, tab_uids: Iterable[str]) -> list[Placement]:
         uids = list(tab_uids)
         if not uids:

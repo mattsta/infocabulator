@@ -24,7 +24,7 @@ Legend: `[x]` done · `[ ]` todo · `[~]` in progress / partial
 | M3 | Organize | Tags, status, priority, named windows, triage, saved views, two-way bridge | **Done — pending real-browser verification** |
 | M4 | Many Machines | LAN hub, machine provenance, cross-machine search, summon & remote control | **Done — pending real-network verification** |
 | M5 | Declutter | Stash / unload / restore, gather, window restore | **Done — pending real-browser verification** |
-| M6 | Plan & Resurface | Time-fitting planner, activity history, resurfacing forgotten items | Planned |
+| M6 | Plan & Resurface | Time-fitting planner, activity history, resurfacing forgotten items | **Done — pending real-browser verification** |
 | M7 | Smarts | Mechanical + semantic clustering and discovery, derived vs ground-truth metadata | Planned |
 | M8 | Interface pass | Modern UI libraries, richer visualizations, extension UX | Planned |
 | — | Unscheduled | Server-to-server federation (multiple hubs syncing) | Design notes only |
@@ -293,30 +293,47 @@ tabs with provenance; summoning a tab from the other machine opens it here and
 
 ---
 
-## M6 — Plan & Resurface
+## M6 — Plan & Resurface ✅ (pending real-browser verification)
 
 **Goal:** match the backlog to the time you actually have, and stop things
 vanishing just because they were saved a long time ago.
 
-### Plan time
-- [ ] Remaining time = (duration − progress) ÷ preferred playback rate
-- [ ] "I have N minutes": value-weighted knapsack (priority, age, partial-progress boost)
-- [ ] Weekly planner: user-defined time slots, first-fit-decreasing bin packing
-- [ ] Backlog stats: total hours, by tag/channel/machine, trend over time
+### Measure
+- [x] Activity log: added, opened, closed, status, tagged, stashed, restored, watched, focused
+- [x] **Attention** per item: time it was the visible tab of a focused window (stretches capped
+      at 10 min unless a video was playing) — labelled approximate; window-focus changes now
+      trigger snapshots
+- [x] **Played** time per item from the player (only plausible forward progress; seeks/rewinds
+      ignored; playback speed accounted for)
+- [x] Columns + sorts: Attention, Played
 
-### History & resurfacing
-- [ ] Activity log: added, opened, watched (progress deltas), triaged, tagged, stashed, closed
-- [ ] Time spent per item: focused-tab time and playing time from the content script
-      (requested 2026-12-10), shown as columns and sortable
-- [ ] Timeline view: what came in vs what got consumed, per week
-- [ ] Resurfacing queue: forgotten items (old, untouched, still unwatched) offered a
-      few at a time with keep / drop / schedule actions
-- [ ] Weekly digest page: new this week, finished, stalled half-watched, oldest untouched
-- [ ] Per-tag and per-channel views over time (what you keep saving vs actually watching)
+### Plan time
+- [x] Remaining time = (length − watched) ÷ your playback speed, rounded **up**
+- [x] "I have N minutes": optimal 0/1 knapsack on value (priority, started, queued, waiting),
+      optional search to limit the pool, shows what didn't fit and how many have no known length
+- [x] Weekly planner: your own text slots ("Saturday 2h"), first-fit-decreasing by value,
+      never overfills; leftover backlog hours
+- [x] Backlog stats: total hours, by top-level tag and by channel/site
+
+### Resurface & review
+- [x] Forgotten queue (inbox/queued, not viewed for 30 days, not snoozed), a few at a time:
+      Keep (snooze 30 days) / Queue / Done / Drop
+- [x] Weekly digest: new, finished, stalled halfway, oldest untouched; week totals
+- [x] History by week: added / finished / dropped / played / attention
+- [x] Saving vs getting through, by tag or by channel/site
+- [x] Archive v1.5: item attention, played time, snooze
+- [ ] Activity log in the archive → backlog (size/privacy decision)
 
 **Acceptance:** given slots and a queue, produces a plan whose per-slot total never
 exceeds the slot and explains what didn't fit; the digest lists items untouched for
 more than 30 days.
+
+### Verification
+- [x] 2026-12-10 — 217 automated tests green (incl. a case where greedy-by-density is wrong
+      and the optimizer finds the true best set; slots never overfilled); ruff clean.
+- [x] Real server, live oEmbed data, simulated browser playing and switching tabs: attention and
+      played time recorded; Plan and Review screenshot-checked (table alignment fixed after).
+- [ ] Real Firefox: attention while reading, played time over a full video, a week of history.
 
 ---
 

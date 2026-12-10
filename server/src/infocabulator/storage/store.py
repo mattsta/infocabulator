@@ -7,6 +7,7 @@ from pathlib import Path
 
 from .database import Database
 from .devices import DeviceRepository
+from .events import EventRepository
 from .item_query import ItemFinder
 from .items import ItemRepository
 from .jobs import JobRepository
@@ -33,6 +34,7 @@ class Store:
         self.devices = DeviceRepository(db)
         self.outbox = OutboxRepository(db)
         self.stashes = StashRepository(db)
+        self.events = EventRepository(db)
 
     @classmethod
     def open(cls, path: Path | str) -> Store:

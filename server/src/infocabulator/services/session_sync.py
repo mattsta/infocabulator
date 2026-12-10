@@ -11,6 +11,7 @@ from ..domain.models import Agent, Item, ObservedWindow, Placement, TitleSource,
 from ..domain.time import Clock, utcnow
 from ..domain.titles import clean_title, is_meaningful_title
 from ..storage import Store
+from ..storage.events import Event, EventKind
 
 
 @dataclass(frozen=True, slots=True)
@@ -40,6 +41,7 @@ class SessionSync:
 
         with store.db.transaction():
             store.sessions.upsert_agent(agent)
+            before = store.sessions.open_tab_items(agent.agent_id)
             originals = store.items.get_many(i.key for i in identities.values())
             current: dict[str, Item] = dict(originals)
             placements: list[Placement] = []
@@ -84,6 +86,9 @@ class SessionSync:
                 for item in current.values()
                 if item.needs_resolution
             )
+            store.events.record(
+                _session_events(agent.agent_id, before, placements, originals, current, now)
+            )
             store.sessions.replace_live_state(
                 agent.agent_id,
                 [
@@ -109,3 +114,24 @@ class SessionSync:
             updated_items=len(changed) - new_items,
             queued_jobs=queued,
         )
+
+
+def _session_events(
+    agent_id: str,
+    before: dict[str, str],
+    placements: list[Placement],
+    originals: dict[str, Item],
+    current: dict[str, Item],
+    now,
+) -> list[Event]:
+    """added (new to the library), opened (newly in a tab here), closed (no tab here any more)."""
+    events = [Event(now, EventKind.ADDED, key, agent_id) for key in current if key not in originals]
+    open_before = set(before.values())
+    open_now = {p.item_key for p in placements}
+    events += [
+        Event(now, EventKind.OPENED, p.item_key, agent_id)
+        for p in placements
+        if p.tab_uid not in before and p.item_key not in open_before
+    ]
+    events += [Event(now, EventKind.CLOSED, key, agent_id) for key in open_before - open_now]
+    return events

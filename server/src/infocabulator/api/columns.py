@@ -72,6 +72,21 @@ COLUMNS: dict[str, Column] = {
             numeric=True,
             help="Publish date reported by the page (YouTube)",
         ),
+        Column(
+            "attention",
+            "Attention",
+            SortField.ATTENTION,
+            numeric=True,
+            help="Approximate time it was the visible tab in a focused window "
+            "(stretches over 10 min count as 10 unless a video was playing)",
+        ),
+        Column(
+            "watched",
+            "Played",
+            SortField.WATCHED,
+            numeric=True,
+            help="Real time spent playing it (from the video player)",
+        ),
         Column("where", "Where"),
     )
 }

@@ -132,6 +132,14 @@ stash (resume URL, order, source) in one transaction before any `close` command 
 sent, so a failed or offline close never loses anything. Restoring reuses
 `open_window`; the new window inherits the stash name via the command's result data.
 
+### 4.8 Activity, attention and planning (M6)
+`storage/events.py` is an append-only activity log written by snapshot sync
+(added/opened/closed), curation (status/tags), declutter (stash/restore) and the
+player (watched). `services/activity.py` measures attention from active-tab /
+window-focus changes (stretches capped unless playing). `domain/planning.py` holds
+the pure maths (remaining time, value, knapsack, first-fit-decreasing week plan);
+`services/planner.py` and `services/review.py` feed the Plan and Review pages.
+
 ### 4.6 Query language & organizing (M3)
 `domain/query.py` parses `terms #tag is:queued is:open kind:video p:2 sort:length`
 into an `ItemQuery`; `storage/item_query.py` (`ItemFinder`, read-only, joins
