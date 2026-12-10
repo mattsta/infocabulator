@@ -6,8 +6,14 @@
   <td class="thumb">{% if item.thumbnail_url %}<img src="{{ item.thumbnail_url|href }}" alt="" loading="lazy" referrerpolicy="no-referrer">{% endif %}</td>
   {% elif key == 'title' %}
   <td class="title">
-    <a href="{{ item.url|href }}" target="_blank" rel="noopener noreferrer">{{ item.display_title }}</a>
+    <a href="{{ item.resume_url|href }}" target="_blank" rel="noopener noreferrer" {{ open_attrs(item.key) }}>{{ item.display_title }}</a>
     <a class="edit" href="{{ query_url('/ui/item', key=item.key) }}" title="Organize">✎</a>
+    {% if dupe_actions %}
+    <form class="inline" method="post" action="/ui/duplicates/close">
+      <input type="hidden" name="key" value="{{ item.key }}">
+      <button type="submit" title="Keep one tab per browser, close the rest">Keep one</button>
+    </form>
+    {% endif %}
     {% if 'status' not in columns and item.status != 'inbox' %}<span class="badge status-{{ item.status }}">{{ item.status }}</span>{% endif %}
     {% if 'priority' not in columns and item.priority %}<span class="badge prio">p{{ item.priority }}</span>{% endif %}
     {% if item.resolution == 'unavailable' %}<span class="badge warn">gone</span>{% endif %}

@@ -11,7 +11,7 @@
   <section class="triage">
     <p class="muted">{{ remaining }} in inbox · open tabs first, then oldest</p>
     {% if item.thumbnail_url %}<img class="hero" src="{{ item.thumbnail_url|href }}" alt="" referrerpolicy="no-referrer">{% endif %}
-    <h1><a href="{{ item.url|href }}" target="_blank" rel="noopener noreferrer">{{ item.display_title }}</a></h1>
+    <h1><a href="{{ item.resume_url|href }}" target="_blank" rel="noopener noreferrer" {{ open_attrs(item.key) }}>{{ item.display_title }}</a></h1>
     <p class="muted">
       {{ item.channel or (item.url|site) }}
       {% if item.duration_sec %}· {{ item.duration_sec|duration }}{% endif %}

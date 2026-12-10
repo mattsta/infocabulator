@@ -3,7 +3,12 @@
 {% block content %}
 <h2>Open more than once <small class="muted">{{ duplicates|length }}</small></h2>
 {% if duplicates %}
-  {% with hits=duplicates %}{% include "_item_table.html" %}{% endwith %}
+  <form class="row" method="post" action="/ui/duplicates/close">
+    <button type="submit">Close all duplicate copies</button>
+    <span class="muted small">Keeps one tab per item in each browser — the one you viewed most recently.
+      Copies on different machines are left alone.</span>
+  </form>
+  {% with hits=duplicates, dupe_actions=True %}{% include "_item_table.html" %}{% endwith %}
 {% else %}<p class="empty">No duplicate tabs.</p>{% endif %}
 
 <h2>Gone <small class="muted">deleted, private or 404 · {{ unavailable|length }}</small></h2>

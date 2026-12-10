@@ -26,7 +26,7 @@ Legend: `[x]` done · `[ ]` todo · `[~]` in progress / partial
 | M5 | Declutter | Stash / unload / restore, gather, window restore | **Done — pending real-browser verification** |
 | M6 | Plan & Resurface | Time-fitting planner, activity history, resurfacing forgotten items | **Done — pending real-browser verification** |
 | M7 | Smarts | Mechanical + semantic clustering and discovery, derived vs ground-truth metadata | Planned |
-| M8 | Interface pass | Modern UI libraries, richer visualizations, extension UX | Planned |
+| M8 | Interface pass | Modern UI libraries, richer visualizations, extension UX | In progress |
 | — | Unscheduled | Server-to-server federation (multiple hubs syncing) | Design notes only |
 
 Order after M1 is a recommendation; reorder freely. M4 is cheap because the data
@@ -361,6 +361,13 @@ metadata) and *semantic* (from meaning) — and tell them apart in the UI.
 **Goal:** a stronger, more modern UI for organizing and information management, once the
 data model has settled.
 
+- [x] **Open without copying** (2026-12-10): clicking any item title (Library, Explore, Plan,
+      Review, Stash, Sessions, item page, Triage) focuses the tab if it's open in the browser you're
+      using, otherwise opens it there (videos resume) and says where else it's open; opening from a
+      stash takes it out of the stash. Modified clicks and no-JS keep plain links. Verified in real
+      headless Chrome: `activate` sent, no new page created, notice shown.
+- [x] **Prune duplicates**: Clean-up → "Close all duplicate copies" / per-item "Keep one" (keeps
+      the most recently viewed tab per browser; other machines untouched; offline → queued)
 - [ ] Evaluate modern UI libraries for dense data (virtualized sortable/resizable tables,
       tree/outline views, drag-and-drop between groups, keyboard command palette) —
       **revisit ADR-0001** (minimal JS) with a new ADR before adopting a frontend stack

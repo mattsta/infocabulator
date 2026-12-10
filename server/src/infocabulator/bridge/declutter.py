@@ -8,7 +8,7 @@ command is sent, so a failed or offline close never loses anything.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 
 from ..domain.models import Placement, StashEntry
 from ..domain.query import ItemQuery
@@ -19,6 +19,7 @@ from .actions import BrowserActions
 from .hub import Outcome
 
 LOOSE = "Loose tabs"
+_EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
 
 
 @dataclass(frozen=True, slots=True)
@@ -174,6 +175,31 @@ class Declutter:
     def _matching_tabs(self, agent_id: str, query: ItemQuery) -> list[Placement]:
         items = self._store.finder.find(query, 5000)
         return self._store.sessions.open_tabs_of_items(agent_id, [i.key for i in items])
+
+    async def close_duplicates(self, item_key: str | None = None) -> tuple[int, list[Outcome]]:
+        """Within each browser, keep one tab per item and close the other copies.
+
+        The tab kept is the active one, else the most recently viewed, else the first.
+        Copies on *different* machines are left alone. Returns (tabs closed, outcomes).
+        """
+        keys = [item_key] if item_key else self._store.sessions.duplicated_item_keys(5000)
+        by_agent: dict[str, list[str]] = {}
+        for views in self._store.sessions.placements_for_items(keys).values():
+            per_agent: dict[str, list[Placement]] = {}
+            for v in views:
+                if v.window_open:
+                    per_agent.setdefault(v.placement.agent_id, []).append(v.placement)
+            for agent_id, tabs in per_agent.items():
+                if len(tabs) < 2:
+                    continue
+                keep = max(tabs, key=lambda p: (p.active, p.last_accessed or _EPOCH, -p.index))
+                by_agent.setdefault(agent_id, []).extend(
+                    p.tab_uid for p in tabs if p.tab_uid != keep.tab_uid
+                )
+        outcomes = [
+            await self._actions.close_tabs(agent_id, uids) for agent_id, uids in by_agent.items()
+        ]
+        return sum(len(u) for u in by_agent.values()), outcomes
 
     # -- housekeeping ------------------------------------------------------------------------------
     def forget_window(self, agent_id: str, window_uid: str) -> bool:

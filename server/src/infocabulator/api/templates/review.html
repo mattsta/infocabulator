@@ -2,7 +2,7 @@
 {% block title %}Review · Infocabulator{% endblock %}
 {% macro item_line(item) %}
   <li>
-    <a href="{{ item.resume_url|href }}" target="_blank" rel="noopener noreferrer">{{ item.display_title }}</a>
+    <a href="{{ item.resume_url|href }}" target="_blank" rel="noopener noreferrer" {{ open_attrs(item.key) }}>{{ item.display_title }}</a>
     <a class="edit" href="{{ query_url('/ui/item', key=item.key) }}">✎</a>
     <span class="muted small">{{ item.channel or (item.url|site) }}{% if item.duration_sec %} · {{ item.duration_sec|duration }}{% endif %}{% if item.progress_ratio %} · {{ (item.progress_ratio * 100)|round|int }}% watched{% endif %} · last viewed {{ item.last_viewed_at|ago_text }}</span>
   </li>
@@ -18,7 +18,7 @@
   {% for hit in forgotten %}{% set item = hit.item %}
     <div class="resurface">
       <div>
-        <a href="{{ item.resume_url|href }}" target="_blank" rel="noopener noreferrer">{{ item.display_title }}</a>
+        <a href="{{ item.resume_url|href }}" target="_blank" rel="noopener noreferrer" {{ open_attrs(item.key) }}>{{ item.display_title }}</a>
         <a class="edit" href="{{ query_url('/ui/item', key=item.key) }}">✎</a>
         <div class="muted small">{{ item.channel or (item.url|site) }}{% if item.duration_sec %} · {{ item.duration_sec|duration }}{% endif %} · tracked {{ item.added_at|ago_text }} · last viewed {{ item.last_viewed_at|ago_text }} · {% include "_where.html" %}</div>
       </div>

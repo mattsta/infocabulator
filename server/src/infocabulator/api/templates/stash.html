@@ -30,7 +30,7 @@ Restore a whole stash as a window in any browser, or one item at a time.</p>
     <ol class="tabs">
     {% for e in s.entries %}{% set item = items.get(e.item_key) %}
       <li>
-        <a href="{{ e.url|href }}" target="_blank" rel="noopener noreferrer">{{ item.display_title if item else e.url }}</a>
+        <a href="{{ e.url|href }}" target="_blank" rel="noopener noreferrer" {{ open_attrs(e.item_key, stash_id=s.id) }}>{{ item.display_title if item else e.url }}</a>
         {% if item %}<a class="edit" href="{{ query_url('/ui/item', key=item.key) }}">✎</a>
           <span class="muted small">{{ item.channel or (item.url|site) }}{% if item.duration_sec %} · {{ item.duration_sec|duration }}{% endif %}{% if item.progress_sec %} · resumes at {{ item.progress_sec|duration }}{% endif %}</span>{% endif %}
         {% if connected %}

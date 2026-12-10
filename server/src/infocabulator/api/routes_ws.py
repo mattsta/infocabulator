@@ -79,6 +79,8 @@ async def agent_socket(websocket: WebSocket, token: str = "") -> None:
                     observed = message.to_observed()
                     report = container.sync.apply_snapshot(agent, observed)
                     container.attention.observe(hello.agent_id, observed)
+                    if any(w.focused for w in observed):
+                        container.hub.note_focus(hello.agent_id, container.clock())
                     log.info("snapshot from %s: %s", hello.agent_id, report)
                     if first_snapshot:
                         first_snapshot = False

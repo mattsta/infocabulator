@@ -67,7 +67,7 @@
                 {% if win.is_open and agent.agent_id in connected %}
                   {% with agent_id=agent.agent_id, tab_uid=t.placement.tab_uid, label='↗' %}{% include "_jump.html" %}{% endwith %}
                 {% endif %}
-                <a href="{{ t.placement.url|href }}" target="_blank" rel="noopener noreferrer">{{ t.title }}</a>
+                <a href="{{ t.placement.url|href }}" target="_blank" rel="noopener noreferrer" {{ open_attrs(t.placement.item_key, agent.agent_id if win.is_open else '', t.placement.tab_uid if win.is_open else '') }}>{{ t.title }}</a>
                 {% if t.item and t.item.channel %}<span class="muted">— {{ t.item.channel }}</span>{% endif %}
               </li>
             {% endfor %}

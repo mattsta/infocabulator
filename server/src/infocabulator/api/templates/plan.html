@@ -3,7 +3,7 @@
 {% macro cand_row(c) %}
   {% set item = c.item %}
   <li>
-    <a href="{{ item.resume_url|href }}" target="_blank" rel="noopener noreferrer">{{ item.display_title }}</a>
+    <a href="{{ item.resume_url|href }}" target="_blank" rel="noopener noreferrer" {{ open_attrs(item.key) }}>{{ item.display_title }}</a>
     <a class="edit" href="{{ query_url('/ui/item', key=item.key) }}">✎</a>
     <span class="muted small">{{ c.minutes }} min{% if item.progress_sec %} · resumes at {{ item.progress_sec|duration }}{% endif %}{% if item.priority %} · p{{ item.priority }}{% endif %}{% if item.status != 'inbox' %} · {{ item.status }}{% endif %} · {{ item.channel or (item.url|site) }}</span>
   </li>

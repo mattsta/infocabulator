@@ -88,6 +88,8 @@ resolution starts in the background.
   time slots*). Only items with a known length can be planned — open a video once to learn it.
 - **Review:** forgotten items a few at a time (Keep hides one for 30 days), this week's digest,
   weekly history, and "saving vs getting through" by tag or channel. *Attention* is approximate.
+- **Clicking a title** brings up the tab if it's already open (no copies); Ctrl/Cmd-click
+  for a new tab. **Clean-up** can close duplicate copies, keeping the one you viewed last.
 - **Explore:** the same items as trees — by tag, domain, channel, date added, status, window.
 - **Organize:** ✎ next to any item; *Triage* for one-at-a-time inbox decisions (keys
   `q` queue, `w` watching, `d` done, `x` drop, `3` important, `s` skip, `t` type tags);

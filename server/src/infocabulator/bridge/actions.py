@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 
 from ..domain.models import WindowRecord
 from ..domain.query import ItemQuery
@@ -36,6 +36,22 @@ class MoveReport:
     @property
     def ok(self) -> bool:
         return self.opened.ok or self.opened.queued
+
+
+_EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
+
+
+@dataclass(frozen=True, slots=True)
+class OpenResult:
+    action: str  # "focused" | "opened" | "none"
+    ok: bool
+    where: str = ""
+    also_open: tuple[str, ...] = ()
+    error: str | None = None
+
+    @classmethod
+    def of(cls, action: str, outcome: Outcome, where: str, also_open=()) -> OpenResult:
+        return cls(action, outcome.ok, where, tuple(also_open), outcome.error)
 
 
 class BrowserActions:
@@ -110,6 +126,57 @@ class BrowserActions:
         return await self._send(
             agent_id,
             Command(op="group_tabs", tab_uids=[t.tab_uid for t in tabs], title=title, color=color),
+        )
+
+    # -- "open" without making copies (M8) ----------------------------------------------
+    async def open_item(
+        self, item_key: str, *, agent_id: str | None = None, tab_uid: str | None = None
+    ) -> OpenResult:
+        """Bring an item up without duplicating it.
+
+        Already open in the browser you're using → focus that tab. Open only on other
+        machines → open it here (videos resume) and say where else it is. No browser
+        connected → ``none``: the caller falls back to an ordinary link.
+        """
+        if agent_id and tab_uid and self._hub.is_connected(agent_id):
+            outcome = await self.focus_tab(agent_id, tab_uid)
+            return OpenResult.of("focused", outcome, self._where(agent_id, tab_uid))
+        item = self._store.items.get(item_key)
+        if item is None:
+            return OpenResult("none", ok=False, error="no such item")
+        here = self._hub.current_agent()
+        views = [
+            v
+            for v in self._store.sessions.placements_for_items([item_key]).get(item_key, [])
+            if v.window_open
+        ]
+        mine = [v for v in views if v.placement.agent_id == here]
+        if mine:
+            best = max(
+                mine,
+                key=lambda v: (v.placement.active, v.placement.last_accessed or _EPOCH),
+            )
+            outcome = await self.focus_tab(here, best.placement.tab_uid)
+            return OpenResult.of("focused", outcome, best.where)
+        elsewhere = [v.where for v in views]
+        if here is None:
+            connected = [v for v in views if self._hub.is_connected(v.placement.agent_id)]
+            if connected:  # nothing local to open into: focus where it is
+                v = connected[0]
+                outcome = await self.focus_tab(v.placement.agent_id, v.placement.tab_uid)
+                return OpenResult.of("focused", outcome, v.where)
+            return OpenResult("none", ok=False, error="no browser connected")
+        outcome = await self.open_url(here, item.resume_url)
+        return OpenResult.of("opened", outcome, "", also_open=elsewhere)
+
+    def _where(self, agent_id: str, tab_uid: str) -> str:
+        placement = next(iter(self._store.sessions.placements_by_uids(agent_id, [tab_uid])), None)
+        if placement is None:
+            return ""
+        views = self._store.sessions.placements_for_items([placement.item_key])
+        return next(
+            (v.where for v in views.get(placement.item_key, []) if v.placement.tab_uid == tab_uid),
+            "",
         )
 
     # -- across browsers / machines (M4) -------------------------------------------------

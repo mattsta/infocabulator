@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from dataclasses import dataclass, field
+from datetime import datetime
 from typing import Protocol
 
 from pydantic import BaseModel
@@ -44,6 +45,7 @@ class AgentConnection:
     agent_id: str
     sender: Sender
     capabilities: frozenset[str] = frozenset()
+    focused_at: datetime | None = None  # last snapshot that had a focused window
     _pending: dict[str, asyncio.Future[CommandResult]] = field(default_factory=dict)
 
     async def send(self, message: BaseModel) -> None:
@@ -92,6 +94,21 @@ class AgentHub:
 
     def connected_agents(self) -> list[str]:
         return list(self._connections)
+
+    def note_focus(self, agent_id: str, when: datetime) -> None:
+        connection = self._connections.get(agent_id)
+        if connection is not None:
+            connection.focused_at = when
+
+    def current_agent(self) -> str | None:
+        """The browser you're most likely using: connected, most recently focused."""
+        connections = list(self._connections.values())
+        if not connections:
+            return None
+        focused = [c for c in connections if c.focused_at is not None]
+        if focused:
+            return max(focused, key=lambda c: c.focused_at).agent_id
+        return connections[0].agent_id if len(connections) == 1 else None
 
     def capabilities(self, agent_id: str) -> frozenset[str]:
         connection = self._connections.get(agent_id)

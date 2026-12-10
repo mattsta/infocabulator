@@ -14,8 +14,9 @@ from typing import Annotated, Any
 from urllib.parse import urlencode, urlsplit
 
 from fastapi import APIRouter, Form, Query, Request
-from fastapi.responses import HTMLResponse, RedirectResponse, Response
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.templating import Jinja2Templates
+from markupsafe import Markup, escape
 
 from ..auth import COOKIE_NAME
 from ..bridge.actions import TAB_GROUPS
@@ -92,6 +93,22 @@ def format_ago_text(when: datetime | None) -> str:
 templates.env.filters["ago_text"] = format_ago_text
 templates.env.globals["query_url"] = query_url
 templates.env.globals["COLUMNS"] = COLUMNS
+
+
+def open_attrs(
+    item_key: str, agent_id: str = "", tab_uid: str = "", stash_id: int | str = ""
+) -> Markup:
+    """Attributes that make a title link bring the item up *without* making a copy
+    (static/open.js). The plain href still works for new-tab clicks and without JS."""
+    parts = [f'data-open-key="{escape(item_key)}"']
+    if agent_id and tab_uid:
+        parts += [f'data-agent="{escape(agent_id)}"', f'data-tab="{escape(tab_uid)}"']
+    if stash_id != "":
+        parts.append(f'data-stash="{escape(str(stash_id))}"')
+    return Markup(" ".join(parts))
+
+
+templates.env.globals["open_attrs"] = open_attrs
 
 
 # --- helpers --------------------------------------------------------------------------
@@ -754,3 +771,48 @@ def review_act(request: Request, key: str = Form(...), action: str = Form(...)) 
         service.decide(key, ItemStatus(action))
         return _back("/ui/review", f"Marked {action}")
     return _back("/ui/review", f"Unknown action {action}")
+
+
+# --- open without duplicating; prune duplicates (M8) ------------------------------------
+
+
+@router.post("/open")
+async def open_item(
+    request: Request,
+    key: str = Form(...),
+    agent: str = Form(""),
+    tab: str = Form(""),
+    stash: str = Form(""),
+) -> Response:
+    """JSON for static/open.js: focus an open copy, or open it in the browser in use."""
+    if not is_authorized(request):
+        return JSONResponse({"action": "none", "error": "not signed in"}, status_code=401)
+    c = container_of(request)
+    result = await c.actions.open_item(key, agent_id=agent or None, tab_uid=tab or None)
+    if stash.isdigit() and result.action == "opened" and result.ok:
+        c.store.stashes.remove(int(stash), [key])
+        c.store.stashes.delete_if_empty(int(stash))
+    return JSONResponse(
+        {
+            "action": result.action,
+            "ok": result.ok,
+            "where": result.where,
+            "also_open": list(result.also_open),
+            "error": result.error,
+        }
+    )
+
+
+@router.post("/duplicates/close")
+async def close_duplicates(request: Request, key: str = Form("")) -> Response:
+    if not is_authorized(request):
+        return _locked(request)
+    closed, outcomes = await container_of(request).declutter.close_duplicates(key or None)
+    queued = sum(1 for o in outcomes if o.queued)
+    failed = [o.error for o in outcomes if not (o.ok or o.queued)]
+    msg = f"Closed {closed} duplicate tab(s)" if closed else "No duplicate tabs to close"
+    if queued:
+        msg += f" ({queued} browser(s) offline — they close on reconnect)"
+    if failed:
+        msg += f"; not done: {failed[0]}"
+    return _back("/ui/cleanup", msg)

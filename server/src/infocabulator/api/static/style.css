@@ -139,3 +139,7 @@ table.mini { border-collapse: collapse; width: 100%; }
 table.mini th { text-align: left; color: var(--muted); font-weight: 500; padding: .2rem .6rem .2rem 0; border-bottom: 1px solid var(--line); }
 table.mini th.num, table.mini td.num { text-align: right; }
 table.mini td { padding: .15rem .6rem .15rem 0; }
+#toast { position: fixed; bottom: 1.2rem; left: 50%; transform: translate(-50%, 1rem); opacity: 0;
+  background: var(--fg); color: var(--bg); padding: .5rem .9rem; border-radius: 8px; font-size: 13px;
+  transition: opacity .15s, transform .15s; pointer-events: none; z-index: 10; max-width: 90vw; }
+#toast.show { opacity: 1; transform: translate(-50%, 0); }
