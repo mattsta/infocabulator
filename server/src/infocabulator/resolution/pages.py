@@ -27,7 +27,8 @@ class PageTitleResolver:
         self._enabled = enabled
 
     def supports(self, item: Item) -> bool:
-        return self._enabled and item.kind is not ItemKind.INTERNAL
+        # Videos are handled by the YouTube resolvers (which also know durations).
+        return self._enabled and item.kind in (ItemKind.PAGE, ItemKind.PLAYLIST)
 
     async def resolve(self, item: Item) -> ResolveResult:
         host = urlsplit(item.url).hostname or ""

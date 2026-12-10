@@ -11,7 +11,7 @@ from .search_index import SearchIndex
 
 _COLUMNS = (
     "key, kind, url, title, title_source, channel, thumbnail_url, duration_sec, progress_sec, "
-    "status, priority, notes, resolution, added_at, updated_at, last_seen_at"
+    "status, priority, notes, resolution, added_at, updated_at, last_seen_at, published_at"
 )
 
 
@@ -43,6 +43,13 @@ class ItemRepository:
         )
         return [_from_row(r) for r in rows]
 
+    def with_resolution(self, resolution: str, limit: int = 500) -> list[Item]:
+        rows = self._db.query(
+            f"SELECT {_COLUMNS} FROM items WHERE resolution = ? ORDER BY last_seen_at DESC LIMIT ?",
+            (resolution, limit),
+        )
+        return [_from_row(r) for r in rows]
+
     def iter_all(self) -> Iterator[Item]:
         for row in self._db.query(f"SELECT {_COLUMNS} FROM items ORDER BY added_at"):
             yield _from_row(row)
@@ -53,7 +60,7 @@ class ItemRepository:
         with self._db.transaction():
             self._db.executemany(
                 f"""
-                INSERT INTO items ({_COLUMNS}) VALUES ({placeholders(16)})
+                INSERT INTO items ({_COLUMNS}) VALUES ({placeholders(17)})
                 ON CONFLICT(key) DO UPDATE SET
                     kind=excluded.kind, url=excluded.url, title=excluded.title,
                     title_source=excluded.title_source, channel=excluded.channel,
@@ -61,7 +68,8 @@ class ItemRepository:
                     progress_sec=excluded.progress_sec, status=excluded.status,
                     priority=excluded.priority, notes=excluded.notes,
                     resolution=excluded.resolution, added_at=excluded.added_at,
-                    updated_at=excluded.updated_at, last_seen_at=excluded.last_seen_at
+                    updated_at=excluded.updated_at, last_seen_at=excluded.last_seen_at,
+                    published_at=excluded.published_at
                 """,
                 [_to_row(i) for i in items],
             )
@@ -107,6 +115,7 @@ def _to_row(item: Item) -> tuple:
         dt_to_db(item.added_at),
         dt_to_db(item.updated_at),
         dt_to_db(item.last_seen_at),
+        dt_to_db(item.published_at),
     )
 
 
@@ -128,4 +137,5 @@ def _from_row(row: sqlite3.Row) -> Item:
         added_at=dt_from_db(row["added_at"]),
         updated_at=dt_from_db(row["updated_at"]),
         last_seen_at=dt_from_db(row["last_seen_at"]),
+        published_at=dt_from_db(row["published_at"]),
     )

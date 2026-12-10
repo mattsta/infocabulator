@@ -121,6 +121,19 @@
           "default": null,
           "title": "Progress Sec"
         },
+        "published_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Published At"
+        },
         "status": {
           "$ref": "#/$defs/ItemStatus",
           "default": "inbox"
@@ -350,6 +363,7 @@
         "page",
         "live_tab",
         "oembed",
+        "youtube_api",
         "user"
       ],
       "title": "TitleSource",

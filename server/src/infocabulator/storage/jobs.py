@@ -31,6 +31,17 @@ class JobRepository:
         )
         return cursor.rowcount > 0
 
+    def enqueue_missing(self, now: datetime, kind: str = METADATA) -> int:
+        """Queue every pending item that has no job (self-healing after upgrades/imports)."""
+        cursor = self._db.execute(
+            """
+            INSERT OR IGNORE INTO jobs (item_key, kind, next_at)
+            SELECT key, ?, ? FROM items WHERE resolution = 'pending' AND kind != 'internal'
+            """,
+            (kind, dt_to_db(now)),
+        )
+        return cursor.rowcount
+
     def due(self, now: datetime, limit: int) -> list[Job]:
         rows = self._db.query(
             "SELECT * FROM jobs WHERE next_at <= ? ORDER BY next_at LIMIT ?",

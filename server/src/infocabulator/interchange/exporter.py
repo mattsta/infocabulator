@@ -71,6 +71,7 @@ def _item(item: Item, tags: tuple[str, ...]) -> ArchiveItem:
         thumbnail_url=item.thumbnail_url,
         duration_sec=item.duration_sec,
         progress_sec=item.progress_sec,
+        published_at=item.published_at,
         status=item.status,
         priority=item.priority,
         notes=item.notes,

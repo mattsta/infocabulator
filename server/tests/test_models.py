@@ -23,11 +23,29 @@ def test_unchanged_offer_returns_same_object(clock):
     assert item.offer_title("t", TitleSource.LIVE_TAB, clock()) is item
 
 
-def test_video_needs_channel_to_be_complete(clock):
+def test_video_needs_channel_and_duration_to_be_complete(clock):
     item = video(clock).offer_title("t", TitleSource.LIVE_TAB, clock())
     assert item.needs_resolution and item.resolution is Resolution.PENDING
     item = item.apply_metadata(clock(), channel="Rick")
+    assert item.needs_resolution
+    item = item.apply_metadata(clock(), duration_sec=213)
     assert item.resolution is Resolution.RESOLVED and not item.needs_resolution
+
+
+def test_playback_position_is_resume_point_and_clamped(clock):
+    item = video(clock).apply_metadata(clock(), duration_sec=100)
+    assert item.record_playback(40.7, clock()).progress_sec == 40
+    assert item.record_playback(400, clock()).progress_sec == 100
+    watched = item.record_playback(80, clock())
+    assert watched.record_playback(10, clock()).progress_sec == 10  # rewinding moves it back
+    assert (watched.progress_ratio, watched.remaining_sec) == (0.8, 20)
+
+
+def test_url_offset_only_seeds_unknown_progress(clock):
+    item = video(clock)
+    assert item.seed_progress(90, clock()).progress_sec == 90
+    known = item.record_playback(10, clock())
+    assert known.seed_progress(90, clock()).progress_sec == 10
 
 
 def test_page_is_complete_with_title(clock):

@@ -17,6 +17,8 @@ class Settings:
     host: str = "127.0.0.1"
     port: int = DEFAULT_PORT
     resolve_pages: bool = True
+    scrape_youtube: bool = True
+    youtube_api_key: str | None = None
 
     @property
     def db_path(self) -> Path:
@@ -37,5 +39,11 @@ class Settings:
             data_dir=Path(env.get("INFOCAB_DATA_DIR") or user_data_dir("infocabulator")),
             host=env.get("INFOCAB_HOST", "127.0.0.1"),
             port=int(env.get("INFOCAB_PORT", DEFAULT_PORT)),
-            resolve_pages=env.get("INFOCAB_RESOLVE_PAGES", "1").lower() not in ("0", "false", "no"),
+            resolve_pages=_flag(env.get("INFOCAB_RESOLVE_PAGES", "1")),
+            scrape_youtube=_flag(env.get("INFOCAB_SCRAPE_YOUTUBE", "1")),
+            youtube_api_key=env.get("INFOCAB_YOUTUBE_API_KEY") or None,
         )
+
+
+def _flag(value: str) -> bool:
+    return value.strip().lower() not in ("0", "false", "no", "off")

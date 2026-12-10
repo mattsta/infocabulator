@@ -77,6 +77,8 @@ resolution starts in the background.
 | Data directory | `~/Library/Application Support/infocabulator` (macOS) | `INFOCAB_DATA_DIR` |
 | Database / token | `infocab.sqlite3`, `token` (mode 0600) in the data dir | delete `token` + restart to rotate, then re-paste |
 | Generic page-title fetching | on | `INFOCAB_RESOLVE_PAGES=0` |
+| YouTube watch-page reading (durations without a key) | on | `INFOCAB_SCRAPE_YOUTUBE=0` |
+| YouTube Data API key (optional; faster, lighter) | unset | `INFOCAB_YOUTUBE_API_KEY=…` |
 | Requests per host | ≤ 4/s (0.25 s spacing), 4 concurrent | code: `container.py` |
 | Retry schedule | 1 min × 4ⁿ, max 6 h, 6 attempts then `failed` | code: `resolution/worker.py` |
 | Snapshot debounce | 750 ms, at most 5 s delay | code: `extension/background/main.js` |
@@ -84,9 +86,12 @@ resolution starts in the background.
 
 ## 6. What to expect on the first big sync
 - ~800 tabs → one snapshot (~150 KB), processed in well under a second.
-- Every YouTube tab without a channel is queued for oEmbed. At 4 requests/s,
-  **~800 videos take ~3–4 minutes**. Watch progress on the dashboard header
-  ("N resolving") or `/api/status`.
+- Every YouTube tab is looked up once. Without an API key that is oEmbed plus the
+  watch page (for duration): **~800 videos take ~7 minutes and download ~1 GB**,
+  once. With `INFOCAB_YOUTUBE_API_KEY` it's one small request per video.
+  Watch progress on the dashboard header ("N resolving") or `/api/status`.
+- Loaded YouTube tabs report their real length and position from the player
+  (every 15 s while playing, and on pause/seek). Ads are ignored.
 - Restored tabs whose Firefox title is meaningful are usable immediately (source
   `session`); URL-titled ones become searchable as oEmbed fills them in.
 - Non-YouTube pages are fetched **without your cookies**, so login-walled sites
@@ -102,6 +107,8 @@ resolution starts in the background.
 | Sidebar: "Token rejected" | Re-paste `make token` output in options |
 | Bridge stays `connecting` | Server log; port matches options URL |
 | Bridge `error: expected hello with protocol …` | Extension and server versions differ; reload the extension |
+| Durations missing | Without a key: is `INFOCAB_SCRAPE_YOUTUBE` on? Server log for `watch-page:` messages (a consent page in some regions blocks it — use an API key) |
+| Progress not updating | Reload the extension after upgrading (content scripts only attach to tabs loaded after that); then reload the YouTube tab |
 | Titles not appearing | `/api/status` → `pending_jobs`; server log for oEmbed errors (e.g. offline) |
 | Extension errors | `about:debugging` → Infocabulator → **Inspect** → Console |
 | Start completely fresh | stop the server, delete the data directory (export first!) |

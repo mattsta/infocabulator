@@ -42,3 +42,9 @@ ol.tabs li { padding: .1rem 0; }
 ol.tabs li.discarded > a { opacity: .75; }
 .locked { max-width: 32rem; margin: 4rem auto; text-align: center; }
 code { background: var(--chip); padding: .1rem .35rem; border-radius: 4px; }
+.thumb { width: 72px; padding-right: 0; }
+.thumb img { width: 64px; height: 36px; object-fit: cover; border-radius: 4px; display: block; }
+.progress { height: 3px; background: var(--line); border-radius: 2px; margin-top: 4px; max-width: 240px; }
+.progress span { display: block; height: 100%; background: var(--accent); border-radius: 2px; }
+.small { font-size: 11px; }
+h2 small { font-weight: 400; font-size: 13px; }

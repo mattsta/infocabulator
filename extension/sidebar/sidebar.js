@@ -54,7 +54,10 @@ function render() {
         : hit.is_open ? "open in another browser" : "not open";
       const meta = document.createElement("div");
       meta.className = "meta";
-      meta.textContent = [item.channel || site, formatDuration(item.duration_sec), where]
+      const length = item.progress_sec && item.duration_sec
+        ? `${formatDuration(item.progress_sec)} / ${formatDuration(item.duration_sec)}`
+        : formatDuration(item.duration_sec);
+      meta.textContent = [item.channel || site, length, where]
         .filter(Boolean)
         .join(" · ");
 

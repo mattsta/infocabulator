@@ -16,7 +16,10 @@ from .resolution.pages import PageTitleResolver
 from .resolution.throttle import HostThrottle
 from .resolution.worker import ResolutionWorker
 from .resolution.youtube import YouTubeOEmbedResolver
+from .resolution.youtube_api import YouTubeDataApiResolver
+from .resolution.youtube_page import YouTubeWatchPageResolver
 from .services.overview import SessionOverview
+from .services.playback import PlaybackTracker
 from .services.search import SearchService
 from .services.session_sync import SessionSync
 from .storage import Store
@@ -33,6 +36,7 @@ class Container:
     search: SearchService
     overview: SessionOverview
     sync: SessionSync
+    playback: PlaybackTracker
     worker: ResolutionWorker
     http: httpx.AsyncClient
     instance_id: str
@@ -56,8 +60,15 @@ class Container:
         )
         throttle = HostThrottle(min_interval=0.25)
         if resolvers is None:
+            # Order matters: the chain stops as soon as an item is complete.
             resolvers = [
+                *(
+                    [YouTubeDataApiResolver(http, throttle, settings.youtube_api_key)]
+                    if settings.youtube_api_key
+                    else []
+                ),
                 YouTubeOEmbedResolver(http, throttle),
+                YouTubeWatchPageResolver(http, throttle, enabled=settings.scrape_youtube),
                 PageTitleResolver(http, throttle, enabled=settings.resolve_pages),
             ]
         worker = ResolutionWorker(store, resolvers, clock)
@@ -69,6 +80,7 @@ class Container:
             search=SearchService(store),
             overview=SessionOverview(store),
             sync=SessionSync(store, clock, on_jobs_queued=worker.wake),
+            playback=PlaybackTracker(store, clock, on_jobs_queued=worker.wake),
             worker=worker,
             http=http,
             instance_id=store.instance_id(),

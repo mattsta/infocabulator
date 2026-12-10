@@ -148,6 +148,21 @@ class SessionRepository:
                 result[r["item_key"]].append(_view_from_row(r))
         return result
 
+    def duplicated_item_keys(self, limit: int = 500) -> list[str]:
+        """Items open in more than one tab (across all agents), most duplicated first."""
+        rows = self._db.query(
+            """
+            SELECT p.item_key, count(*) AS n
+            FROM placements p JOIN windows w USING (agent_id, window_uid)
+            JOIN items i ON i.key = p.item_key
+            WHERE w.is_open = 1 AND i.kind != 'internal'
+            GROUP BY p.item_key HAVING n > 1
+            ORDER BY n DESC LIMIT ?
+            """,
+            (limit,),
+        )
+        return [r["item_key"] for r in rows]
+
     def placements_in_window(self, agent_id: str, window_uid: str) -> list[Placement]:
         rows = self._db.query(
             "SELECT * FROM placements WHERE agent_id = ? AND window_uid = ? ORDER BY idx",

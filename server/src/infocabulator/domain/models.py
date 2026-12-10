@@ -32,6 +32,7 @@ class TitleSource(StrEnum):
     PAGE = "page"  # fetched <title> without cookies
     LIVE_TAB = "live_tab"  # title of a loaded tab
     OEMBED = "oembed"  # YouTube's authoritative metadata
+    YOUTUBE_API = "youtube_api"  # YouTube Data API v3 — as authoritative as oEmbed
     USER = "user"  # typed by a human — never overwritten automatically
 
     @property
@@ -44,6 +45,7 @@ _TITLE_RANK = {
     TitleSource.PAGE: 1,
     TitleSource.LIVE_TAB: 2,
     TitleSource.OEMBED: 3,
+    TitleSource.YOUTUBE_API: 3,
     TitleSource.USER: 4,
 }
 
@@ -63,6 +65,7 @@ class Item:
     thumbnail_url: str | None = None
     duration_sec: int | None = None
     progress_sec: int | None = None
+    published_at: datetime | None = None
     status: ItemStatus = ItemStatus.INBOX
     priority: int = 0
     notes: str = ""
@@ -96,7 +99,21 @@ class Item:
         """Do we know everything the resolvers look for?"""
         if self.title is None:
             return False
-        return self.kind is not ItemKind.VIDEO or self.channel is not None
+        if self.kind is ItemKind.VIDEO:
+            return self.channel is not None and self.duration_sec is not None
+        return True
+
+    @property
+    def progress_ratio(self) -> float | None:
+        if not self.duration_sec or self.progress_sec is None:
+            return None
+        return min(1.0, self.progress_sec / self.duration_sec)
+
+    @property
+    def remaining_sec(self) -> int | None:
+        if self.duration_sec is None:
+            return None
+        return max(0, self.duration_sec - (self.progress_sec or 0))
 
     @property
     def needs_resolution(self) -> bool:
@@ -121,6 +138,7 @@ class Item:
         channel: str | None = None,
         thumbnail_url: str | None = None,
         duration_sec: int | None = None,
+        published_at: datetime | None = None,
     ) -> Item:
         item = self.offer_title(title, title_source, now) if title_source else self
         changes = {
@@ -129,12 +147,28 @@ class Item:
                 ("channel", channel),
                 ("thumbnail_url", thumbnail_url),
                 ("duration_sec", duration_sec),
+                ("published_at", published_at),
             )
             if value is not None and getattr(item, name) != value
         }
         if changes:
             item = replace(item, updated_at=now, **changes)
         return item._settled()
+
+    def record_playback(self, position_sec: float, now: datetime) -> Item:
+        """The player reported a position: that is the resume point (even after rewinding)."""
+        position = max(0, int(position_sec))
+        if self.duration_sec:
+            position = min(position, self.duration_sec)
+        if position == self.progress_sec:
+            return self
+        return replace(self, progress_sec=position, updated_at=now)
+
+    def seed_progress(self, offset_sec: int | None, now: datetime) -> Item:
+        """A ``&t=`` link hints where we were — only used when nothing better is known."""
+        if offset_sec is None or self.progress_sec is not None:
+            return self
+        return self.record_playback(offset_sec, now)
 
     def mark(self, resolution: Resolution, now: datetime) -> Item:
         if resolution is self.resolution:
@@ -154,6 +188,7 @@ class Item:
             channel=merged.channel or other.channel,
             thumbnail_url=merged.thumbnail_url or other.thumbnail_url,
             duration_sec=merged.duration_sec or other.duration_sec,
+            published_at=merged.published_at or other.published_at,
             progress_sec=_max_optional(merged.progress_sec, other.progress_sec),
             added_at=min(self.added_at, other.added_at),
             last_seen_at=_max_optional(self.last_seen_at, other.last_seen_at),

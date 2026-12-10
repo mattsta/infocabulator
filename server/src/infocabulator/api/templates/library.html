@@ -8,35 +8,6 @@
 {% if not hits %}
   <p class="empty">{% if q %}Nothing matches “{{ q }}”.{% else %}Nothing here yet — connect the extension.{% endif %}</p>
 {% else %}
-<table class="items">
-  <thead><tr><th>Title</th><th>Channel / site</th><th>Length</th><th>Where</th></tr></thead>
-  <tbody>
-  {% for hit in hits %}
-    {% set item = hit.item %}
-    <tr class="{{ 'open' if hit.is_open else 'closed' }} res-{{ item.resolution }}">
-      <td class="title">
-        <a href="{{ item.url|href }}" target="_blank" rel="noopener noreferrer">{{ item.display_title }}</a>
-        {% if item.resolution == 'unavailable' %}<span class="badge warn">gone</span>{% endif %}
-        {% if item.resolution == 'pending' %}<span class="badge">resolving</span>{% endif %}
-        {% for tag in item.tags %}<span class="tag">{{ tag }}</span>{% endfor %}
-      </td>
-      <td>{{ item.channel or (item.url|site) }}</td>
-      <td class="num">{{ item.duration_sec|duration }}</td>
-      <td class="where">
-        {% for view in hit.placements %}
-          {% set p = view.placement %}
-          {% if view.window_open and p.agent_id in connected %}
-            {% with agent_id=p.agent_id, tab_uid=p.tab_uid, label=view.window_label ~ ' #' ~ (p.index + 1) %}{% include "_jump.html" %}{% endwith %}
-          {% else %}
-            <span class="muted">{{ view.window_label }}{% if not view.window_open %} (closed){% endif %}</span>
-          {% endif %}
-        {% else %}
-          <span class="muted">not open</span>
-        {% endfor %}
-      </td>
-    </tr>
-  {% endfor %}
-  </tbody>
-</table>
+{% include "_item_table.html" %}
 {% endif %}
 {% endblock %}

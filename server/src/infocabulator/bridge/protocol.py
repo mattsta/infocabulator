@@ -81,8 +81,23 @@ class CommandResult(_Message):
     error: str | None = None
 
 
-ClientMessage = Annotated[Hello | Snapshot | CommandResult, Field(discriminator="type")]
-client_message: TypeAdapter[Hello | Snapshot | CommandResult] = TypeAdapter(ClientMessage)
+class PageMeta(_Message):
+    """What a content script saw inside a loaded page (M2: YouTube player)."""
+
+    type: Literal["page_meta"]
+    tab_uid: str | None = None
+    url: str
+    title: str | None = None
+    channel: str | None = None
+    duration_sec: float | None = Field(default=None, ge=0)
+    position_sec: float | None = Field(default=None, ge=0)
+    playback_rate: float | None = None
+    paused: bool | None = None
+
+
+AnyClientMessage = Hello | Snapshot | CommandResult | PageMeta
+ClientMessage = Annotated[AnyClientMessage, Field(discriminator="type")]
+client_message: TypeAdapter[AnyClientMessage] = TypeAdapter(ClientMessage)
 
 
 # --- server → client ---------------------------------------------------------------

@@ -20,7 +20,7 @@ and (later) the replication payload between machines.
   "items": [ {
       "key": "yt:dQw4w9WgXcQ", "kind": "video", "url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
       "title": "…", "title_source": "oembed", "channel": "…", "thumbnail_url": "…",
-      "duration_sec": 213, "progress_sec": null,
+      "duration_sec": 213, "progress_sec": null, "published_at": "2009-10-25T06:57:33Z",
       "status": "inbox", "priority": 0, "notes": "", "tags": ["learn/rust"],
       "resolution": "resolved",
       "added_at": "…", "updated_at": "…", "last_seen_at": "…" } ],
@@ -53,4 +53,5 @@ and (later) the replication payload between machines.
 ## Compatibility rules
 - Readers reject unknown `format` or a higher major `version`.
 - Unknown fields are ignored, so v1 readers can read v1.x archives.
-- Planned v1.1 (M3): optional `views` (saved filters/sorts/groupings).
+- v1.1 (M2): optional item `published_at`; new `title_source` value `youtube_api`.
+- Planned (M3): optional `views` (saved filters/sorts/groupings).

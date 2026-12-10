@@ -23,6 +23,8 @@ class ItemOut(BaseModel):
     thumbnail_url: str | None
     duration_sec: int | None
     progress_sec: int | None
+    progress_ratio: float | None
+    published_at: datetime | None
     status: str
     priority: int
     notes: str
@@ -42,6 +44,8 @@ class ItemOut(BaseModel):
             thumbnail_url=item.thumbnail_url,
             duration_sec=item.duration_sec,
             progress_sec=item.progress_sec,
+            progress_ratio=item.progress_ratio,
+            published_at=item.published_at,
             status=item.status.value,
             priority=item.priority,
             notes=item.notes,

@@ -22,6 +22,12 @@ Transport: one WebSocket per browser profile at
       "last_accessed": 1765380000000 } ] } ] }
 
 { "type": "command_result", "command_id": "…", "ok": true, "error": null }
+
+// M2 — sent by the YouTube content script (via the background page) while a video plays,
+// on pause/seek/rate change/navigation, and when the tab is hidden.
+{ "type": "page_meta", "tab_uid": "uuid", "url": "https://www.youtube.com/watch?v=…",
+  "title": "…", "channel": "…", "duration_sec": 213.4, "position_sec": 61.9,
+  "playback_rate": 1.5, "paused": true }
 ```
 
 Snapshots are **complete state**, not deltas (ADR-0004). The server diffs.

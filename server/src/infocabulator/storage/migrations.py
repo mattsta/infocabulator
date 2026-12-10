@@ -94,4 +94,10 @@ MIGRATIONS: list[str] = [
         tokenize = 'trigram'
     );
     """,
+    # 2 — M2: published date; videos now also need a duration to count as resolved
+    """
+    ALTER TABLE items ADD COLUMN published_at TEXT;
+    UPDATE items SET resolution = 'pending'
+        WHERE kind = 'video' AND resolution = 'resolved' AND duration_sec IS NULL;
+    """,
 ]

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import datetime
 from enum import StrEnum
 from typing import Protocol
 
@@ -23,6 +24,7 @@ class Metadata:
     channel: str | None = None
     thumbnail_url: str | None = None
     duration_sec: int | None = None
+    published_at: datetime | None = None
 
 
 @dataclass(frozen=True, slots=True)

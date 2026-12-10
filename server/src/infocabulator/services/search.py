@@ -35,6 +35,18 @@ class SearchService:
         hits.sort(key=lambda h: not h.is_open)  # stable: keeps relevance order within groups
         return hits[:limit]
 
+    def duplicates(self, limit: int = 500) -> list[SearchHit]:
+        """Items open in more than one tab."""
+        keys = self._store.sessions.duplicated_item_keys(limit)
+        found = self._store.items.get_many(keys)
+        return self._hydrate([found[k] for k in keys if k in found])
+
+    def unavailable(self, limit: int = 500) -> list[SearchHit]:
+        """Deleted / private / 404 content, still-open first."""
+        hits = self._hydrate(self._store.items.with_resolution("unavailable", limit))
+        hits.sort(key=lambda h: not h.is_open)
+        return hits
+
     def get(self, key: str) -> SearchHit | None:
         item = self._store.items.get(key)
         return self._hydrate([item])[0] if item else None

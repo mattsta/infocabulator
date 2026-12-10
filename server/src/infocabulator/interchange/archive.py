@@ -41,6 +41,7 @@ class ArchiveItem(_Model):
     thumbnail_url: str | None = None
     duration_sec: int | None = None
     progress_sec: int | None = None
+    published_at: datetime | None = None  # v1.1 (M2), optional
     status: ItemStatus = ItemStatus.INBOX
     priority: int = Field(default=0, ge=0, le=3)
     notes: str = ""

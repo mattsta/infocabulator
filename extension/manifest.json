@@ -1,14 +1,16 @@
 {
   "manifest_version": 2,
   "name": "Infocabulator",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Thin browser bridge for the Infocabulator local server: stable tab identity, session snapshots, search & jump.",
   "browser_specific_settings": {
     "gecko": {
       "id": "infocabulator@local",
       "strict_min_version": "128.0",
       "data_collection_permissions": {
-        "required": ["none"]
+        "required": [
+          "none"
+        ]
       }
     }
   },
@@ -34,8 +36,22 @@
   },
   "commands": {
     "_execute_sidebar_action": {
-      "suggested_key": { "default": "Alt+Shift+K" },
+      "suggested_key": {
+        "default": "Alt+Shift+K"
+      },
       "description": "Open the Infocabulator search sidebar"
     }
-  }
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "*://www.youtube.com/*",
+        "*://m.youtube.com/*"
+      ],
+      "js": [
+        "content/youtube.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ]
 }

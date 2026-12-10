@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 
+from ..domain.durations import start_offset
 from ..domain.identity import identify
 from ..domain.models import Agent, Item, ObservedWindow, Placement, TitleSource, WindowRecord
 from ..domain.time import Clock, utcnow
@@ -52,6 +53,7 @@ class SessionSync:
                         # Unloaded tabs report whatever Firefox restored from the session.
                         source = TitleSource.SESSION if tab.discarded else TitleSource.LIVE_TAB
                         item = item.offer_title(title, source, now)
+                    item = item.seed_progress(start_offset(tab.url), now)
                     current[identity.key] = item
                     placements.append(
                         Placement(

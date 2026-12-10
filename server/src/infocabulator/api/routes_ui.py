@@ -88,6 +88,23 @@ def sessions(request: Request, closed: bool = False) -> Response:
     )
 
 
+@router.get("/cleanup", response_class=HTMLResponse)
+def cleanup(request: Request) -> Response:
+    if not is_authorized(request):
+        return _locked(request)
+    c = container_of(request)
+    return templates.TemplateResponse(
+        request,
+        "cleanup.html",
+        {
+            "duplicates": c.search.duplicates(),
+            "unavailable": c.search.unavailable(),
+            "stats": c.overview.stats(),
+            "connected": set(c.hub.connected_agents()),
+        },
+    )
+
+
 @router.post("/jump")
 async def jump(
     request: Request,

@@ -47,7 +47,8 @@ class ResolutionWorker:
         self._wake.set()
 
     async def run_forever(self) -> None:
-        log.info("resolution worker started")
+        requeued = self._store.jobs.enqueue_missing(self._clock())
+        log.info("resolution worker started (%d pending items re-queued)", requeued)
         while True:
             try:
                 processed = await self.run_once()
@@ -126,6 +127,7 @@ def _merge(item: Item, result: ResolveResult, now: datetime) -> Item:
         channel=md.channel,
         thumbnail_url=md.thumbnail_url,
         duration_sec=md.duration_sec,
+        published_at=md.published_at,
     )
 
 

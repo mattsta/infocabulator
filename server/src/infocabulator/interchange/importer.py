@@ -107,6 +107,7 @@ def _to_item(a: ArchiveItem) -> Item:
         thumbnail_url=a.thumbnail_url,
         duration_sec=a.duration_sec,
         progress_sec=a.progress_sec,
+        published_at=a.published_at,
         status=a.status,
         priority=a.priority,
         notes=a.notes,

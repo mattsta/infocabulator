@@ -14,11 +14,13 @@ from ..bridge.protocol import (
     CommandResult,
     ErrorMessage,
     Hello,
+    PageMeta,
     Snapshot,
     Welcome,
     client_message,
 )
 from ..domain.models import Agent
+from ..services.playback import PageObservation
 
 log = logging.getLogger(__name__)
 router = APIRouter()
@@ -64,6 +66,16 @@ async def agent_socket(websocket: WebSocket, token: str = "") -> None:
                     agent = Agent(hello.agent_id, container.clock(), hello.label, hello.browser)
                     report = container.sync.apply_snapshot(agent, message.to_observed())
                     log.info("snapshot from %s: %s", hello.agent_id, report)
+                case PageMeta():
+                    container.playback.observe(
+                        PageObservation(
+                            url=message.url,
+                            title=message.title,
+                            channel=message.channel,
+                            duration_sec=message.duration_sec,
+                            position_sec=message.position_sec,
+                        )
+                    )
                 case CommandResult(ok=False):
                     log.warning("command %s failed: %s", message.command_id, message.error)
                 case _:

@@ -103,6 +103,11 @@ before title); oEmbed outranks them for videos and every video is resolved
 through oEmbed anyway (it also supplies the channel).
 
 ### 4.3 Resolution
+Resolver chain (stops as soon as the item is complete; a video is complete with
+title + channel + duration): YouTube Data API (only with a key) → oEmbed →
+YouTube watch page (keyless; duration, publish date) → generic page title (non-video).
+Loaded YouTube tabs also report straight from the player via `page_meta` (M2).
+
 Job queue in SQLite (survives restarts). Worker takes due jobs, runs the
 resolver chain for the item kind; outcomes: *found* → apply, *gone* → mark
 unavailable, *retry* → backoff `60 s × 4^attempts` (≤ 6 h, ≤ 6 attempts),

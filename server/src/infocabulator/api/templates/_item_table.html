@@ -1,0 +1,7 @@
+{# expects: hits, connected #}
+<table class="items">
+  <thead><tr><th></th><th>Title</th><th>Channel / site</th><th>Length</th><th>Where</th></tr></thead>
+  <tbody>
+  {% for hit in hits %}{% include "_item_row.html" %}{% endfor %}
+  </tbody>
+</table>

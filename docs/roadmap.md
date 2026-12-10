@@ -20,7 +20,7 @@ Legend: `[x]` done · `[ ]` todo · `[~]` in progress / partial
 |---|---|---|---|
 | M0 | Foundations | Repo, docs, tooling, skeletons | **Done** |
 | M1 | See Everything | Identity, sync, real titles, search, jump, archive v1 | **Done — pending real-browser verification** |
-| M2 | Know the Content | Durations, watch progress, duplicates, dead links | Planned |
+| M2 | Know the Content | Durations, watch progress, duplicates, dead links | **Done — pending real-browser verification** |
 | M3 | Organize | Tags, status, priority, named windows, triage, saved views | Planned |
 | M4 | Many Machines | LAN hub, machine provenance, cross-machine search, summon & remote control | Planned |
 | M5 | Declutter | Stash / unload / restore, bookmark mirror, window restore | Planned |
@@ -99,21 +99,43 @@ including unloaded tabs after a browser restart — and one click jumps to it.
 
 ---
 
-## M2 — Know the Content
+## M2 — Know the Content ✅ (pending manual verification)
 
 **Goal:** know *how long* things are and *how far along* you are.
 
-- [ ] Protocol: `page_meta` message (tab_uid, duration, current time, playback rate, channel)
-- [ ] Content script for YouTube: read `<video>` duration/currentTime; SPA-navigation aware
-- [ ] Duration resolver via YouTube Data API v3 (`videos.list`, 50 ids/request) when a key is configured
-- [ ] Fallback duration scrape (`lengthSeconds` in watch page) when no key
-- [ ] Item fields surfaced: duration, progress %, thumbnail, published date
-- [ ] Duplicate detection view (same item in multiple tabs/windows)
-- [ ] Dead-content view (deleted / private videos, 404 pages)
-- [ ] Start-time awareness: `&t=` in URL seeds progress
+- [x] Protocol: `page_meta` message (tab_uid, url, title, channel, duration, position, rate, paused)
+- [x] Content script for YouTube: player duration/position; skips ads; only reports when the
+      player's video id matches the URL (SPA-navigation safe) — `extension/content/youtube.js`
+- [x] Duration resolver via YouTube Data API v3 when `INFOCAB_YOUTUBE_API_KEY` is set
+      (one request per video; batching 50/request is a possible later optimization)
+- [x] Keyless watch-page resolver: title, channel, `lengthSeconds`, publish date, scoped to the
+      page's own `videoDetails` so recommendations can't leak in
+- [x] Item fields surfaced: duration, progress bar, remaining time, thumbnail, published date
+- [x] Duplicate detection + dead-content views — dashboard *Clean-up* page
+- [x] Start-time awareness: `&t=` / `start=` / `#t=` seeds progress when unknown
+- [x] Migration 2: `published_at`; resolved videos without a duration re-queued; worker
+      re-queues orphaned pending items on start (self-healing)
 
 **Acceptance:** for ≥95% of open YouTube tabs, duration is known without loading
-the tab (with API key); progress updates within 10 s of pausing a video.
+the tab; progress updates within 15 s of pausing a video.
+
+### Verification
+- [x] 2026-12-10 — 94 automated tests green; ruff clean.
+- [x] 2026-12-10 — Live check of the keyless watch-page resolver: real titles, channels,
+      durations and publish dates for real videos in 0.3–1.1 s each; nonexistent id handled.
+      Found and fixed a bug on the way: real pages carry an early JSON-LD `"uploadDate"`
+      that stopped the download before the player data (regression test added).
+- [x] 2026-12-10 — End-to-end (real server, simulated extension, live YouTube): 5 unloaded
+      tabs resolved in 2.6 s incl. durations; `&t=1m` → progress 60 s; `page_meta` → progress
+      updated; duplicate shown on Clean-up.
+- [ ] Content script in real Firefox (reads `movie_player.getVideoData()` via `wrappedJSObject`)
+      — not yet exercised in a browser.
+- [ ] Measure coverage (≥95% target) and total time on the real ~800-tab session.
+
+### Notes
+- Keyless cost: two youtube.com requests per video (oEmbed ~1 KB + watch page ~1.5 MB), at
+  ≤4 requests/s → roughly 7 min and ~1 GB for 800 videos, once. An API key makes it one
+  small request per video.
 
 ---
 

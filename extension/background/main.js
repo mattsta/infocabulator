@@ -59,7 +59,7 @@ browser.windows.onRemoved.addListener((windowId) => {
 });
 
 // --- messages from the sidebar / options page ------------------------------------
-browser.runtime.onMessage.addListener(async (message) => {
+browser.runtime.onMessage.addListener(async (message, sender) => {
   switch (message?.type) {
     case "get-status":
       return bridge.status;
@@ -68,6 +68,13 @@ browser.runtime.onMessage.addListener(async (message) => {
       if (tabId === undefined) return { ok: false };
       await focusTab(tabId);
       return { ok: true };
+    }
+    case "page-meta": {
+      // From the YouTube content script; attach this tab's stable uid and forward.
+      if (sender?.tab?.id === undefined) return;
+      const { type: _ignored, ...meta } = message;
+      bridge.send({ type: "page_meta", tab_uid: await identity.tabs.uidFor(sender.tab.id), ...meta });
+      return;
     }
     case "settings-changed":
       await bridge.reconnect();
