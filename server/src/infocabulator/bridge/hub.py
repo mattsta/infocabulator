@@ -1,28 +1,69 @@
-"""Registry of live extension connections; routes commands to the right browser."""
+"""Registry of live extension connections; routes commands and awaits their results."""
 
 from __future__ import annotations
 
+import asyncio
 import logging
+from dataclasses import dataclass, field
 from typing import Protocol
 
 from pydantic import BaseModel
 
-from .protocol import Command
+from .protocol import Command, CommandResult
 
 log = logging.getLogger(__name__)
+
+DEFAULT_TIMEOUT = 5.0
 
 
 class Sender(Protocol):
     async def send_text(self, data: str) -> None: ...
 
 
+@dataclass(frozen=True, slots=True)
+class Outcome:
+    """What happened to a command. ``delivered`` False means the agent is offline."""
+
+    delivered: bool
+    ok: bool
+    error: str | None = None
+
+    @classmethod
+    def offline(cls) -> Outcome:
+        return cls(delivered=False, ok=False, error="browser not connected")
+
+
+@dataclass
 class AgentConnection:
-    def __init__(self, agent_id: str, sender: Sender) -> None:
-        self.agent_id = agent_id
-        self._sender = sender
+    agent_id: str
+    sender: Sender
+    capabilities: frozenset[str] = frozenset()
+    _pending: dict[str, asyncio.Future[CommandResult]] = field(default_factory=dict)
 
     async def send(self, message: BaseModel) -> None:
-        await self._sender.send_text(message.model_dump_json())
+        await self.sender.send_text(message.model_dump_json())
+
+    async def request(self, command: Command, timeout: float) -> Outcome:
+        future: asyncio.Future[CommandResult] = asyncio.get_running_loop().create_future()
+        self._pending[command.command_id] = future
+        try:
+            await self.send(command)
+            result = await asyncio.wait_for(future, timeout)
+        except TimeoutError:
+            return Outcome(delivered=True, ok=False, error="browser did not answer in time")
+        finally:
+            self._pending.pop(command.command_id, None)
+        return Outcome(delivered=True, ok=result.ok, error=result.error)
+
+    def resolve(self, result: CommandResult) -> None:
+        future = self._pending.get(result.command_id)
+        if future is not None and not future.done():
+            future.set_result(result)
+
+    def fail_pending(self) -> None:
+        for future in self._pending.values():
+            if not future.done():
+                future.set_exception(TimeoutError())
 
 
 class AgentHub:
@@ -30,8 +71,7 @@ class AgentHub:
         self._connections: dict[str, AgentConnection] = {}
 
     def register(self, connection: AgentConnection) -> None:
-        previous = self._connections.get(connection.agent_id)
-        if previous is not None:
+        if connection.agent_id in self._connections:
             log.info("agent %s reconnected; replacing old connection", connection.agent_id)
         self._connections[connection.agent_id] = connection
 
@@ -39,6 +79,7 @@ class AgentHub:
         # Only remove if it's still the current one (a reconnect may have replaced it).
         if self._connections.get(connection.agent_id) is connection:
             del self._connections[connection.agent_id]
+        connection.fail_pending()
 
     def is_connected(self, agent_id: str) -> bool:
         return agent_id in self._connections
@@ -46,9 +87,14 @@ class AgentHub:
     def connected_agents(self) -> list[str]:
         return list(self._connections)
 
-    async def send_command(self, agent_id: str, command: Command) -> bool:
+    def capabilities(self, agent_id: str) -> frozenset[str]:
+        connection = self._connections.get(agent_id)
+        return connection.capabilities if connection else frozenset()
+
+    async def request(
+        self, agent_id: str, command: Command, timeout: float = DEFAULT_TIMEOUT
+    ) -> Outcome:
         connection = self._connections.get(agent_id)
         if connection is None:
-            return False
-        await connection.send(command)
-        return True
+            return Outcome.offline()
+        return await connection.request(command, timeout)

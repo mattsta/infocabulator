@@ -1,22 +1,56 @@
-// Execute server → browser commands (docs/protocol.md).
+// Execute server → browser commands (docs/protocol.md). Each op is one primitive
+// browser action; all decisions about *why* are made by the server.
 
 export async function focusTab(tabId) {
   const tab = await browser.tabs.update(tabId, { active: true });
   await browser.windows.update(tab.windowId, { focused: true });
 }
 
+// Optional features this browser can drive, reported in `hello`.
+export function capabilities() {
+  const caps = [];
+  if (typeof browser.tabs.group === "function" && browser.tabGroups) caps.push("tab_groups");
+  return caps;
+}
+
 export function makeCommandHandler(identity) {
+  const tabId = (uid) => {
+    const id = identity.tabs.idFor(uid);
+    if (id === undefined) throw new Error(`unknown tab ${uid}`);
+    return id;
+  };
+
   return async function handle(command) {
     switch (command.op) {
-      case "activate": {
-        const tabId = identity.tabs.idFor(command.tab_uid);
-        if (tabId === undefined) throw new Error(`unknown tab ${command.tab_uid}`);
-        await focusTab(tabId);
+      case "activate":
+        await focusTab(tabId(command.tab_uid));
         return;
-      }
       case "open":
         await browser.tabs.create({ url: command.url });
         return;
+      case "set_window_title": {
+        const windowId = identity.windows.idFor(command.window_uid);
+        if (windowId === undefined) throw new Error(`unknown window ${command.window_uid}`);
+        await browser.windows.update(windowId, {
+          titlePreface: command.title ? `${command.title} — ` : "",
+        });
+        return;
+      }
+      case "group_tabs": {
+        const tabIds = command.tab_uids.map((uid) => identity.tabs.idFor(uid)).filter((id) => id !== undefined);
+        if (!tabIds.length) throw new Error("none of the tabs are open");
+        const groupId = await browser.tabs.group({ tabIds });
+        await browser.tabGroups.update(groupId, {
+          title: command.title ?? "",
+          ...(command.color ? { color: command.color } : {}),
+        });
+        return;
+      }
+      case "ungroup_tabs": {
+        const tabIds = command.tab_uids.map((uid) => identity.tabs.idFor(uid)).filter((id) => id !== undefined);
+        if (tabIds.length) await browser.tabs.ungroup(tabIds);
+        return;
+      }
       default:
         throw new Error(`unsupported op ${command.op}`);
     }

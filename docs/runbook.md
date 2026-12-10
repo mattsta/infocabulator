@@ -67,6 +67,15 @@ resolution starts in the background.
   Change the shortcut in `about:addons` → ⚙ → *Manage Extension Shortcuts*.
 - **Dashboard:** sidebar footer → *Open dashboard*, or the login link from `make token`.
   *Library* = search everything; *Sessions* = browser → windows → tabs.
+- **Search language** (sidebar and dashboard): `rust async #learn/rust is:queued is:open
+  kind:video p:2 sort:length`. Save any search as a *view* from the Library page.
+- **Organize:** ✎ next to any item; *Triage* for one-at-a-time inbox decisions (keys
+  `q` queue, `w` watching, `d` done, `x` drop, `3` important, `s` skip, `t` type tags);
+  *Tags* to rename/move/delete whole branches; *Sessions* to name windows (the name
+  shows in Firefox's title bar).
+- **Right-click a tab** → Infocabulator → status / priority / tag / organize.
+- **Native tab groups:** "Group tabs" buttons appear only if your Firefox exposes the
+  tab-groups extension API (the extension reports it on connect).
 - **Backup:** `uv run --project server infocab export ~/infocab-backup.json`
 
 ## 5. Defaults worth knowing

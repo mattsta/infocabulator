@@ -3,7 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 from enum import StrEnum
 
-from ..domain.models import Agent, Item, Placement, WindowRecord
+from ..domain.models import Agent, Item, Placement, SavedView, WindowRecord
 from ..domain.time import Clock, utcnow
 from ..storage import Store
 from ..storage.tags import TagRecord
@@ -34,6 +34,10 @@ def import_archive(
             store.sessions.delete_all()
             store.tags.delete_all()
             store.items.delete_all()
+            store.views.delete_all()
+
+        for view in archive.views:
+            store.views.save(SavedView(view.name, view.query, now, now, view.description))
 
         for tag in archive.tags:
             store.tags.ensure(TagRecord(tag.path, tag.color, tag.description), now)

@@ -57,7 +57,12 @@ function render() {
       const length = item.progress_sec && item.duration_sec
         ? `${formatDuration(item.progress_sec)} / ${formatDuration(item.duration_sec)}`
         : formatDuration(item.duration_sec);
-      meta.textContent = [item.channel || site, length, where]
+      const organized = [
+        item.status !== "inbox" ? item.status : "",
+        item.priority ? `p${item.priority}` : "",
+        ...item.tags.map((t) => `#${t}`),
+      ].filter(Boolean).join(" ");
+      meta.textContent = [item.channel || site, length, organized, where]
         .filter(Boolean)
         .join(" · ");
 

@@ -1,7 +1,6 @@
 import json
 
-from conftest import agent, tab, window
-from test_api import HELLO, auth, client, container  # noqa: F401 — fixtures
+from conftest import HELLO, agent, auth, barrier, tab, window
 
 from infocabulator.services.playback import PageObservation, PlaybackTracker
 from infocabulator.services.session_sync import SessionSync
@@ -34,7 +33,7 @@ def test_snapshot_t_param_seeds_progress(store, clock):
     assert store.items.get(KEY).progress_sec == 95
 
 
-def test_page_meta_over_websocket(client, container):  # noqa: F811
+def test_page_meta_over_websocket(client, container):
     with client.websocket_connect(f"/ws?token={container.auth.token}") as ws:
         ws.send_text(json.dumps(HELLO))
         ws.receive_text()
@@ -51,13 +50,7 @@ def test_page_meta_over_websocket(client, container):  # noqa: F811
                 }
             )
         )
-        # A command round-trip guarantees the page_meta was processed first.
-        client.post(
-            "/api/commands",
-            json={"agent_id": "agent-1", "op": "open", "url": YT},
-            headers=auth(container),
-        )
-        ws.receive_text()
+        barrier(ws)
     hit = client.get(f"/api/items/{KEY}", headers=auth(container)).json()
     assert (hit["item"]["duration_sec"], hit["item"]["progress_sec"]) == (213, 100)
     assert round(hit["item"]["progress_ratio"], 2) == 0.47

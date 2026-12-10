@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block title %}Triage · Infocabulator{% endblock %}
+{% block content %}
+{% if not hit %}
+  <section class="triage done">
+    <h1>Inbox zero 🎉</h1>
+    <p class="muted">{% if skip %}Everything left was skipped — <a href="/ui/triage">start over</a>.{% else %}Nothing waiting for a decision.{% endif %}</p>
+  </section>
+{% else %}
+  {% set item = hit.item %}
+  <section class="triage">
+    <p class="muted">{{ remaining }} in inbox · open tabs first, then oldest</p>
+    {% if item.thumbnail_url %}<img class="hero" src="{{ item.thumbnail_url|href }}" alt="" referrerpolicy="no-referrer">{% endif %}
+    <h1><a href="{{ item.url|href }}" target="_blank" rel="noopener noreferrer">{{ item.display_title }}</a></h1>
+    <p class="muted">
+      {{ item.channel or (item.url|site) }}
+      {% if item.duration_sec %}· {{ item.duration_sec|duration }}{% endif %}
+      · added {{ item.added_at.strftime('%Y-%m-%d') }}
+    </p>
+    <p>{% include "_where.html" %}</p>
+
+    <form method="post" action="/ui/triage" class="triage-actions">
+      <input type="hidden" name="key" value="{{ item.key }}">
+      <input type="hidden" name="skip" value="{{ skip }}">
+      <input name="add_tags" placeholder="tags (optional): learn/rust, music" data-focus-key="t">
+      <div class="buttons">
+        <button name="action" value="queued" data-key="q">Queue <kbd>q</kbd></button>
+        <button name="action" value="watching" data-key="w">Watching <kbd>w</kbd></button>
+        <button name="action" value="done" data-key="d">Done <kbd>d</kbd></button>
+        <button name="action" value="dropped" data-key="x">Drop <kbd>x</kbd></button>
+        <button name="action" value="p3" data-key="3" title="Keep in inbox, mark high priority">Important <kbd>3</kbd></button>
+        <button name="action" value="skip" data-key="s">Skip <kbd>s</kbd></button>
+      </div>
+      <p class="muted small"><kbd>t</kbd> to type tags, then a key above (or Enter = Queue).</p>
+    </form>
+  </section>
+{% endif %}
+{% endblock %}

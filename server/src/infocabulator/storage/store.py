@@ -6,11 +6,13 @@ import uuid
 from pathlib import Path
 
 from .database import Database
+from .item_query import ItemFinder
 from .items import ItemRepository
 from .jobs import JobRepository
 from .search_index import SearchIndex
 from .sessions import SessionRepository
 from .tags import TagRepository
+from .views import ViewRepository
 
 
 class Store:
@@ -21,6 +23,8 @@ class Store:
         self.sessions = SessionRepository(db)
         self.tags = TagRepository(db, self.index)
         self.jobs = JobRepository(db)
+        self.views = ViewRepository(db)
+        self.finder = ItemFinder(db)
 
     @classmethod
     def open(cls, path: Path | str) -> Store:

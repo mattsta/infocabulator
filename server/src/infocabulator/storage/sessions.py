@@ -65,6 +65,37 @@ class SessionRepository:
             ),
         )
 
+    def rename_window(self, agent_id: str, window_uid: str, name: str, purpose: str) -> bool:
+        cursor = self._db.execute(
+            "UPDATE windows SET name = ?, purpose = ? WHERE agent_id = ? AND window_uid = ?",
+            (name.strip(), purpose.strip(), agent_id, window_uid),
+        )
+        return cursor.rowcount > 0
+
+    def window(self, agent_id: str, window_uid: str) -> WindowRecord | None:
+        row = self._db.query_one(
+            "SELECT * FROM windows WHERE agent_id = ? AND window_uid = ?", (agent_id, window_uid)
+        )
+        return _window_from_row(row) if row else None
+
+    def open_tabs_of_items(self, agent_id: str, keys: Iterable[str]) -> list[Placement]:
+        """This agent's open tabs showing any of ``keys``, in window/tab order."""
+        keys = list(keys)
+        found: list[Placement] = []
+        for start in range(0, len(keys), 500):
+            chunk = keys[start : start + 500]
+            rows = self._db.query(
+                f"""
+                SELECT p.* FROM placements p JOIN windows w USING (agent_id, window_uid)
+                WHERE p.agent_id = ? AND w.is_open = 1
+                  AND p.item_key IN ({placeholders(len(chunk))})
+                ORDER BY w.last_seen_at, p.idx
+                """,
+                [agent_id, *chunk],
+            )
+            found.extend(_placement_from_row(r) for r in rows)
+        return found
+
     def windows(self, agent_id: str | None = None) -> list[WindowRecord]:
         sql = "SELECT * FROM windows"
         params: list[str] = []

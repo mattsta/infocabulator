@@ -17,6 +17,13 @@
           {% if w.window.purpose %}<em>{{ w.window.purpose }}</em>{% endif %}
           <span class="muted">{{ w.tabs|length }} tabs{% if not w.window.is_open %} · closed{% endif %}</span>
         </summary>
+        <form class="row" method="post" action="/ui/windows/name">
+          <input type="hidden" name="agent_id" value="{{ agent.agent_id }}">
+          <input type="hidden" name="window_uid" value="{{ w.window.window_uid }}">
+          <input name="name" value="{{ w.window.name }}" placeholder="Name, e.g. Rust deep-dive">
+          <input name="purpose" value="{{ w.window.purpose }}" placeholder="Purpose (optional)" size="32">
+          <button type="submit">Name window</button>
+        </form>
         <ol class="tabs">
           {% for t in w.tabs %}
             <li class="{{ 'discarded' if t.placement.discarded else '' }}">

@@ -11,6 +11,7 @@ from .archive import (
     ArchiveSource,
     ArchiveTab,
     ArchiveTag,
+    ArchiveView,
     ArchiveWindow,
 )
 
@@ -26,6 +27,10 @@ def build_archive(store: Store, clock: Clock = utcnow) -> Archive:
             for t in store.tags.all()
         ],
         items=[_item(i, tags_by_item.get(i.key, ())) for i in items],
+        views=[
+            ArchiveView(name=v.name, query=v.query, description=v.description)
+            for v in store.views.all()
+        ],
         agents=[
             ArchiveAgent(
                 agent_id=agent.agent_id,

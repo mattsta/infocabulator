@@ -27,6 +27,8 @@ class Hello(_Message):
     agent_id: str = Field(min_length=1, max_length=128)
     browser: str = ""
     label: str = ""
+    # Optional browser features this agent can drive (additive, M3), e.g. "tab_groups".
+    capabilities: list[str] = []
 
 
 class TabState(_Message):
@@ -112,12 +114,28 @@ class Welcome(_Message):
     instance_id: str
 
 
+CommandOp = Literal["activate", "open", "set_window_title", "group_tabs", "ungroup_tabs"]
+
+
 class Command(_Message):
+    """A primitive browser action. The server decides *why*; the extension only does it.
+
+    activate          tab_uid
+    open              url
+    set_window_title  window_uid, title ("" clears)
+    group_tabs        tab_uids, title, color — native Firefox tab group (needs "tab_groups")
+    ungroup_tabs      tab_uids
+    """
+
     type: Literal["command"] = "command"
     command_id: str = Field(default_factory=lambda: uuid.uuid4().hex)
-    op: Literal["activate", "open"]
+    op: CommandOp
     tab_uid: str | None = None
     url: str | None = None
+    window_uid: str | None = None
+    tab_uids: list[str] | None = None
+    title: str | None = None
+    color: str | None = None
 
 
 class ErrorMessage(_Message):

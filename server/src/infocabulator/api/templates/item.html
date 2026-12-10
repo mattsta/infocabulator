@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block title %}{{ item.display_title }} · Infocabulator{% endblock %}
+{% block content %}
+<article class="item-page">
+  <header>
+    {% if item.thumbnail_url %}<img class="hero" src="{{ item.thumbnail_url|href }}" alt="" referrerpolicy="no-referrer">{% endif %}
+    <div>
+      <h1><a href="{{ item.url|href }}" target="_blank" rel="noopener noreferrer">{{ item.display_title }}</a></h1>
+      <p class="muted">
+        {{ item.channel or (item.url|site) }}
+        {% if item.duration_sec %}· {{ item.duration_sec|duration }}{% endif %}
+        {% if item.progress_sec %}· {{ item.progress_sec|duration }} watched{% endif %}
+        {% if item.published_at %}· published {{ item.published_at.strftime('%Y-%m-%d') }}{% endif %}
+        · added {{ item.added_at.strftime('%Y-%m-%d') }}
+        {% if item.title_source %}· title from {{ item.title_source }}{% endif %}
+      </p>
+      <p>{% include "_where.html" %}</p>
+    </div>
+  </header>
+
+  <form class="edit-form" method="post" action="/ui/item">
+    <input type="hidden" name="key" value="{{ item.key }}">
+    <label>Status
+      <select name="status">{% for s in statuses %}<option value="{{ s }}" {{ 'selected' if s == item.status }}>{{ s }}</option>{% endfor %}</select>
+    </label>
+    <label>Priority
+      <select name="priority">{% for p in range(4) %}<option value="{{ p }}" {{ 'selected' if p == item.priority }}>{{ p }}{{ ' (none)' if p == 0 }}</option>{% endfor %}</select>
+    </label>
+    <label class="wide">Your title <small class="muted">(leave empty to use the automatic one)</small>
+      <input name="title" value="{{ item.title if item.title_source == 'user' else '' }}" placeholder="{{ item.display_title }}">
+    </label>
+    <label class="wide">Notes
+      <textarea name="notes" rows="3">{{ item.notes }}</textarea>
+    </label>
+    <label class="wide">Add tags <small class="muted">(comma-separated; use / for hierarchy, e.g. learn/rust)</small>
+      <input name="add_tags" placeholder="learn/rust, watch-with/sam">
+    </label>
+    <button type="submit" data-key="s">Save <kbd>s</kbd></button>
+  </form>
+
+  {% if item.tags %}
+  <h3>Tags</h3>
+  <p>
+    {% for tag in item.tags %}
+    <form class="inline" method="post" action="/ui/item">
+      <input type="hidden" name="key" value="{{ item.key }}">
+      <input type="hidden" name="remove_tag" value="{{ tag }}">
+      <a class="tag" href="{{ query_url('/ui', q='#' ~ tag) }}">{{ tag }}</a><button type="submit" class="x" title="Remove tag">×</button>
+    </form>
+    {% endfor %}
+  </p>
+  {% endif %}
+</article>
+{% endblock %}

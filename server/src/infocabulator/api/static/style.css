@@ -48,3 +48,35 @@ code { background: var(--chip); padding: .1rem .35rem; border-radius: 4px; }
 .progress span { display: block; height: 100%; background: var(--accent); border-radius: 2px; }
 .small { font-size: 11px; }
 h2 small { font-weight: 400; font-size: 13px; }
+nav.views { padding: .4rem 1.5rem; border-bottom: 1px solid var(--line); display: flex; gap: .8rem; flex-wrap: wrap; font-size: 13px; }
+nav.views a { color: var(--accent); text-decoration: none; }
+.flash { margin: .8rem 1.5rem 0; padding: .5rem .8rem; border-radius: 6px; background: var(--chip); }
+.search select { border: 1px solid var(--line); border-radius: 8px; background: transparent; color: inherit; padding: 0 .4rem; }
+details.tools { margin: -.4rem 0 1rem; color: var(--muted); }
+details.tools summary { cursor: pointer; font-size: 13px; }
+form.row { display: flex; gap: .5rem; margin: .5rem 0; flex-wrap: wrap; align-items: center; }
+input, textarea, select { font: inherit; color: inherit; background: transparent; border: 1px solid var(--line); border-radius: 6px; padding: .3rem .5rem; }
+a.edit { text-decoration: none; color: var(--muted); margin-left: .3rem; font-size: 12px; }
+a.tag { text-decoration: none; }
+.badge.prio { color: var(--warn); border-color: var(--warn); }
+.badge.status-queued { color: var(--accent); border-color: var(--accent); }
+.badge.status-watching { color: var(--ok); border-color: var(--ok); }
+.badge.status-done, .badge.status-dropped { opacity: .7; }
+.item-page header { display: flex; gap: 1.2rem; align-items: flex-start; margin-bottom: 1rem; }
+img.hero { width: 240px; max-width: 40vw; border-radius: 8px; }
+.item-page h1, .triage h1 { font-size: 1.35rem; margin: 0 0 .3rem; }
+.item-page h1 a, .triage h1 a { text-decoration: none; }
+.edit-form { display: grid; grid-template-columns: repeat(2, minmax(0, 14rem)); gap: .8rem 1.2rem; max-width: 46rem; }
+.edit-form label { display: flex; flex-direction: column; gap: .25rem; font-weight: 500; }
+.edit-form .wide { grid-column: 1 / -1; }
+.edit-form button { justify-self: start; }
+button.x { border: none; padding: 0 .3rem; color: var(--muted); }
+button.danger { color: var(--warn); }
+kbd { font: 11px ui-monospace, monospace; border: 1px solid var(--line); border-radius: 3px; padding: 0 .25rem; color: var(--muted); }
+.triage { max-width: 44rem; margin: 1rem auto; }
+.triage.done { text-align: center; margin-top: 4rem; }
+.triage .hero { width: 100%; max-width: 44rem; }
+.triage-actions input[name=add_tags] { width: 100%; margin: .6rem 0; }
+.triage-actions .buttons { display: flex; gap: .5rem; flex-wrap: wrap; }
+table.tags { border-collapse: collapse; width: 100%; }
+table.tags td, table.tags th { padding: .3rem .5rem; border-bottom: 1px solid var(--line); text-align: left; }

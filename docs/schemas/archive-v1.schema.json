@@ -282,6 +282,30 @@
       "title": "ArchiveTag",
       "type": "object"
     },
+    "ArchiveView": {
+      "description": "Saved \"point of view\" (v1.1, M3): a named query in the search language.",
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "query": {
+          "title": "Query",
+          "type": "string"
+        },
+        "description": {
+          "default": "",
+          "title": "Description",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "query"
+      ],
+      "title": "ArchiveView",
+      "type": "object"
+    },
     "ArchiveWindow": {
       "properties": {
         "window_uid": {
@@ -412,6 +436,14 @@
         "$ref": "#/$defs/ArchiveAgent"
       },
       "title": "Agents",
+      "type": "array"
+    },
+    "views": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/ArchiveView"
+      },
+      "title": "Views",
       "type": "array"
     }
   },

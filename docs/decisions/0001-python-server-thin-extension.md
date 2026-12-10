@@ -14,6 +14,10 @@ data. The extension is plain-JS ES modules with **no build step**, limited to:
 tab/window identity, snapshots, executing commands, and a small search sidebar.
 The dashboard is server-rendered HTML with no client JS.
 
+*Amendment (M3, 2026-12-10):* one ~20-line progressive-enhancement script,
+`static/keys.js`, maps single keys to buttons marked `data-key` (keyboard triage).
+Every page still works without it.
+
 ## Consequences
 + Logic is testable with pytest; one language for the domain.
 + Data survives browser profile loss; multiple browsers can share one server.

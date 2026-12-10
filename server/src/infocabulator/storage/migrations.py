@@ -107,4 +107,16 @@ MIGRATIONS: list[str] = [
           AND title IS NOT NULL AND channel IS NOT NULL;
     DELETE FROM jobs WHERE item_key IN (SELECT key FROM items WHERE resolution != 'pending');
     """,
+    # 4 — M3: saved views ("points of view") and indexes for organizing queries
+    """
+    CREATE TABLE views (
+        name        TEXT PRIMARY KEY,
+        query       TEXT NOT NULL,
+        description TEXT NOT NULL DEFAULT '',
+        created_at  TEXT NOT NULL,
+        updated_at  TEXT NOT NULL
+    );
+    CREATE INDEX items_status ON items(status, added_at);
+    CREATE INDEX item_tags_tag ON item_tags(tag_path);
+    """,
 ]

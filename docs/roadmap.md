@@ -21,7 +21,7 @@ Legend: `[x]` done · `[ ]` todo · `[~]` in progress / partial
 | M0 | Foundations | Repo, docs, tooling, skeletons | **Done** |
 | M1 | See Everything | Identity, sync, real titles, search, jump, archive v1 | **Done — pending real-browser verification** |
 | M2 | Know the Content | Durations & progress from live pages, duplicates, dead links | **Done — pending real-browser verification** |
-| M3 | Organize | Tags, status, priority, named windows, triage, saved views | Planned |
+| M3 | Organize | Tags, status, priority, named windows, triage, saved views, two-way bridge | **Done — pending real-browser verification** |
 | M4 | Many Machines | LAN hub, machine provenance, cross-machine search, summon & remote control | Planned |
 | M5 | Declutter | Stash / unload / restore, bookmark mirror, window restore | Planned |
 | M6 | Plan & Resurface | Time-fitting planner, activity history, resurfacing forgotten items | Planned |
@@ -128,3 +128,144 @@ unloaded tabs cause exactly one oEmbed request each and nothing else.
 - [ ] Content script in real Firefox: length on page load, position after playing, correct
       after in-page navigation to another video, nothing during ads.
 
+---
+
+## M3 — Organize ✅ (pending manual verification)
+
+**Goal:** turn the pile into a structure without decision fatigue, and let the
+dashboard drive the browser (ADR-0009).
+
+### Two-way bridge
+- [x] Commands are request/response; dashboard shows what the browser actually did
+- [x] `hello.capabilities` (e.g. `tab_groups`) — UI only offers supported actions
+- [x] New primitives: `set_window_title` (window name in the title bar, restored on
+      reconnect), `group_tabs` / `ungroup_tabs` (native Firefox tab groups)
+- [x] Tag hierarchy projected onto a native tab group: "Group tabs" on the Tags page or
+      for any search ("gather everything matching this into one group")
+
+### Organizing
+- [x] Hierarchical tags: add/remove, rename/move a whole subtree (merges), delete subtree,
+      usage counts incl. descendants — dashboard *Tags* page
+- [x] Status `inbox → queued → watching → done | dropped`, priority 0–3, notes, user title
+      (never overwritten; empty hands back to automatic) — item page (✎)
+- [x] Named windows with a purpose line — *Sessions* page
+- [x] Tab right-click menu: status, priority, most-used tags, "Organize in dashboard…"
+- [x] Triage screen: one inbox item at a time (open tabs first, then oldest), single keys
+      `q w d x 3 s`, `t` to type tags
+- [x] Query language everywhere (sidebar, dashboard, views):
+      `terms #tag is:queued is:open kind:video p:2 sort:length`
+- [x] Saved views ("points of view"): named queries, shown as a nav bar; archive v1.1 `views`
+- [ ] Sidebar grouping modes (by window / tag / channel / site) → moved to backlog
+
+**Acceptance:** an inbox of 100 items can be triaged with the keyboard alone in
+under 10 minutes; tags/status/views survive export → import; naming a window and
+grouping a tag are visible in Firefox.
+
+### Verification
+- [x] 2026-12-10 — 114 automated tests green; ruff clean.
+- [x] 2026-12-10 — Real server + simulated browser: triage advanced to the next item,
+      "Group tabs" sent `group_tabs` with exactly the matching tab, naming a window sent
+      `set_window_title`, both answered and confirmed in the dashboard; all pages 200.
+- [ ] Real Firefox: right-click menu, window title prefix, native tab group creation
+      (needs a Firefox with the tab-groups extension API), triage timing on a real inbox.
+
+### Backlog
+- Sidebar grouping modes; sidebar quick-tag input.
+- Tag colours/descriptions editing UI (stored and exported already).
+
+---
+
+## M4 — Many Machines
+
+**Goal:** every browser on every machine in the house reports to one hub server;
+search and audit everything in one place, and pull things between machines.
+Design: ADR-0007 (hub-and-spoke on the LAN).
+
+### Provenance
+- [ ] `hello` gains `machine_label` (set in extension options, e.g. "Studio Mac") and
+      `platform` (os/arch from `runtime.getPlatformInfo`) — additive, no protocol bump
+- [ ] Server records each agent's machine, browser, profile label, last remote address, first/last seen
+- [ ] Item sightings: which agents/machines an item was open on, first/last seen per agent
+- [ ] UI everywhere shows "where": machine › browser › window › tab
+
+### Hub networking & security
+- [ ] Configurable bind (`INFOCAB_HOST=0.0.0.0`) with an explicit LAN-mode warning
+- [ ] Per-device tokens: `infocab pair <name>` issues a token; list / revoke; the
+      owner token stays local-only
+- [ ] TLS option (local CA via mkcert, or run over Tailscale) so tokens aren't
+      sent in clear text on the LAN
+- [ ] Extension: server URL may be a LAN host — request host permission at runtime
+      (`optional_permissions`) instead of granting all hosts up front
+- [ ] Stale agents: mark windows closed when an agent is offline > N minutes (fixes M1 backlog item)
+
+### Cross-machine actions
+- [ ] Search/filter by machine and browser; "open on other machines" badges in the sidebar
+- [ ] **Summon**: bring a tab from machine B into this browser (open here at the same
+      position/progress; optionally close it there)
+- [ ] **Send**: push a tab or a whole window to another machine
+- [ ] Remote management: close / unload / move tabs on a connected remote agent
+      (protocol ops `close`, `discard`, `open_window`, `move`), confirmation for bulk actions
+- [ ] Offline agents: queue commands until the agent reconnects (with expiry)
+
+**Acceptance:** two machines connected to one hub; a search shows both machines'
+tabs with provenance; summoning a tab from the other machine opens it here and
+(optionally) closes it there; a revoked device token is refused immediately.
+
+---
+
+## M5 — Declutter
+
+**Goal:** close tabs without fear.
+
+- [ ] Unload (`tabs.discard`) single / window / by filter
+- [ ] Stash: close tab, keep item + position + progress; restore reopens at timestamp
+- [ ] Stash a whole window → restorable named session
+- [ ] Optional bookmark-folder mirror of stashes (Firefox Sync carries them)
+- [ ] Restore windows from an archive into the browser (server → extension `open_window`)
+- [ ] Bulk "gather": move all tabs matching a filter into one window
+- [ ] Closed-window housekeeping: forget / archive old layouts
+
+**Acceptance:** stash 300 tabs and restore any of them with correct position and progress.
+
+---
+
+## M6 — Plan & Resurface
+
+**Goal:** match the backlog to the time you actually have, and stop things
+vanishing just because they were saved a long time ago.
+
+### Plan time
+- [ ] Remaining time = (duration − progress) ÷ preferred playback rate
+- [ ] "I have N minutes": value-weighted knapsack (priority, age, partial-progress boost)
+- [ ] Weekly planner: user-defined time slots, first-fit-decreasing bin packing
+- [ ] Backlog stats: total hours, by tag/channel/machine, trend over time
+
+### History & resurfacing
+- [ ] Activity log: added, opened, watched (progress deltas), triaged, tagged, stashed, closed
+- [ ] Timeline view: what came in vs what got consumed, per week
+- [ ] Resurfacing queue: forgotten items (old, untouched, still unwatched) offered a
+      few at a time with keep / drop / schedule actions
+- [ ] Weekly digest page: new this week, finished, stalled half-watched, oldest untouched
+- [ ] Per-tag and per-channel views over time (what you keep saving vs actually watching)
+
+**Acceptance:** given slots and a queue, produces a plan whose per-slot total never
+exceeds the slot and explains what didn't fit; the digest lists items untouched for
+more than 30 days.
+
+---
+
+## M7 — Smarts
+
+- [ ] Auto-grouping suggestions by channel / site / title-term clustering
+- [ ] Optional LLM tag suggestions (pluggable provider; off by default; local-first)
+- [ ] "Similar to this" across the whole library
+
+---
+
+## Unscheduled — Server-to-server federation
+
+M4 makes one hub serve many machines. Federation is the next step: several
+independent hubs (e.g. home and work) syncing with each other. Hooks already in
+place: per-server `instance_id`, agent-namespaced sessions, the archive as a
+replication payload. Two-way sync needs per-field timestamps and a conflict
+policy — decide in a future ADR.

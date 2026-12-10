@@ -8,6 +8,7 @@ import httpx
 
 from . import __version__
 from .auth import TokenAuth
+from .bridge.actions import BrowserActions
 from .bridge.hub import AgentHub
 from .config import Settings
 from .domain.time import Clock, utcnow
@@ -16,6 +17,7 @@ from .resolution.pages import PageTitleResolver
 from .resolution.throttle import HostThrottle
 from .resolution.worker import ResolutionWorker
 from .resolution.youtube import YouTubeOEmbedResolver
+from .services.curation import CurationService, TriageService
 from .services.overview import SessionOverview
 from .services.playback import PlaybackTracker
 from .services.search import SearchService
@@ -35,6 +37,9 @@ class Container:
     overview: SessionOverview
     sync: SessionSync
     playback: PlaybackTracker
+    curation: CurationService
+    triage: TriageService
+    actions: BrowserActions
     worker: ResolutionWorker
     http: httpx.AsyncClient
     instance_id: str
@@ -63,15 +68,19 @@ class Container:
                 PageTitleResolver(http, HostThrottle(2.0), enabled=settings.resolve_pages),
             ]
         worker = ResolutionWorker(store, resolvers, clock)
+        hub = AgentHub()
         return cls(
             settings=settings,
             store=store,
             auth=TokenAuth.load_or_create(settings.token_path),
-            hub=AgentHub(),
+            hub=hub,
             search=SearchService(store),
             overview=SessionOverview(store),
             sync=SessionSync(store, clock, on_jobs_queued=worker.wake),
             playback=PlaybackTracker(store, clock, on_jobs_queued=worker.wake),
+            curation=CurationService(store, clock),
+            triage=TriageService(store),
+            actions=BrowserActions(store, hub),
             worker=worker,
             http=http,
             instance_id=store.instance_id(),

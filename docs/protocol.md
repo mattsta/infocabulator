@@ -13,7 +13,8 @@ Transport: one WebSocket per browser profile at
 ## Client → server
 
 ```jsonc
-{ "type": "hello", "protocol": 1, "agent_id": "uuid", "browser": "Firefox 146.0", "label": "" }
+{ "type": "hello", "protocol": 1, "agent_id": "uuid", "browser": "Firefox 146.0", "label": "",
+  "capabilities": ["tab_groups"] }   // M3: optional browser features the server may use
 
 { "type": "snapshot", "windows": [
   { "window_uid": "uuid", "focused": true, "incognito": false, "tabs": [
@@ -40,8 +41,18 @@ Snapshots are **complete state**, not deltas (ADR-0004). The server diffs.
 { "type": "welcome", "protocol": 1, "server_version": "0.1.0", "instance_id": "uuid" }
 { "type": "command", "command_id": "…", "op": "activate", "tab_uid": "uuid" }
 { "type": "command", "command_id": "…", "op": "open", "url": "https://…" }
+// M3
+{ "type": "command", "command_id": "…", "op": "set_window_title", "window_uid": "uuid", "title": "Rust" }
+{ "type": "command", "command_id": "…", "op": "group_tabs", "tab_uids": ["uuid", "…"], "title": "rust", "color": "blue" }
+{ "type": "command", "command_id": "…", "op": "ungroup_tabs", "tab_uids": ["uuid", "…"] }
 { "type": "error", "message": "…" }
 ```
+
+## Commands are request/response (ADR-0009)
+Every `command` must be answered with a `command_result` carrying the same
+`command_id` (`ok: false` + `error` on failure). The server waits up to 5 s and
+reports the outcome to whoever asked (dashboard, API). Ops are primitives; the
+server decides what to do, the extension only does it.
 
 ## Versioning
 `protocol` is a single integer. Additive message types (e.g. M2 `page_meta`)

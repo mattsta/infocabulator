@@ -3,6 +3,7 @@
 import { ServerBridge } from "./bridge.js";
 import { focusTab, makeCommandHandler } from "./commands.js";
 import { IdentityRegistry } from "./identity.js";
+import { installTabMenu } from "./menus.js";
 import { collectSnapshot } from "./snapshot.js";
 
 const DEBOUNCE_MS = 750;
@@ -82,4 +83,5 @@ browser.runtime.onMessage.addListener(async (message, sender) => {
   }
 });
 
+installTabMenu();
 bridge.connect();

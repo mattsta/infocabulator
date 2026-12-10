@@ -1,6 +1,7 @@
 // One WebSocket to the server: handshake, reconnect with backoff, message dispatch.
 
 import { agentId, loadSettings } from "../shared/settings.js";
+import { capabilities } from "./commands.js";
 
 const PROTOCOL_VERSION = 1;
 const MIN_BACKOFF_MS = 1_000;
@@ -44,6 +45,7 @@ export class ServerBridge {
         agent_id: await agentId(),
         browser: `${info.name} ${info.version}`,
         label: "",
+        capabilities: capabilities(),
       });
     });
     socket.addEventListener("message", (event) => this.#onMessage(event.data));

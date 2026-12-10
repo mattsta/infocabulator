@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from ..domain.models import Item, PlacementView
 from ..services.overview import AgentEntry
@@ -177,6 +177,58 @@ class CommandIn(BaseModel):
     url: str | None = None
 
 
-class CommandOut(BaseModel):
+class OutcomeOut(BaseModel):
     delivered: bool
-    command_id: str
+    ok: bool
+    error: str | None = None
+
+
+class ItemEditIn(BaseModel):
+    status: Literal["inbox", "queued", "watching", "done", "dropped"] | None = None
+    priority: int | None = Field(default=None, ge=0, le=3)
+    notes: str | None = None
+    title: str | None = None
+    add_tags: list[str] = []
+    remove_tags: list[str] = []
+
+
+class ItemEditByUrlIn(ItemEditIn):
+    url: str
+
+
+class TagOut(BaseModel):
+    path: str
+    direct: int
+    total: int
+    color: str | None
+    description: str
+
+
+class TagRenameIn(BaseModel):
+    old: str
+    new: str
+
+
+class ViewIn(BaseModel):
+    name: str
+    query: str
+    description: str = ""
+
+
+class ViewOut(BaseModel):
+    name: str
+    query: str
+    description: str
+
+
+class WindowNameIn(BaseModel):
+    agent_id: str
+    window_uid: str
+    name: str
+    purpose: str = ""
+
+
+class GroupIn(BaseModel):
+    agent_id: str
+    query: str
+    title: str

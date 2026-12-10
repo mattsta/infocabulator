@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
@@ -26,6 +27,7 @@ log = logging.getLogger(__name__)
 router = APIRouter()
 
 POLICY_VIOLATION = 1008
+_background: set[asyncio.Task] = set()
 
 
 @router.websocket("/ws")
@@ -48,10 +50,11 @@ async def agent_socket(websocket: WebSocket, token: str = "") -> None:
         )
         return
 
-    connection = AgentConnection(hello.agent_id, websocket)
+    connection = AgentConnection(hello.agent_id, websocket, frozenset(hello.capabilities))
     container.hub.register(connection)
     await connection.send(Welcome(server_version=__version__, instance_id=container.instance_id))
-    log.info("agent %s connected (%s)", hello.agent_id, hello.browser)
+    log.info("agent %s connected (%s) %s", hello.agent_id, hello.browser, hello.capabilities)
+    first_snapshot = True
 
     try:
         while True:
@@ -66,6 +69,10 @@ async def agent_socket(websocket: WebSocket, token: str = "") -> None:
                     agent = Agent(hello.agent_id, container.clock(), hello.label, hello.browser)
                     report = container.sync.apply_snapshot(agent, message.to_observed())
                     log.info("snapshot from %s: %s", hello.agent_id, report)
+                    if first_snapshot:
+                        first_snapshot = False
+                        # Must not be awaited here: replies arrive through this very loop.
+                        _spawn(container.actions.show_all_window_names(hello.agent_id))
                 case PageMeta():
                     container.playback.observe(
                         PageObservation(
@@ -77,8 +84,10 @@ async def agent_socket(websocket: WebSocket, token: str = "") -> None:
                             position_sec=message.position_sec,
                         )
                     )
-                case CommandResult(ok=False):
-                    log.warning("command %s failed: %s", message.command_id, message.error)
+                case CommandResult():
+                    connection.resolve(message)
+                    if not message.ok:
+                        log.warning("command %s failed: %s", message.command_id, message.error)
                 case _:
                     pass
     except WebSocketDisconnect:
@@ -86,6 +95,12 @@ async def agent_socket(websocket: WebSocket, token: str = "") -> None:
     finally:
         container.hub.unregister(connection)
         log.info("agent %s disconnected", hello.agent_id)
+
+
+def _spawn(coro) -> None:
+    task = asyncio.create_task(coro)
+    _background.add(task)
+    task.add_done_callback(_background.discard)
 
 
 async def _close_with_error(websocket: WebSocket, message: str) -> None:

@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 
 from ..domain.models import Item, PlacementView
+from ..domain.query import ItemQuery, Sort, parse_query
 from ..storage import Store
 
 
@@ -22,17 +23,17 @@ class SearchService:
     def __init__(self, store: Store) -> None:
         self._store = store
 
-    def search(self, query: str, limit: int = 50) -> list[SearchHit]:
-        terms = query.split()
-        if terms:
-            # Over-fetch so open-first re-ranking still has the best closed matches.
-            keys = self._store.index.search(terms, limit * 3)
-            found = self._store.items.get_many(keys)
-            items = [found[k] for k in keys if k in found]
-        else:
-            items = self._store.items.recent(limit * 3)
+    def search(self, text: str, limit: int = 50, *, sort: Sort | None = None) -> list[SearchHit]:
+        """Search with the query language (see ``domain/query.py``)."""
+        return self.run(parse_query(text).with_sort(sort), limit)
+
+    def run(self, query: ItemQuery, limit: int = 50) -> list[SearchHit]:
+        ranked = self._store.index.search(query.terms, 2000) if query.terms else None
+        open_first = query.is_open is None and query.effective_sort in (Sort.RELEVANCE, Sort.RECENT)
+        items = self._store.finder.find(query, limit * 3 if open_first else limit, ranked)
         hits = self._hydrate(items)
-        hits.sort(key=lambda h: not h.is_open)  # stable: keeps relevance order within groups
+        if open_first:
+            hits.sort(key=lambda h: not h.is_open)  # stable: keeps order within groups
         return hits[:limit]
 
     def duplicates(self, limit: int = 500) -> list[SearchHit]:

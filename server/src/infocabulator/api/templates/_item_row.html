@@ -4,25 +4,17 @@
   <td class="thumb">{% if item.thumbnail_url %}<img src="{{ item.thumbnail_url|href }}" alt="" loading="lazy" referrerpolicy="no-referrer">{% endif %}</td>
   <td class="title">
     <a href="{{ item.url|href }}" target="_blank" rel="noopener noreferrer">{{ item.display_title }}</a>
+    <a class="edit" href="{{ query_url('/ui/item', key=item.key) }}" title="Organize">✎</a>
+    {% if item.status != 'inbox' %}<span class="badge status-{{ item.status }}">{{ item.status }}</span>{% endif %}
+    {% if item.priority %}<span class="badge prio">p{{ item.priority }}</span>{% endif %}
     {% if item.resolution == 'unavailable' %}<span class="badge warn">gone</span>{% endif %}
     {% if item.resolution == 'pending' %}<span class="badge">resolving</span>{% endif %}
-    {% for tag in item.tags %}<span class="tag">{{ tag }}</span>{% endfor %}
+    {% for tag in item.tags %}<a class="tag" href="{{ query_url('/ui', q='#' ~ tag) }}">{{ tag }}</a>{% endfor %}
     {% if item.progress_ratio is not none %}
       <div class="progress" title="{{ item.progress_sec|duration }} watched"><span style="width: {{ (item.progress_ratio * 100)|round(1) }}%"></span></div>
     {% endif %}
   </td>
   <td>{{ item.channel or (item.url|site) }}{% if item.published_at %}<div class="muted small">{{ item.published_at.strftime('%Y-%m-%d') }}</div>{% endif %}</td>
   <td class="num">{{ item.duration_sec|duration }}{% if item.progress_sec and item.remaining_sec is not none %}<div class="muted small">{{ item.remaining_sec|duration }} left</div>{% endif %}</td>
-  <td class="where">
-    {% for view in hit.placements %}
-      {% set p = view.placement %}
-      {% if view.window_open and p.agent_id in connected %}
-        {% with agent_id=p.agent_id, tab_uid=p.tab_uid, label=view.window_label ~ ' #' ~ (p.index + 1) %}{% include "_jump.html" %}{% endwith %}
-      {% else %}
-        <span class="muted">{{ view.window_label }}{% if not view.window_open %} (closed){% endif %}</span>
-      {% endif %}
-    {% else %}
-      <span class="muted">not open</span>
-    {% endfor %}
-  </td>
+  <td class="where">{% include "_where.html" %}</td>
 </tr>

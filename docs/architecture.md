@@ -118,10 +118,20 @@ FTS5 with the `trigram` tokenizer over title, channel, url, tags, notes —
 substring matching, case-insensitive, instant at 10⁵ items. Terms < 3 chars use
 `LIKE`. Hits with an open placement rank first.
 
-### 4.5 Commands (server → browser)
-`POST /api/commands` → `AgentHub` → the agent's WebSocket →
-`background/commands.js` executes (`activate`, `open`). The sidebar bypasses
-the server for jumping (it can call tab APIs itself).
+### 4.5 Commands (server → browser) — ADR-0009
+Dashboard/API → `BrowserActions` (bridge layer: turns a decision into primitive
+commands) → `AgentHub.request` → the agent's WebSocket → `background/commands.js`
+executes one WebExtension call → `command_result` resolves the awaiting request.
+Primitives: `activate`, `open`, `set_window_title`, `group_tabs`, `ungroup_tabs`.
+Browsers advertise optional features in `hello.capabilities`. The sidebar
+bypasses the server for jumping (it can call tab APIs itself).
+
+### 4.6 Query language & organizing (M3)
+`domain/query.py` parses `terms #tag is:queued is:open kind:video p:2 sort:length`
+into an `ItemQuery`; `storage/item_query.py` (`ItemFinder`, read-only, joins
+items/tags/placements/windows) applies filters, FTS supplies relevance order.
+Saved views are named query strings. `services/curation.py` holds human edits
+(status, priority, notes, user titles, tags, window names, views) and triage order.
 
 ## 5. Security
 Server binds to 127.0.0.1. A random token (data dir, mode 0600) is required as

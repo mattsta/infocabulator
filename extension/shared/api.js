@@ -9,12 +9,24 @@ export class ApiError extends Error {
   }
 }
 
-export async function apiGet(path, { signal } = {}) {
+export function apiGet(path, { signal } = {}) {
+  return request("GET", path, { signal });
+}
+
+export function apiPost(path, body) {
+  return request("POST", path, { body });
+}
+
+async function request(method, path, { signal, body } = {}) {
   const { serverUrl, token } = await loadSettings();
+  const headers = { Authorization: `Bearer ${token}` };
+  if (body !== undefined) headers["Content-Type"] = "application/json";
   let response;
   try {
     response = await fetch(new URL(path, serverUrl), {
-      headers: { Authorization: `Bearer ${token}` },
+      method,
+      headers,
+      body: body === undefined ? undefined : JSON.stringify(body),
       signal,
     });
   } catch (err) {

@@ -168,6 +168,33 @@ class Item:
             return self
         return self.record_playback(offset_sec, now)
 
+    def curate(
+        self,
+        now: datetime,
+        *,
+        status: ItemStatus | None = None,
+        priority: int | None = None,
+        notes: str | None = None,
+    ) -> Item:
+        """Human organization decisions. Unspecified fields are left alone."""
+        if priority is not None and not 0 <= priority <= 3:
+            raise ValueError("priority must be 0-3")
+        changes = {
+            name: value
+            for name, value in (("status", status), ("priority", priority), ("notes", notes))
+            if value is not None and getattr(self, name) != value
+        }
+        return replace(self, updated_at=now, **changes) if changes else self
+
+    def rename(self, title: str | None, now: datetime) -> Item:
+        """A user-chosen title; an empty title hands control back to automatic sources."""
+        title = (title or "").strip()
+        if not title:
+            if self.title_source is not TitleSource.USER:
+                return self
+            return replace(self, title=None, title_source=None, updated_at=now)
+        return self.offer_title(title, TitleSource.USER, now)
+
     def mark(self, resolution: Resolution, now: datetime) -> Item:
         if resolution is self.resolution:
             return self
@@ -290,3 +317,14 @@ class ObservedWindow:
     tabs: tuple[ObservedTab, ...]
     focused: bool = False
     incognito: bool = False
+
+
+@dataclass(frozen=True, slots=True)
+class SavedView:
+    """A named "point of view": a query in the search language plus a display name."""
+
+    name: str
+    query: str
+    created_at: datetime
+    updated_at: datetime
+    description: str = ""

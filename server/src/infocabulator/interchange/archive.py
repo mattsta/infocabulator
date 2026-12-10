@@ -52,6 +52,14 @@ class ArchiveItem(_Model):
     last_seen_at: datetime | None = None
 
 
+class ArchiveView(_Model):
+    """Saved "point of view" (v1.1, M3): a named query in the search language."""
+
+    name: str
+    query: str
+    description: str = ""
+
+
 class ArchiveTab(_Model):
     tab_uid: str
     index: int
@@ -85,3 +93,4 @@ class Archive(_Model):
     tags: list[ArchiveTag] = []
     items: list[ArchiveItem] = []
     agents: list[ArchiveAgent] = []
+    views: list[ArchiveView] = []  # v1.1 (M3), optional

@@ -1,13 +1,38 @@
 {% extends "base.html" %}
 {% block content %}
 <form class="search" method="get" action="/ui">
-  <input type="search" name="q" value="{{ q }}" placeholder="Search titles, channels, sites…" autofocus>
+  <input type="search" name="q" value="{{ q }}" autofocus
+         placeholder="Search…  e.g.  rust #learn is:queued is:open kind:video p:2">
+  <select name="sort" title="Sort">
+    <option value="">auto</option>
+    {% for s in sorts %}<option value="{{ s }}" {{ 'selected' if s == sort }}>{{ s }}</option>{% endfor %}
+  </select>
   <button type="submit">Search</button>
 </form>
+
+{% if q %}
+<details class="tools">
+  <summary>Save this search as a view{% if group_agents and hits %} · group these tabs in the browser{% endif %}</summary>
+  <form class="row" method="post" action="/ui/views">
+    <input type="hidden" name="query" value="{{ q }}">
+    <input name="name" placeholder="View name, e.g. Rust backlog" required>
+    <button type="submit">Save view</button>
+  </form>
+  {% for agent_id in group_agents %}
+  <form class="row" method="post" action="/ui/group">
+    <input type="hidden" name="agent_id" value="{{ agent_id }}">
+    <input type="hidden" name="query" value="{{ q }}">
+    <input type="hidden" name="back" value="{{ query_url('/ui', q=q, sort=sort) }}">
+    <input name="title" value="{{ query.tags[0].rsplit('/', 1)[-1] if query.tags else q }}" required>
+    <button type="submit">Group open tabs in browser {{ agent_id[:8] }}</button>
+  </form>
+  {% endfor %}
+</details>
+{% endif %}
 
 {% if not hits %}
   <p class="empty">{% if q %}Nothing matches “{{ q }}”.{% else %}Nothing here yet — connect the extension.{% endif %}</p>
 {% else %}
-{% include "_item_table.html" %}
+  {% include "_item_table.html" %}
 {% endif %}
 {% endblock %}

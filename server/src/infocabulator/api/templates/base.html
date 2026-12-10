@@ -5,12 +5,15 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}Infocabulator{% endblock %}</title>
   <link rel="stylesheet" href="/static/style.css">
+  <script src="/static/keys.js" defer></script>
 </head>
 <body>
   <header class="top">
     <a class="brand" href="/ui">Infocabulator</a>
     <nav>
       <a href="/ui">Library</a>
+      <a href="/ui/triage">Triage</a>
+      <a href="/ui/tags">Tags</a>
       <a href="/ui/sessions">Sessions</a>
       <a href="/ui/cleanup">Clean-up</a>
     </nav>
@@ -23,6 +26,13 @@
     </p>
     {% endif %}
   </header>
+  {% if views %}
+  <nav class="views">
+    <span class="muted">Views:</span>
+    {% for v in views %}<a href="{{ query_url('/ui', q=v.query) }}" title="{{ v.query }}">{{ v.name }}</a>{% endfor %}
+  </nav>
+  {% endif %}
+  {% if msg %}<p class="flash">{{ msg }}</p>{% endif %}
   <main>{% block content %}{% endblock %}</main>
 </body>
 </html>
