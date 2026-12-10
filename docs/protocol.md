@@ -38,6 +38,14 @@ Transport: one WebSocket per browser profile at
 
 Snapshots are **complete state**, not deltas (ADR-0004). The server diffs.
 
+```jsonc
+// M7 — the rendered page, from the all-sites capture script (ADR-0010).
+// html_gz = base64(gzip(UTF-8 HTML)); the server caps the decompressed size at 16 MB.
+{ "type": "page_capture", "tab_uid": "uuid", "url": "https://…", "title": "…",
+  "language": "en", "html_gz": "H4sIA…", "reason": "load" }   // load | navigate | idle | hidden
+// page_meta (YouTube) also carries "description": the current video's own description.
+```
+
 ## Server → client
 
 ```jsonc

@@ -15,12 +15,14 @@ from ..bridge.protocol import (
     CommandResult,
     ErrorMessage,
     Hello,
+    PageCapture,
     PageMeta,
     Snapshot,
     Welcome,
     client_message,
 )
 from ..domain.models import Agent
+from ..services.ingest import Capture, IngestError, Source, decode_html
 from ..services.playback import PageObservation
 
 log = logging.getLogger(__name__)
@@ -98,6 +100,30 @@ async def agent_socket(websocket: WebSocket, token: str = "") -> None:
                             playback_rate=message.playback_rate,
                             paused=message.paused,
                             agent_id=hello.agent_id,
+                        )
+                    )
+                    if message.description:
+                        container.ingest.submit(
+                            Capture(
+                                url=message.url,
+                                source=Source.YOUTUBE,
+                                text=message.description,
+                                title=message.title,
+                            )
+                        )
+                case PageCapture():
+                    try:
+                        html = decode_html(message.html_gz)
+                    except IngestError as exc:
+                        log.warning("bad capture for %s: %s", message.url, exc)
+                        continue
+                    container.ingest.submit(
+                        Capture(
+                            url=message.url,
+                            source=Source.PAGE,
+                            html=html,
+                            title=message.title,
+                            language=message.language,
                         )
                     )
                 case CommandResult():

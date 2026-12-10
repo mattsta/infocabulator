@@ -76,6 +76,7 @@
       title: details?.title ?? null,
       channel: details?.author ?? null,
       published_at: micro?.publishDate ?? micro?.uploadDate ?? null,
+      description: details?.shortDescription || null, // M7: the video's own description
       duration_sec: live?.duration_sec ?? (length > 0 ? length : null),
       position_sec: live?.position_sec ?? null,
       playback_rate: live?.playback_rate ?? null,

@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% block title %}Content · Infocabulator{% endblock %}
+{% block content %}
+<h1>Page content</h1>
+<p class="muted">Every page you open is read and processed in memory. The level decides what is
+<em>kept</em> afterwards. Raw page HTML is never kept.</p>
+
+<table class="items">
+  <thead><tr><th>Level</th><th>Kept</th><th>Search</th></tr></thead>
+  <tbody>
+    <tr><td><strong>full</strong></td><td>the page's text, plus everything below</td><td>any word in the page, with snippets</td></tr>
+    <tr><td><strong>digest</strong></td><td>description, headings, key phrases, links, fingerprints</td><td>those parts; meaning search arrives with embeddings</td></tr>
+    <tr><td><strong>vectors</strong></td><td>fingerprints (and, later, embeddings)</td><td>duplicates now; meaning search later</td></tr>
+    <tr><td><strong>skip</strong></td><td>nothing</td><td>title and URL only</td></tr>
+  </tbody>
+</table>
+
+<section class="panel">
+  <h3>Default level</h3>
+  <form class="row" method="post" action="/ui/content">
+    <select name="default">{% for l in levels %}<option value="{{ l }}" {{ 'selected' if l == default }}>{{ l }}</option>{% endfor %}</select>
+    <button type="submit">Save</button>
+    <span class="muted small">Applies to new captures; pages are re-read the next time they load.</span>
+  </form>
+</section>
+
+<section class="panel">
+  <h3>Per-site levels <span class="muted small">a site rule covers its subdomains; the most specific wins</span></h3>
+  {% if policies %}
+  <table class="mini">
+    {% for site, lvl in policies.items() %}
+    <tr><td>{{ site }}</td><td>{{ lvl.value }}</td>
+      <td><form class="inline" method="post" action="/ui/content"><input type="hidden" name="site" value="{{ site }}"><input type="hidden" name="level" value=""><button type="submit">Use default</button></form></td></tr>
+    {% endfor %}
+  </table>
+  {% endif %}
+  <form class="row" method="post" action="/ui/content">
+    <input name="site" placeholder="Site" required>
+    <select name="level">{% for l in levels %}<option value="{{ l }}">{{ l }}</option>{% endfor %}</select>
+    <button type="submit">Set</button>
+  </form>
+</section>
+
+<section class="panel">
+  <h3>Forget a site's content</h3>
+  <form class="row" method="post" action="/ui/content">
+    <input name="forget" placeholder="Site" required>
+    <button type="submit" class="danger">Forget</button>
+    <span class="muted small">Removes captured content for that site; tabs and your organization stay.</span>
+  </form>
+</section>
+
+<p class="muted small">Captured: {% for lvl, n in content_stats.items() %}{{ n }} at {{ lvl }}{{ ', ' if not loop.last }}{% else %}nothing yet{% endfor %}
+  · waiting: {{ pending }}{% if dropped %} · dropped when busy: {{ dropped }}{% endif %}</p>
+{% endblock %}

@@ -103,9 +103,22 @@ class PageMeta(_Message):
     position_sec: float | None = Field(default=None, ge=0)  # only after real playback
     playback_rate: float | None = None
     paused: bool | None = None
+    description: str | None = None  # M7: YouTube's own description from the open page
 
 
-AnyClientMessage = Hello | Snapshot | CommandResult | PageMeta
+class PageCapture(_Message):
+    """The rendered page, captured by the extension (M7, ADR-0010)."""
+
+    type: Literal["page_capture"]
+    tab_uid: str | None = None
+    url: str
+    title: str | None = None
+    language: str | None = None
+    html_gz: str  # base64 of gzip(UTF-8 HTML)
+    reason: str = ""  # load | navigate | idle | hidden
+
+
+AnyClientMessage = Hello | Snapshot | CommandResult | PageMeta | PageCapture
 ClientMessage = Annotated[AnyClientMessage, Field(discriminator="type")]
 client_message: TypeAdapter[AnyClientMessage] = TypeAdapter(ClientMessage)
 

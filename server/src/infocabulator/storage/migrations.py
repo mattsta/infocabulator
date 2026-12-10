@@ -210,4 +210,62 @@ MIGRATIONS: list[str] = [
     CREATE INDEX events_at ON events(at);
     CREATE INDEX events_item ON events(item_key, at);
     """,
+    # 10 — M7.1/7.2: captured page content (ADR-0010/0011). What gets written depends on the
+    #      retention level; raw HTML is never stored.
+    """
+    CREATE TABLE captures (
+        item_key         TEXT NOT NULL REFERENCES items(key) ON DELETE CASCADE,
+        source           TEXT NOT NULL,          -- page | youtube | pdf
+        url              TEXT NOT NULL,
+        captured_at      TEXT NOT NULL,
+        content_hash     TEXT NOT NULL,
+        word_count       INTEGER NOT NULL DEFAULT 0,
+        language         TEXT,
+        retention        TEXT NOT NULL,
+        pipeline_version INTEGER NOT NULL,
+        captures         INTEGER NOT NULL DEFAULT 1,
+        PRIMARY KEY (item_key, source)
+    );
+    CREATE TABLE content_text (
+        item_key TEXT NOT NULL REFERENCES items(key) ON DELETE CASCADE,
+        source   TEXT NOT NULL,
+        text     TEXT NOT NULL,
+        PRIMARY KEY (item_key, source)
+    );
+    CREATE TABLE content_meta (
+        item_key     TEXT NOT NULL REFERENCES items(key) ON DELETE CASCADE,
+        source       TEXT NOT NULL,
+        title        TEXT,
+        author       TEXT,
+        published    TEXT,
+        description  TEXT,
+        site_name    TEXT,
+        headings     TEXT NOT NULL DEFAULT '[]',   -- JSON list
+        phrases      TEXT NOT NULL DEFAULT '[]',   -- JSON list
+        schema_types TEXT NOT NULL DEFAULT '[]',   -- JSON list
+        PRIMARY KEY (item_key, source)
+    );
+    CREATE TABLE fingerprints (
+        item_key     TEXT NOT NULL REFERENCES items(key) ON DELETE CASCADE,
+        source       TEXT NOT NULL,
+        content_hash TEXT NOT NULL,
+        minhash      BLOB NOT NULL,
+        PRIMARY KEY (item_key, source)
+    );
+    CREATE INDEX fingerprints_hash ON fingerprints(content_hash);
+    CREATE TABLE links (
+        from_key TEXT NOT NULL REFERENCES items(key) ON DELETE CASCADE,
+        to_url   TEXT NOT NULL,
+        to_key   TEXT NOT NULL,                    -- target identity (maybe not an item yet)
+        PRIMARY KEY (from_key, to_url)
+    );
+    CREATE INDEX links_to ON links(to_key);
+    CREATE TABLE site_policies (
+        site      TEXT PRIMARY KEY,                -- host without www., suffix-matched
+        retention TEXT NOT NULL
+    );
+    CREATE VIRTUAL TABLE content_fts USING fts5(
+        item_key UNINDEXED, source UNINDEXED, body, tokenize = 'trigram'
+    );
+    """,
 ]

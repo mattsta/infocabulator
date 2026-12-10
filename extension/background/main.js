@@ -74,6 +74,18 @@ browser.runtime.onMessage.addListener(async (message, sender) => {
       await focusTab(tabId);
       return { ok: true };
     }
+    case "page-capture": {
+      // From content/capture.js: gzip the rendered HTML and forward it (M7).
+      if (sender?.tab?.id === undefined || sender.tab.incognito) return;
+      const { type: _ignored, html, ...rest } = message;
+      bridge.send({
+        type: "page_capture",
+        tab_uid: await identity.tabs.uidFor(sender.tab.id),
+        html_gz: await gzipBase64(html),
+        ...rest,
+      });
+      return;
+    }
     case "page-meta": {
       // From the YouTube content script; attach this tab's stable uid and forward.
       if (sender?.tab?.id === undefined) return;
@@ -89,3 +101,24 @@ browser.runtime.onMessage.addListener(async (message, sender) => {
 
 installTabMenu();
 bridge.connect();
+injectCaptureIntoOpenTabs();
+
+// Content scripts declared in the manifest only reach pages loaded *after* the
+// extension starts; already-loaded tabs get the capture script injected once.
+async function injectCaptureIntoOpenTabs() {
+  const tabs = await browser.tabs.query({ discarded: false });
+  for (const tab of tabs) {
+    if (!/^https?:/.test(tab.url ?? "")) continue;
+    browser.tabs.executeScript(tab.id, { file: "/content/capture.js", runAt: "document_idle" }).catch(() => {});
+  }
+}
+
+async function gzipBase64(text) {
+  const stream = new Blob([text]).stream().pipeThrough(new CompressionStream("gzip"));
+  const bytes = new Uint8Array(await new Response(stream).arrayBuffer());
+  let binary = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  }
+  return btoa(binary);
+}

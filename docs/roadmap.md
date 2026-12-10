@@ -26,7 +26,7 @@ Legend: `[x]` done · `[ ]` todo · `[~]` in progress / partial
 | M4 | Many Machines | LAN hub, machine provenance, cross-machine search, summon & remote control | **Done — pending real-network verification** |
 | M5 | Declutter | Stash / unload / restore, gather, window restore | **Done — pending real-browser verification** |
 | M6 | Plan & Resurface | Time-fitting planner, activity history, resurfacing forgotten items | **Done — pending real-browser verification** |
-| M7 | Know the pages | Full page capture & extraction, then mechanical + semantic structure | Planned |
+| M7 | Know the pages | Full page capture & extraction, then mechanical + semantic structure | In progress |
 | M8 | Interface pass | Modern UI libraries, richer visualizations, extension UX | In progress |
 | — | Unscheduled | Server-to-server federation (multiple hubs syncing) | Design notes only |
 

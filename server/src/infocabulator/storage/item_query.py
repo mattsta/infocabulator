@@ -63,13 +63,27 @@ class ItemFinder:
     accidentally act on "everything matching the filters" while ignoring the words.
     """
 
-    def __init__(self, db: Database, index: SearchIndex) -> None:
+    def __init__(self, db: Database, index: SearchIndex, content=None) -> None:
         self._db = db
         self._index = index
+        self._content = content  # ContentRepository: page text / digest (M7.3)
 
     def ranked_keys(self, query: ItemQuery) -> list[str] | None:
-        """Full-text matches, best first; ``None`` when the query has no terms."""
-        return self._index.search(query.terms, MAX_TEXT_MATCHES) if query.terms else None
+        """Full-text matches, best first; ``None`` when the query has no terms.
+
+        Title/channel/tag matches rank above matches found only inside page content.
+        """
+        if not query.terms:
+            return None
+        keys = self._index.search(query.terms, MAX_TEXT_MATCHES)
+        if self._content is not None:
+            seen = set(keys)
+            keys += [
+                k
+                for k in self._content.search(list(query.terms), MAX_TEXT_MATCHES)
+                if k not in seen
+            ]
+        return keys
 
     def find(
         self,

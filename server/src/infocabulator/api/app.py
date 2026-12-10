@@ -36,6 +36,7 @@ def create_app(
             [
                 asyncio.create_task(container.worker.run_forever()),
                 asyncio.create_task(container.housekeeper.run_forever()),
+                asyncio.create_task(container.ingest.run_forever()),
             ]
             if run_worker
             else []

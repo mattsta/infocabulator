@@ -38,6 +38,29 @@
     <button type="submit" data-key="s">Save <kbd>s</kbd></button>
   </form>
 
+  {% if content %}
+  <h3>What the page says <span class="muted small">captured from the open page</span></h3>
+  {% for v in content %}
+    <div class="panel">
+      <p class="muted small">{{ v.capture.source }} · captured {{ v.capture.captured_at|ago_text }}
+        ({{ v.capture.captures }}×) · kept: <strong>{{ v.capture.retention.value }}</strong>
+        {% if v.capture.word_count %}· {{ v.capture.word_count }} words · ~{{ ((v.capture.word_count / 230)|round(0, 'ceil'))|int }} min read{% endif %}
+        {% if v.capture.language %}· {{ v.capture.language }}{% endif %}
+        {% if v.author %}· by {{ v.author }}{% endif %}
+        {% if v.published %}· published {{ v.published.strftime('%Y-%m-%d') }}{% endif %}
+        {% if v.schema_types %}· {{ v.schema_types|join(', ') }}{% endif %}</p>
+      {% if v.description %}<p>{{ v.description }}</p>{% endif %}
+      {% if v.phrases %}<p>{% for ph in v.phrases %}<a class="tag" href="{{ query_url('/ui', q=ph) }}">{{ ph }}</a> {% endfor %}</p>{% endif %}
+      {% if v.headings %}<details><summary class="muted small">{{ v.headings|length }} headings</summary><ul>{% for h in v.headings %}<li>{{ h }}</li>{% endfor %}</ul></details>{% endif %}
+      {% if v.text %}<details><summary class="muted small">Text ({{ v.capture.word_count }} words)</summary><div class="captured-text">{{ v.text }}</div></details>{% endif %}
+    </div>
+  {% endfor %}
+  {% if links_out or links_in %}
+  <p class="muted small">Links out: {{ links_out }}{% if links_in %} · Linked from:
+    {% for h in links_in %}<a href="{{ h.item.url|href }}" {{ open_attrs(h.item.key) }}>{{ h.item.display_title }}</a>{{ ', ' if not loop.last }}{% endfor %}{% endif %}</p>
+  {% endif %}
+  {% endif %}
+
   <h3>Across machines</h3>
   {% set back = query_url('/ui/item', key=item.key) %}
   {% set open_views = hit.placements|selectattr('window_open')|list %}

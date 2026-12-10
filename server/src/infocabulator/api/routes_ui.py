@@ -20,6 +20,7 @@ from markupsafe import Markup, escape
 
 from ..auth import COOKIE_NAME
 from ..bridge.actions import TAB_GROUPS
+from ..content.policy import Retention
 from ..domain.models import ItemStatus
 from ..domain.query import SortField, SortSpec, parse_query
 from ..domain.tags import InvalidTagPath
@@ -237,7 +238,16 @@ def item_page(request: Request, key: str) -> Response:
     if hit is None:
         return _back("/ui", f"No item {key}")
     return _page(
-        request, "item.html", hit=hit, item=hit.item, sightings=c.store.sessions.sightings(key)
+        request,
+        "item.html",
+        hit=hit,
+        item=hit.item,
+        sightings=c.store.sessions.sightings(key),
+        content=c.store.content.views(key),
+        links_out=len(c.store.content.links_from(key)),
+        links_in=c.search.hydrate(
+            list(c.store.items.get_many(c.store.content.links_to(key)).values())
+        ),
     )
 
 
@@ -816,3 +826,48 @@ async def close_duplicates(request: Request, key: str = Form("")) -> Response:
     if failed:
         msg += f"; not done: {failed[0]}"
     return _back("/ui/cleanup", msg)
+
+
+# --- page content settings (M7) ------------------------------------------------------
+
+
+@router.get("/content", response_class=HTMLResponse)
+def content_settings(request: Request) -> Response:
+    if not is_authorized(request):
+        return _locked(request)
+    c = container_of(request)
+    return _page(
+        request,
+        "content.html",
+        default=c.store.content.default_retention().value,
+        policies=c.store.content.site_policies(),
+        levels=[level.value for level in Retention],
+        stats=c.overview.stats(),
+        content_stats=c.store.content.stats(),
+        pending=c.ingest.pending,
+        dropped=c.ingest.dropped,
+    )
+
+
+@router.post("/content")
+def content_settings_save(
+    request: Request,
+    default: str = Form(""),
+    site: str = Form(""),
+    level: str = Form(""),
+    forget: str = Form(""),
+) -> Response:
+    if not is_authorized(request):
+        return _locked(request)
+    content = container_of(request).store.content
+    if forget.strip():
+        n = content.forget_site(forget)
+        return _back("/ui/content", f"Forgot captured content for {n} item(s) on {forget.strip()}")
+    if default in Retention._value2member_map_:
+        content.set_default_retention(Retention(default))
+        return _back("/ui/content", f"Default is now “{default}” (applies to new captures)")
+    if site.strip():
+        rule = Retention(level) if level in Retention._value2member_map_ else None
+        content.set_site_policy(site, rule)
+        return _back("/ui/content", f"{site.strip()}: {level or 'default'}")
+    return _back("/ui/content")

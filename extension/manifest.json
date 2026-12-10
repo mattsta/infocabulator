@@ -1,7 +1,7 @@
 {
   "manifest_version": 2,
   "name": "Infocabulator",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "Thin browser bridge for the Infocabulator local server: stable tab identity, session snapshots, search & jump.",
   "browser_specific_settings": {
     "gecko": {
@@ -20,7 +20,8 @@
     "storage",
     "menus",
     "http://127.0.0.1/*",
-    "http://localhost/*"
+    "http://localhost/*",
+    "<all_urls>"
   ],
   "background": {
     "page": "background/background.html",
@@ -51,6 +52,16 @@
       ],
       "js": [
         "content/youtube.js"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "http://*/*",
+        "https://*/*"
+      ],
+      "js": [
+        "content/capture.js"
       ],
       "run_at": "document_idle"
     }

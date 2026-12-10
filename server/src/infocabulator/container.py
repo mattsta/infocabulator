@@ -22,6 +22,7 @@ from .services.activity import AttentionMeter
 from .services.curation import CurationService, TriageService
 from .services.explore import ExploreService
 from .services.housekeeping import Housekeeper
+from .services.ingest import Ingestor
 from .services.overview import SessionOverview
 from .services.planner import PlannerService
 from .services.playback import PlaybackTracker
@@ -47,6 +48,7 @@ class Container:
     attention: AttentionMeter
     planner: PlannerService
     review: ReviewService
+    ingest: Ingestor
     curation: CurationService
     triage: TriageService
     actions: BrowserActions
@@ -103,6 +105,7 @@ class Container:
             curation=curation,
             planner=PlannerService(store, clock),
             review=ReviewService(store, curation, clock),
+            ingest=Ingestor(store, clock),
             triage=TriageService(store),
             actions=actions,
             declutter=Declutter(store, actions, clock),

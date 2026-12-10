@@ -1,6 +1,6 @@
 # M7 — Know the pages, then find structure
 
-**Status:** planned · **Owner:** Claude + user review · **ADRs:** 0008, 0010, 0011, 0012
+**Status:** in progress · **Owner:** Claude + user review · **ADRs:** 0008, 0010, 0011, 0012
 
 ## Goal
 Every item becomes a real document: what the page actually said (text, structure,
@@ -65,38 +65,56 @@ board-header effect).
 
 ## Iterations
 
-### 7.0 — Prerequisites · `planned`
-- [ ] `llama-server` works on this machine (currently broken: Homebrew llama.cpp can't find
-      `libggml.0.dylib` → `brew reinstall llama.cpp` or `brew upgrade ggml llama.cpp`; user action)
-- [ ] Models available to our data dir (link to the three GGUFs already in
-      `an existing models folder`, or copy) — decide link vs copy
-- [ ] Confirm free-threaded Python 3.14 installs for: an HTML extractor (trafilatura/lxml or
-      fallback), numpy, scikit-learn, sqlite-vec, umap-learn (numba) — record results here
+### 7.0 — Prerequisites · `done` (2026-12-10)
+- [x] `llama-server` works (user reinstalled; build 13183)
+- [x] Models: **hard-linked** (same volume; no extra space, independent of the other repo) into
+      `<data dir>/models/{embeddinggemma-300m,bge-m3,qwen3-embedding-0.6b}/`
+- [x] Free-threaded 3.14 installs: numpy, scikit-learn, sqlite-vec 0.1.9, umap-learn, lxml,
+      trafilatura, selectolax — all OK. trafilatura extracted a test article without nav/footer.
+- [x] Default retention level: **`digest`** (user: "a viable first attempt; iterate on accuracy
+      and performance")
 
-**Acceptance:** `infocab models check` lists each profile as runnable and embeds a test sentence.
+**Notes:** importing lxml re-enables the GIL (it hasn't declared free-threading support). The
+server doesn't depend on parallel Python threads, so this only costs theoretical parallelism.
+`models check` moves to 7.6 (embeddings), where the runtime lands.
 
-### 7.1 — Capture · `planned`
-- [ ] Extension: `<all_urls>` content script (thin): serialize rendered DOM, language, scroll
-      position; gzip (CompressionStream) + base64; `page_capture` protocol message
-- [ ] Inject into tabs already loaded at startup (`tabs.executeScript`)
-- [ ] Triggers and dedupe (load, in-page navigation, idle; once per content hash)
-- [ ] Server: bounded in-memory ingestion queue; retention settings (global + per site);
-      skip list (empty by default)
-- [ ] Settings UI: retention default, per-site overrides, "forget this site's content"
+### 7.1 — Capture · `verified (automated + real pages)` (2026-12-10)
+- [x] Extension: all-sites capture script (thin): rendered DOM on settle / in-page navigation /
+      leaving the tab; re-capture ≤ 1/min; unchanged pages skipped; > 8 MB DOMs skipped
+- [x] Background gzips (CompressionStream) + base64; `page_capture` protocol message
+- [x] Injected into tabs already loaded at startup (`tabs.executeScript`); double-injection guard
+- [x] Server: bounded in-memory queue (64 MB; drops oldest), extraction in a worker thread;
+      decompression capped at 16 MB (rejects gzip bombs, non-base64, non-gzip)
+- [x] Retention: global default + per-site rules (suffix match, most specific wins); skip list
+- [x] *Content* page: default level, per-site levels, forget a site's content, queue stats
+- [ ] Measure 50 open tabs at startup in real Firefox (needs the user's session)
 
-**Acceptance:** 50 open tabs captured within a minute of startup; capture adds < 50 ms
-main-thread time on a typical article (measured); no raw HTML on disk at any level.
+**Acceptance status:** capture cost measured in real Chrome on real pages: **1–2 ms** to
+serialize 180–930 KB pages (budget 50 ms); compressed ~5×. No raw HTML on disk at any level
+(tests assert which tables each level writes, and that the body text appears nowhere below `full`).
 
-### 7.2 — Extract · `planned`
-- [ ] Main text + title/author/dates/description/headings/links/language/word count
-- [ ] Structured data: OpenGraph, schema.org JSON-LD (Article, VideoObject, Product, …)
-- [ ] YouTube: description, chapters, captions (content script reads caption tracks in-page)
+### 7.2 — Extract · `in progress`
+- [x] Main text (trafilatura, recall-oriented), title, author, published, description, site name,
+      language, headings (boilerplate and ¶/[edit] marks removed), links, word count, reading time
+- [x] Structured data: OpenGraph, schema.org JSON-LD incl. `@graph` (types, headline, author, date)
+- [x] YouTube: the current video's description from the player (not stale page HTML)
+- [x] Fingerprints: normalized-text SHA-256 + 64-permutation MinHash over 5-word shingles
+- [x] Persist per retention level; page title fills items that have none (ranks below live/oEmbed)
+- [x] Key phrases baseline: no crossing punctuation, no stop words, reference noise removed,
+      plurals folded (iterate in 7.9)
+- [ ] YouTube captions/transcript (read caption tracks in-page)
 - [ ] PDFs in Firefox's viewer: text layer
-- [ ] Fingerprints: normalized-text hash + MinHash
-- [ ] Persist per retention level (tests per level: exactly the right tables written)
 
-**Acceptance:** on a fixture set of handcrafted/saved pages, main text recall ≥ 0.9 against
-hand-marked text; metadata fields correct; a `vectors`-level item stores no text anywhere.
+**Notes (2026-12-10):**
+- Real pages (Python docs, Wikipedia): correct titles, authors, dates, schema types, 20+ clean
+  headings, ~340–390 links each.
+- **At `digest`, search covers description + headings + key phrases only.** Words that appear only
+  in the body ("gather", "first fit decreasing") are not found until 7.6 adds meaning search
+  (vectors are computed in memory from the full body, so `digest` gets deep search without
+  keeping text). `full` gives exact body search now.
+- Key phrases come from the body, so frequent body phrases *are* kept at `digest` (by design;
+  ADR-0011 lists key phrases).
+- lxml turns the GIL back on (see 7.0 notes); extraction runs in a worker thread regardless.
 
 ### 7.3 — Search inside pages · `planned`
 - [ ] FTS over `content_text` (full) and key phrases/headings (digest); snippets with highlights
@@ -153,4 +171,6 @@ with a snippet, in under 200 ms at 5,000 items.
 | Models: link or copy from an earlier project | **user to decide** in 7.0 |
 
 ## Change log
+- 2026-12-10 — 7.1 verified on real pages; 7.2 core extraction done (captions, PDFs pending).
+- 2026-12-10 — 7.0 done: models hard-linked, deps verified on 3.14t, default retention `digest`.
 - 2026-12-10 — Plan created from ADR-0010/0011/0012 and the earlier project's audit.

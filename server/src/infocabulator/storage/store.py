@@ -5,6 +5,7 @@ from __future__ import annotations
 import uuid
 from pathlib import Path
 
+from .content import ContentRepository
 from .database import Database
 from .devices import DeviceRepository
 from .events import EventRepository
@@ -29,12 +30,13 @@ class Store:
         self.tags = TagRepository(db, self.index)
         self.jobs = JobRepository(db)
         self.views = ViewRepository(db)
-        self.finder = ItemFinder(db, self.index)
         self.meta = MetaRepository(db)
         self.devices = DeviceRepository(db)
         self.outbox = OutboxRepository(db)
         self.stashes = StashRepository(db)
         self.events = EventRepository(db)
+        self.content = ContentRepository(db, self.meta)
+        self.finder = ItemFinder(db, self.index, self.content)
 
     @classmethod
     def open(cls, path: Path | str) -> Store:

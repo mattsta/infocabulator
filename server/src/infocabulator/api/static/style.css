@@ -143,3 +143,4 @@ table.mini td { padding: .15rem .6rem .15rem 0; }
   background: var(--fg); color: var(--bg); padding: .5rem .9rem; border-radius: 8px; font-size: 13px;
   transition: opacity .15s, transform .15s; pointer-events: none; z-index: 10; max-width: 90vw; }
 #toast.show { opacity: 1; transform: translate(-50%, 0); }
+.captured-text { white-space: pre-wrap; max-height: 24rem; overflow-y: auto; font-size: 13px; padding: .5rem; border: 1px solid var(--line); border-radius: 6px; }
