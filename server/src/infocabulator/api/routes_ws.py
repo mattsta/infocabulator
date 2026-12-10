@@ -1,0 +1,83 @@
+"""WebSocket endpoint for the browser extension (docs/protocol.md)."""
+
+from __future__ import annotations
+
+import logging
+
+from fastapi import APIRouter, WebSocket, WebSocketDisconnect
+from pydantic import ValidationError
+
+from .. import __version__
+from ..bridge.hub import AgentConnection
+from ..bridge.protocol import (
+    PROTOCOL_VERSION,
+    CommandResult,
+    ErrorMessage,
+    Hello,
+    Snapshot,
+    Welcome,
+    client_message,
+)
+from ..domain.models import Agent
+
+log = logging.getLogger(__name__)
+router = APIRouter()
+
+POLICY_VIOLATION = 1008
+
+
+@router.websocket("/ws")
+async def agent_socket(websocket: WebSocket, token: str = "") -> None:
+    container = websocket.app.state.container
+    if not container.auth.check(token):
+        await websocket.close(code=POLICY_VIOLATION, reason="invalid token")
+        return
+    await websocket.accept()
+
+    try:
+        hello = client_message.validate_json(await websocket.receive_text())
+    except (ValidationError, WebSocketDisconnect) as exc:
+        log.warning("bad handshake: %s", exc)
+        await _close_with_error(websocket, "first message must be a valid hello")
+        return
+    if not isinstance(hello, Hello) or hello.protocol != PROTOCOL_VERSION:
+        await _close_with_error(
+            websocket, f"expected hello with protocol {PROTOCOL_VERSION}; update the extension"
+        )
+        return
+
+    connection = AgentConnection(hello.agent_id, websocket)
+    container.hub.register(connection)
+    await connection.send(Welcome(server_version=__version__, instance_id=container.instance_id))
+    log.info("agent %s connected (%s)", hello.agent_id, hello.browser)
+
+    try:
+        while True:
+            raw = await websocket.receive_text()
+            try:
+                message = client_message.validate_json(raw)
+            except ValidationError as exc:
+                await connection.send(ErrorMessage(message=f"invalid message: {exc.errors()[:3]}"))
+                continue
+            match message:
+                case Snapshot():
+                    agent = Agent(hello.agent_id, container.clock(), hello.label, hello.browser)
+                    report = container.sync.apply_snapshot(agent, message.to_observed())
+                    log.info("snapshot from %s: %s", hello.agent_id, report)
+                case CommandResult(ok=False):
+                    log.warning("command %s failed: %s", message.command_id, message.error)
+                case _:
+                    pass
+    except WebSocketDisconnect:
+        pass
+    finally:
+        container.hub.unregister(connection)
+        log.info("agent %s disconnected", hello.agent_id)
+
+
+async def _close_with_error(websocket: WebSocket, message: str) -> None:
+    try:
+        await websocket.send_text(ErrorMessage(message=message).model_dump_json())
+        await websocket.close(code=POLICY_VIOLATION)
+    except (WebSocketDisconnect, RuntimeError):
+        pass

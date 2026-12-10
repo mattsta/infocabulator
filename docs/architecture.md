@@ -1,0 +1,136 @@
+# Architecture
+
+## 1. Shape of the system
+
+Two processes, one responsibility each:
+
+| Component | Language | Responsibility | Must NOT |
+|---|---|---|---|
+| **Extension** (`extension/`) | plain JS, ES modules, no build | Observe the browser, give tabs/windows stable IDs, ship snapshots, execute commands, host a thin search UI | hold business logic, persist domain data, talk to third-party sites |
+| **Server** (`server/`) | Python ≥3.12 | Own all data, identity rules, metadata resolution, search, organization, export/import, dashboard | touch the browser directly (it only *asks* the extension) |
+
+The extension is deliberately dumb: if the browser APIs required JS, it lives
+there; everything else is Python. (ADR-0001)
+
+## 2. Core concepts
+
+**Item** — a piece of content, independent of where it is open.
+Identity comes from the content (`domain/identity.py`):
+
+| URL shape | Item key | Kind |
+|---|---|---|
+| `youtube.com/watch?v=ID`, `youtu.be/ID`, `/shorts/ID`, `/live/ID`, `/embed/ID` | `yt:ID` | `video` |
+| `youtube.com/playlist?list=L` | `ytpl:L` | `playlist` |
+| other `http(s)` | `url:` + normalized URL (lower-case host, no fragment, no tracking params, sorted query) | `page` |
+| `about:`, `moz-extension:`, `file:` … | `internal:` + URL | `internal` (never resolved) |
+
+**Agent** — one browser profile running the extension (`agent_id`, a UUID in
+`storage.local`). **Window** and **Placement** (an open tab) are namespaced by
+agent, which is what later lets several browsers/machines share one server.
+
+**Placement** — "item X is tab #i in window W of agent A". Tabs are identified
+by a `tab_uid` stored with `browser.sessions.setTabValue`, which Firefox
+restores along with the tab across restarts. (ADR-0003)
+
+```
+Agent 1─* Window 1─* Placement *─1 Item *─* Tag
+```
+
+When a window disappears from a snapshot it is marked closed but keeps its
+last placements — a free "last known layout" that M4 turns into restorable stashes.
+
+## 3. Module map (server)
+
+```
+infocabulator/
+  domain/          pure logic, no I/O
+    identity.py      URL → Identity(key, kind, canonical_url)
+    titles.py        clean_title(), is_meaningful_title()
+    tags.py          tag path normalization
+    models.py        Item (+ title ranking, merge rules), Placement, WindowRecord, Agent,
+                     ObservedTab/ObservedWindow (what a browser reports)
+    time.py          Clock type, utcnow()
+  storage/         SQLite persistence; each repository owns its tables
+    database.py      connection, re-entrant transactions, migrations runner
+    migrations.py    ordered schema migrations (PRAGMA user_version)
+    items.py         ItemRepository
+    sessions.py      SessionRepository (agents, windows, placements)
+    tags.py          TagRepository
+    jobs.py          JobRepository (resolution queue)
+    search_index.py  SearchIndex (owns the FTS5 table)
+    meta.py          key/value (instance_id)
+    store.py         Store — façade wiring repositories to one Database
+  services/        use-cases orchestrating repositories
+    session_sync.py  snapshot → items/placements/jobs
+    search.py        query → ranked hits with placements
+  resolution/      metadata acquisition
+    base.py          Resolver protocol, Metadata, ResolveResult
+    youtube.py       oEmbed resolver
+    pages.py         generic <title>/og:title resolver
+    throttle.py      per-host minimum interval
+    worker.py        background loop: due jobs → resolvers → item updates, backoff
+  interchange/     archive format (export/import)
+  bridge/          extension wire protocol + live connection hub
+  api/             FastAPI app: REST, WebSocket, dashboard (Jinja, zero JS)
+  container.py     composition root (the only place that wires things together)
+  cli.py           `infocab serve|token|export|import|schema`
+```
+
+Dependency direction: `api/bridge → services/resolution/interchange → storage → domain`.
+`domain` imports nothing from the project; nothing imports `api`.
+
+## 4. Key flows
+
+### 4.1 Session sync
+1. Any tab/window event in the browser → background schedules a snapshot
+   (debounce 750 ms, max wait 5 s). (ADR-0004)
+2. Snapshot = every normal window with every tab: uid, index, url, title,
+   pinned, discarded, active, lastAccessed.
+3. `SessionSync.apply_snapshot` in one transaction:
+   identify each URL → load/create items → offer titles → save changed items →
+   enqueue jobs for incomplete items → replace placements for windows present →
+   mark missing windows closed.
+4. The worker is woken if new jobs were queued.
+
+### 4.2 Title truth
+Titles are *offered* to an item with a source; a lower-ranked source can never
+overwrite a higher one, equal rank refreshes:
+
+`session (restored tab) < page fetch < live tab < oEmbed < user`
+
+Live titles from YouTube are briefly wrong during SPA navigation (URL changes
+before title); oEmbed outranks them for videos and every video is resolved
+through oEmbed anyway (it also supplies the channel).
+
+### 4.3 Resolution
+Job queue in SQLite (survives restarts). Worker takes due jobs, runs the
+resolver chain for the item kind; outcomes: *found* → apply, *gone* → mark
+unavailable, *retry* → backoff `60 s × 4^attempts` (≤ 6 h, ≤ 6 attempts),
+*unsupported* → next resolver. Requests are throttled per host.
+
+### 4.4 Search
+FTS5 with the `trigram` tokenizer over title, channel, url, tags, notes —
+substring matching, case-insensitive, instant at 10⁵ items. Terms < 3 chars use
+`LIKE`. Hits with an open placement rank first.
+
+### 4.5 Commands (server → browser)
+`POST /api/commands` → `AgentHub` → the agent's WebSocket →
+`background/commands.js` executes (`activate`, `open`). The sidebar bypasses
+the server for jumping (it can call tab APIs itself).
+
+## 5. Security
+Server binds to 127.0.0.1. A random token (data dir, mode 0600) is required as
+`Authorization: Bearer`, `?token=` on the WebSocket, or an HttpOnly SameSite
+cookie set by `/ui/login`. Outbound requests: YouTube oEmbed and (configurable)
+page-title fetches only. No cookies are sent to third-party sites.
+
+## 6. Data directory
+`platformdirs.user_data_dir("infocabulator")` (macOS: `~/Library/Application Support/infocabulator`),
+override with `INFOCAB_DATA_DIR`. Contains `infocab.sqlite3` and `token`.
+
+## 7. Future: federation (unscheduled)
+Hooks in place: server `instance_id` (meta table), agent-namespaced sessions,
+archive as replication payload, protocol versioning in `hello`. A network
+adapter would be a new `bridge`-level component that speaks to peer servers;
+domain and storage need no changes to *view* remote sessions (they are just
+more agents). Write-replication needs per-field timestamps — decide in a future ADR.

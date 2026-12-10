@@ -1,0 +1,57 @@
+"""FastAPI application factory."""
+
+from __future__ import annotations
+
+import asyncio
+import contextlib
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+from pathlib import Path
+
+from fastapi import FastAPI
+from fastapi.responses import RedirectResponse
+from fastapi.staticfiles import StaticFiles
+
+from .. import __version__
+from ..config import Settings
+from ..container import Container
+from . import routes_api, routes_ui, routes_ws
+
+
+def create_app(
+    container: Container | None = None,
+    *,
+    settings: Settings | None = None,
+    run_worker: bool = True,
+) -> FastAPI:
+    owns_container = container is None
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        nonlocal container
+        if container is None:
+            container = Container.build(settings or Settings.from_env())
+        app.state.container = container
+        worker_task = asyncio.create_task(container.worker.run_forever()) if run_worker else None
+        try:
+            yield
+        finally:
+            if worker_task is not None:
+                worker_task.cancel()
+                with contextlib.suppress(asyncio.CancelledError):
+                    await worker_task
+            if owns_container:
+                await container.aclose()
+
+    app = FastAPI(title="Infocabulator", version=__version__, lifespan=lifespan)
+    app.include_router(routes_api.public)
+    app.include_router(routes_api.router)
+    app.include_router(routes_ws.router)
+    app.include_router(routes_ui.router)
+    app.mount("/static", StaticFiles(directory=Path(__file__).parent / "static"), name="static")
+
+    @app.get("/", include_in_schema=False)
+    def root() -> RedirectResponse:
+        return RedirectResponse("/ui")
+
+    return app

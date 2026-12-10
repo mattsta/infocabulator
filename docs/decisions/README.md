@@ -1,0 +1,13 @@
+# Architecture Decision Records
+
+One file per decision: `NNNN-short-title.md` with Status / Context / Decision /
+Consequences. Superseding a decision = new ADR + mark the old one *Superseded by NNNN*.
+
+| ADR | Title | Status |
+|---|---|---|
+| [0001](0001-python-server-thin-extension.md) | Python server owns logic; extension is a thin bridge | Accepted |
+| [0002](0002-sqlite-fts5-storage.md) | SQLite + FTS5 trigram for storage and search | Accepted |
+| [0003](0003-content-identity-and-tab-uids.md) | Content-derived item keys; session-persisted tab UIDs | Accepted |
+| [0004](0004-full-snapshot-sync.md) | Full debounced snapshots instead of event deltas | Accepted |
+| [0005](0005-firefox-mv2-persistent-background.md) | Firefox MV2 with persistent background page | Accepted |
+| [0006](0006-agent-namespacing-for-federation.md) | Agent/instance namespacing to enable future federation | Accepted |

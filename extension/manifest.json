@@ -1,0 +1,41 @@
+{
+  "manifest_version": 2,
+  "name": "Infocabulator",
+  "version": "0.1.0",
+  "description": "Thin browser bridge for the Infocabulator local server: stable tab identity, session snapshots, search & jump.",
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "infocabulator@local",
+      "strict_min_version": "128.0",
+      "data_collection_permissions": {
+        "required": ["none"]
+      }
+    }
+  },
+  "permissions": [
+    "tabs",
+    "sessions",
+    "storage",
+    "http://127.0.0.1/*",
+    "http://localhost/*"
+  ],
+  "background": {
+    "page": "background/background.html",
+    "persistent": true
+  },
+  "sidebar_action": {
+    "default_title": "Infocabulator",
+    "default_panel": "sidebar/sidebar.html",
+    "open_at_install": false
+  },
+  "options_ui": {
+    "page": "options/options.html",
+    "open_in_tab": false
+  },
+  "commands": {
+    "_execute_sidebar_action": {
+      "suggested_key": { "default": "Alt+Shift+K" },
+      "description": "Open the Infocabulator search sidebar"
+    }
+  }
+}

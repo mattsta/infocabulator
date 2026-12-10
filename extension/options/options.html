@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <style>
+    body { font: 13px/1.4 system-ui, sans-serif; padding: 12px; max-width: 32rem; }
+    label { display: block; margin: 10px 0 4px; font-weight: 600; }
+    input { width: 100%; padding: 6px; font: inherit; }
+    button { margin-top: 12px; padding: 5px 12px; font: inherit; }
+    #result { margin-top: 10px; white-space: pre-wrap; }
+    .ok { color: #1f8a4c; } .err { color: #c0392b; }
+    small { color: #888; }
+  </style>
+</head>
+<body>
+  <form id="form">
+    <label for="serverUrl">Server URL</label>
+    <input id="serverUrl" name="serverUrl" type="url" required>
+    <label for="token">Token</label>
+    <input id="token" name="token" type="password" autocomplete="off" required>
+    <small>Run <code>infocab token</code> (or <code>make token</code>) to print it.</small>
+    <br><button type="submit">Save &amp; connect</button>
+  </form>
+  <p id="result"></p>
+  <p><small>Profile agent id: <code id="agent"></code></small></p>
+  <script type="module" src="options.js"></script>
+</body>
+</html>

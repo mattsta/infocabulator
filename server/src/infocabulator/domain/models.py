@@ -1,0 +1,258 @@
+"""Domain entities. Pure data + the rules that govern how they change."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field, replace
+from datetime import datetime
+from enum import StrEnum
+
+from .identity import Identity, ItemKind
+
+
+class ItemStatus(StrEnum):
+    INBOX = "inbox"
+    QUEUED = "queued"
+    WATCHING = "watching"
+    DONE = "done"
+    DROPPED = "dropped"
+
+
+class Resolution(StrEnum):
+    PENDING = "pending"  # metadata still wanted; a job exists or will be created
+    RESOLVED = "resolved"  # everything we look for is known
+    UNAVAILABLE = "unavailable"  # content is gone (deleted / private / 404)
+    FAILED = "failed"  # gave up after retries
+    SKIPPED = "skipped"  # nothing to resolve (internal pages)
+
+
+class TitleSource(StrEnum):
+    """Where a title came from. Higher rank wins; equal rank refreshes."""
+
+    SESSION = "session"  # Firefox's restored title for an unloaded tab
+    PAGE = "page"  # fetched <title> without cookies
+    LIVE_TAB = "live_tab"  # title of a loaded tab
+    OEMBED = "oembed"  # YouTube's authoritative metadata
+    USER = "user"  # typed by a human — never overwritten automatically
+
+    @property
+    def rank(self) -> int:
+        return _TITLE_RANK[self]
+
+
+_TITLE_RANK = {
+    TitleSource.SESSION: 0,
+    TitleSource.PAGE: 1,
+    TitleSource.LIVE_TAB: 2,
+    TitleSource.OEMBED: 3,
+    TitleSource.USER: 4,
+}
+
+
+@dataclass(frozen=True, slots=True)
+class Item:
+    """A piece of content, independent of where (or whether) it is open."""
+
+    key: str
+    kind: ItemKind
+    url: str
+    added_at: datetime
+    updated_at: datetime
+    title: str | None = None
+    title_source: TitleSource | None = None
+    channel: str | None = None
+    thumbnail_url: str | None = None
+    duration_sec: int | None = None
+    progress_sec: int | None = None
+    status: ItemStatus = ItemStatus.INBOX
+    priority: int = 0
+    notes: str = ""
+    resolution: Resolution = Resolution.PENDING
+    last_seen_at: datetime | None = None
+    tags: tuple[str, ...] = field(default=(), compare=False)  # loaded on demand
+
+    # -- construction -------------------------------------------------------
+    @classmethod
+    def discovered(cls, identity: Identity, now: datetime) -> Item:
+        resolution = (
+            Resolution.SKIPPED if identity.kind is ItemKind.INTERNAL else Resolution.PENDING
+        )
+        return cls(
+            key=identity.key,
+            kind=identity.kind,
+            url=identity.canonical_url,
+            added_at=now,
+            updated_at=now,
+            resolution=resolution,
+            last_seen_at=now,
+        )
+
+    # -- queries ------------------------------------------------------------
+    @property
+    def display_title(self) -> str:
+        return self.title or self.url
+
+    @property
+    def is_complete(self) -> bool:
+        """Do we know everything the resolvers look for?"""
+        if self.title is None:
+            return False
+        return self.kind is not ItemKind.VIDEO or self.channel is not None
+
+    @property
+    def needs_resolution(self) -> bool:
+        return self.resolution is Resolution.PENDING and not self.is_complete
+
+    # -- transitions (all return a new Item; unchanged input → same object) ---
+    def offer_title(self, title: str | None, source: TitleSource, now: datetime) -> Item:
+        if not title:
+            return self
+        if self.title_source is not None and self.title_source.rank > source.rank:
+            return self
+        if title == self.title and source == self.title_source:
+            return self
+        return replace(self, title=title, title_source=source, updated_at=now)._settled()
+
+    def apply_metadata(
+        self,
+        now: datetime,
+        *,
+        title: str | None = None,
+        title_source: TitleSource | None = None,
+        channel: str | None = None,
+        thumbnail_url: str | None = None,
+        duration_sec: int | None = None,
+    ) -> Item:
+        item = self.offer_title(title, title_source, now) if title_source else self
+        changes = {
+            name: value
+            for name, value in (
+                ("channel", channel),
+                ("thumbnail_url", thumbnail_url),
+                ("duration_sec", duration_sec),
+            )
+            if value is not None and getattr(item, name) != value
+        }
+        if changes:
+            item = replace(item, updated_at=now, **changes)
+        return item._settled()
+
+    def mark(self, resolution: Resolution, now: datetime) -> Item:
+        if resolution is self.resolution:
+            return self
+        return replace(self, resolution=resolution, updated_at=now)
+
+    def merged_with(self, other: Item) -> Item:
+        """Merge an imported copy of the same item into this one (see interchange docs)."""
+        if other.key != self.key:
+            raise ValueError("can only merge the same item")
+        now = max(self.updated_at, other.updated_at)
+        merged = self
+        if other.title_source is not None:
+            merged = merged.offer_title(other.title, other.title_source, now)
+        merged = replace(
+            merged,
+            channel=merged.channel or other.channel,
+            thumbnail_url=merged.thumbnail_url or other.thumbnail_url,
+            duration_sec=merged.duration_sec or other.duration_sec,
+            progress_sec=_max_optional(merged.progress_sec, other.progress_sec),
+            added_at=min(self.added_at, other.added_at),
+            last_seen_at=_max_optional(self.last_seen_at, other.last_seen_at),
+            tags=tuple(sorted(set(self.tags) | set(other.tags))),
+        )
+        if other.updated_at > self.updated_at:
+            merged = replace(
+                merged, status=other.status, priority=other.priority, notes=other.notes
+            )
+        return replace(merged, updated_at=now)._settled()
+
+    def _settled(self) -> Item:
+        if self.resolution is Resolution.PENDING and self.is_complete:
+            return replace(self, resolution=Resolution.RESOLVED)
+        return self
+
+
+def _max_optional[T: (int, datetime)](a: T | None, b: T | None) -> T | None:
+    if a is None:
+        return b
+    if b is None:
+        return a
+    return max(a, b)
+
+
+# --- where things are --------------------------------------------------------
+
+
+@dataclass(frozen=True, slots=True)
+class Agent:
+    """One browser profile running the extension."""
+
+    agent_id: str
+    last_seen_at: datetime
+    label: str = ""
+    browser: str = ""
+
+
+@dataclass(frozen=True, slots=True)
+class WindowRecord:
+    agent_id: str
+    window_uid: str
+    last_seen_at: datetime
+    name: str = ""
+    purpose: str = ""
+    is_open: bool = True
+    focused: bool = False
+    incognito: bool = False
+
+    @property
+    def label(self) -> str:
+        return self.name or f"Window {self.window_uid[:4]}"
+
+
+@dataclass(frozen=True, slots=True)
+class Placement:
+    """Item ``item_key`` is tab ``index`` of window ``window_uid`` of agent ``agent_id``."""
+
+    agent_id: str
+    tab_uid: str
+    window_uid: str
+    item_key: str
+    index: int
+    url: str
+    seen_at: datetime
+    raw_title: str = ""
+    pinned: bool = False
+    discarded: bool = False
+    active: bool = False
+    last_accessed: datetime | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class PlacementView:
+    """A placement joined with its window, for display."""
+
+    placement: Placement
+    window_label: str
+    window_open: bool
+
+
+# --- what a browser reports ----------------------------------------------------
+
+
+@dataclass(frozen=True, slots=True)
+class ObservedTab:
+    tab_uid: str
+    index: int
+    url: str
+    title: str = ""
+    pinned: bool = False
+    discarded: bool = False
+    active: bool = False
+    last_accessed: datetime | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class ObservedWindow:
+    window_uid: str
+    tabs: tuple[ObservedTab, ...]
+    focused: bool = False
+    incognito: bool = False

@@ -1,0 +1,78 @@
+// Wiring: browser events → debounced snapshots → server; server commands → browser.
+
+import { ServerBridge } from "./bridge.js";
+import { focusTab, makeCommandHandler } from "./commands.js";
+import { IdentityRegistry } from "./identity.js";
+import { collectSnapshot } from "./snapshot.js";
+
+const DEBOUNCE_MS = 750;
+const MAX_WAIT_MS = 5_000;
+
+const identity = new IdentityRegistry();
+const bridge = new ServerBridge({
+  onConnected: () => scheduleSnapshot({ immediate: true }),
+  onCommand: makeCommandHandler(identity),
+});
+
+// --- debounced snapshot scheduling -------------------------------------------
+let debounceTimer = null;
+let firstPendingAt = null;
+
+function scheduleSnapshot({ immediate = false } = {}) {
+  const now = Date.now();
+  firstPendingAt ??= now;
+  clearTimeout(debounceTimer);
+  const waited = now - firstPendingAt;
+  const delay = immediate ? 0 : Math.max(0, Math.min(DEBOUNCE_MS, MAX_WAIT_MS - waited));
+  debounceTimer = setTimeout(sendSnapshot, delay);
+}
+
+async function sendSnapshot() {
+  firstPendingAt = null;
+  if (bridge.status.state !== "connected") return; // a fresh one is sent on (re)connect
+  try {
+    bridge.send(await collectSnapshot(identity));
+  } catch (err) {
+    console.error("infocabulator: snapshot failed", err);
+  }
+}
+
+// --- browser events ------------------------------------------------------------
+const changed = () => scheduleSnapshot();
+
+browser.tabs.onCreated.addListener(changed);
+browser.tabs.onMoved.addListener(changed);
+browser.tabs.onAttached.addListener(changed);
+browser.tabs.onDetached.addListener(changed);
+browser.tabs.onActivated.addListener(changed);
+browser.tabs.onUpdated.addListener(changed, {
+  properties: ["url", "title", "discarded", "pinned", "status"],
+});
+browser.tabs.onRemoved.addListener((tabId) => {
+  identity.tabs.forget(tabId);
+  changed();
+});
+browser.windows.onCreated.addListener(changed);
+browser.windows.onRemoved.addListener((windowId) => {
+  identity.windows.forget(windowId);
+  changed();
+});
+
+// --- messages from the sidebar / options page ------------------------------------
+browser.runtime.onMessage.addListener(async (message) => {
+  switch (message?.type) {
+    case "get-status":
+      return bridge.status;
+    case "activate-tab": {
+      const tabId = identity.tabs.idFor(message.tab_uid);
+      if (tabId === undefined) return { ok: false };
+      await focusTab(tabId);
+      return { ok: true };
+    }
+    case "settings-changed":
+      await bridge.reconnect();
+      return bridge.status;
+  }
+});
+
+bridge.connect();

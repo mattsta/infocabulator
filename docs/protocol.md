@@ -1,0 +1,41 @@
+# Extension ⇄ Server Protocol (v1)
+
+Transport: one WebSocket per browser profile at
+`ws://127.0.0.1:8737/ws?token=<token>`. JSON text frames, each an object with a
+`type` discriminator. Models: `server/src/infocabulator/bridge/protocol.py`
+(source of truth).
+
+## Handshake
+1. Client connects, sends `hello` first.
+2. Server replies `welcome` (or `error` + close if protocol mismatch).
+3. Client sends a full `snapshot` immediately, then whenever the session changes.
+
+## Client → server
+
+```jsonc
+{ "type": "hello", "protocol": 1, "agent_id": "uuid", "browser": "Firefox 146.0", "label": "" }
+
+{ "type": "snapshot", "windows": [
+  { "window_uid": "uuid", "focused": true, "incognito": false, "tabs": [
+    { "tab_uid": "uuid", "index": 0, "url": "https://www.youtube.com/watch?v=…",
+      "title": "…", "pinned": false, "discarded": true, "active": false,
+      "last_accessed": 1765380000000 } ] } ] }
+
+{ "type": "command_result", "command_id": "…", "ok": true, "error": null }
+```
+
+Snapshots are **complete state**, not deltas (ADR-0004). The server diffs.
+
+## Server → client
+
+```jsonc
+{ "type": "welcome", "protocol": 1, "server_version": "0.1.0", "instance_id": "uuid" }
+{ "type": "command", "command_id": "…", "op": "activate", "tab_uid": "uuid" }
+{ "type": "command", "command_id": "…", "op": "open", "url": "https://…" }
+{ "type": "error", "message": "…" }
+```
+
+## Versioning
+`protocol` is a single integer. Additive message types (e.g. M2 `page_meta`)
+do not bump it; servers ignore unknown client fields. Breaking changes bump it
+and the server rejects mismatched clients with a readable error.

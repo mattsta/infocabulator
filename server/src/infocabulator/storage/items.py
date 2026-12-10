@@ -1,0 +1,131 @@
+from __future__ import annotations
+
+import sqlite3
+from collections.abc import Iterable, Iterator
+from datetime import datetime
+
+from ..domain.identity import ItemKind
+from ..domain.models import Item, ItemStatus, Resolution, TitleSource
+from .database import Database, dt_from_db, dt_to_db, placeholders
+from .search_index import SearchIndex
+
+_COLUMNS = (
+    "key, kind, url, title, title_source, channel, thumbnail_url, duration_sec, progress_sec, "
+    "status, priority, notes, resolution, added_at, updated_at, last_seen_at"
+)
+
+
+class ItemRepository:
+    def __init__(self, db: Database, index: SearchIndex) -> None:
+        self._db = db
+        self._index = index
+
+    def get(self, key: str) -> Item | None:
+        row = self._db.query_one(f"SELECT {_COLUMNS} FROM items WHERE key = ?", (key,))
+        return _from_row(row) if row else None
+
+    def get_many(self, keys: Iterable[str]) -> dict[str, Item]:
+        keys = list(dict.fromkeys(keys))
+        found: dict[str, Item] = {}
+        for start in range(0, len(keys), 500):
+            chunk = keys[start : start + 500]
+            rows = self._db.query(
+                f"SELECT {_COLUMNS} FROM items WHERE key IN ({placeholders(len(chunk))})", chunk
+            )
+            found.update((row["key"], _from_row(row)) for row in rows)
+        return found
+
+    def recent(self, limit: int) -> list[Item]:
+        rows = self._db.query(
+            f"SELECT {_COLUMNS} FROM items WHERE kind != 'internal' "
+            "ORDER BY last_seen_at DESC, added_at DESC LIMIT ?",
+            (limit,),
+        )
+        return [_from_row(r) for r in rows]
+
+    def iter_all(self) -> Iterator[Item]:
+        for row in self._db.query(f"SELECT {_COLUMNS} FROM items ORDER BY added_at"):
+            yield _from_row(row)
+
+    def save(self, *items: Item) -> None:
+        if not items:
+            return
+        with self._db.transaction():
+            self._db.executemany(
+                f"""
+                INSERT INTO items ({_COLUMNS}) VALUES ({placeholders(16)})
+                ON CONFLICT(key) DO UPDATE SET
+                    kind=excluded.kind, url=excluded.url, title=excluded.title,
+                    title_source=excluded.title_source, channel=excluded.channel,
+                    thumbnail_url=excluded.thumbnail_url, duration_sec=excluded.duration_sec,
+                    progress_sec=excluded.progress_sec, status=excluded.status,
+                    priority=excluded.priority, notes=excluded.notes,
+                    resolution=excluded.resolution, added_at=excluded.added_at,
+                    updated_at=excluded.updated_at, last_seen_at=excluded.last_seen_at
+                """,
+                [_to_row(i) for i in items],
+            )
+            self._index.refresh(i.key for i in items)
+
+    def touch_seen(self, keys: Iterable[str], now: datetime) -> None:
+        keys = list(keys)
+        for start in range(0, len(keys), 500):
+            chunk = keys[start : start + 500]
+            self._db.execute(
+                f"UPDATE items SET last_seen_at = ? WHERE key IN ({placeholders(len(chunk))})",
+                [dt_to_db(now), *chunk],
+            )
+
+    def delete_all(self) -> None:
+        with self._db.transaction():
+            self._db.execute("DELETE FROM items")
+            self._index.rebuild()
+
+    def count(self) -> int:
+        return self._db.scalar("SELECT count(*) FROM items")
+
+    def count_by_resolution(self) -> dict[str, int]:
+        rows = self._db.query("SELECT resolution, count(*) AS n FROM items GROUP BY resolution")
+        return {r["resolution"]: r["n"] for r in rows}
+
+
+def _to_row(item: Item) -> tuple:
+    return (
+        item.key,
+        item.kind.value,
+        item.url,
+        item.title,
+        item.title_source.value if item.title_source else None,
+        item.channel,
+        item.thumbnail_url,
+        item.duration_sec,
+        item.progress_sec,
+        item.status.value,
+        item.priority,
+        item.notes,
+        item.resolution.value,
+        dt_to_db(item.added_at),
+        dt_to_db(item.updated_at),
+        dt_to_db(item.last_seen_at),
+    )
+
+
+def _from_row(row: sqlite3.Row) -> Item:
+    return Item(
+        key=row["key"],
+        kind=ItemKind(row["kind"]),
+        url=row["url"],
+        title=row["title"],
+        title_source=TitleSource(row["title_source"]) if row["title_source"] else None,
+        channel=row["channel"],
+        thumbnail_url=row["thumbnail_url"],
+        duration_sec=row["duration_sec"],
+        progress_sec=row["progress_sec"],
+        status=ItemStatus(row["status"]),
+        priority=row["priority"],
+        notes=row["notes"],
+        resolution=Resolution(row["resolution"]),
+        added_at=dt_from_db(row["added_at"]),
+        updated_at=dt_from_db(row["updated_at"]),
+        last_seen_at=dt_from_db(row["last_seen_at"]),
+    )

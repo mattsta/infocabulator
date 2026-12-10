@@ -1,0 +1,97 @@
+"""Ordered schema migrations. Append only — never edit a released entry."""
+
+MIGRATIONS: list[str] = [
+    # 1 — M1 foundation
+    """
+    CREATE TABLE meta (
+        key   TEXT PRIMARY KEY,
+        value TEXT NOT NULL
+    );
+
+    CREATE TABLE items (
+        key           TEXT PRIMARY KEY,
+        kind          TEXT NOT NULL,
+        url           TEXT NOT NULL,
+        title         TEXT,
+        title_source  TEXT,
+        channel       TEXT,
+        thumbnail_url TEXT,
+        duration_sec  INTEGER,
+        progress_sec  INTEGER,
+        status        TEXT NOT NULL DEFAULT 'inbox',
+        priority      INTEGER NOT NULL DEFAULT 0,
+        notes         TEXT NOT NULL DEFAULT '',
+        resolution    TEXT NOT NULL DEFAULT 'pending',
+        added_at      TEXT NOT NULL,
+        updated_at    TEXT NOT NULL,
+        last_seen_at  TEXT
+    );
+
+    CREATE TABLE agents (
+        agent_id     TEXT PRIMARY KEY,
+        label        TEXT NOT NULL DEFAULT '',
+        browser      TEXT NOT NULL DEFAULT '',
+        last_seen_at TEXT NOT NULL
+    );
+
+    CREATE TABLE windows (
+        agent_id     TEXT NOT NULL REFERENCES agents(agent_id) ON DELETE CASCADE,
+        window_uid   TEXT NOT NULL,
+        name         TEXT NOT NULL DEFAULT '',
+        purpose      TEXT NOT NULL DEFAULT '',
+        is_open      INTEGER NOT NULL DEFAULT 1,
+        focused      INTEGER NOT NULL DEFAULT 0,
+        incognito    INTEGER NOT NULL DEFAULT 0,
+        last_seen_at TEXT NOT NULL,
+        PRIMARY KEY (agent_id, window_uid)
+    );
+
+    CREATE TABLE placements (
+        agent_id      TEXT NOT NULL,
+        tab_uid       TEXT NOT NULL,
+        window_uid    TEXT NOT NULL,
+        item_key      TEXT NOT NULL REFERENCES items(key) ON DELETE CASCADE,
+        idx           INTEGER NOT NULL,
+        url           TEXT NOT NULL,
+        raw_title     TEXT NOT NULL DEFAULT '',
+        pinned        INTEGER NOT NULL DEFAULT 0,
+        discarded     INTEGER NOT NULL DEFAULT 0,
+        active        INTEGER NOT NULL DEFAULT 0,
+        last_accessed TEXT,
+        seen_at       TEXT NOT NULL,
+        PRIMARY KEY (agent_id, tab_uid),
+        FOREIGN KEY (agent_id, window_uid) REFERENCES windows(agent_id, window_uid)
+            ON DELETE CASCADE
+    );
+    CREATE INDEX placements_item ON placements(item_key);
+    CREATE INDEX placements_window ON placements(agent_id, window_uid, idx);
+
+    CREATE TABLE tags (
+        path        TEXT PRIMARY KEY,
+        color       TEXT,
+        description TEXT NOT NULL DEFAULT '',
+        created_at  TEXT NOT NULL
+    );
+
+    CREATE TABLE item_tags (
+        item_key TEXT NOT NULL REFERENCES items(key) ON DELETE CASCADE,
+        tag_path TEXT NOT NULL REFERENCES tags(path) ON DELETE CASCADE ON UPDATE CASCADE,
+        PRIMARY KEY (item_key, tag_path)
+    );
+
+    CREATE TABLE jobs (
+        item_key   TEXT NOT NULL REFERENCES items(key) ON DELETE CASCADE,
+        kind       TEXT NOT NULL DEFAULT 'metadata',
+        attempts   INTEGER NOT NULL DEFAULT 0,
+        next_at    TEXT NOT NULL,
+        last_error TEXT,
+        PRIMARY KEY (item_key, kind)
+    );
+    CREATE INDEX jobs_due ON jobs(next_at);
+
+    CREATE VIRTUAL TABLE items_fts USING fts5(
+        key UNINDEXED, title, channel, url, tags, notes,
+        tokenize = 'trigram'
+    );
+    """,
+]

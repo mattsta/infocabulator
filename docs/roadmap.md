@@ -1,0 +1,176 @@
+# Roadmap & Project Status
+
+This file is the **single source of truth for project management**. Update the
+checkboxes and the status line of a milestone in the same change that does the
+work. Rules of the road:
+
+- A milestone is **Done** only when every acceptance criterion is demonstrably met
+  (a test, or a written manual check in the milestone's *Verification* notes).
+- New scope goes into the right milestone's *Backlog* list (or *Unscheduled*),
+  never silently into the current one.
+- Significant design choices get an ADR in `docs/decisions/` and are linked here.
+
+Legend: `[x]` done · `[ ]` todo · `[~]` in progress / partial
+
+---
+
+## Status at a glance
+
+| # | Milestone | Theme | Status |
+|---|---|---|---|
+| M0 | Foundations | Repo, docs, tooling, skeletons | **Done** |
+| M1 | See Everything | Identity, sync, real titles, search, jump, archive v1 | **Done — pending real-browser verification** |
+| M2 | Know the Content | Durations, watch progress, duplicates, dead links | Planned |
+| M3 | Organize | Tags, status, priority, named windows, triage, saved views | Planned |
+| M4 | Declutter | Stash / unload / restore, bookmark mirror, window restore | Planned |
+| M5 | Plan Time | Remaining-time math, "I have N minutes", weekly bin-packing | Planned |
+| M6 | Smarts | Auto-clustering, optional LLM tag suggestions | Planned |
+| — | Unscheduled | Network adapters / federation across browsers & machines | Design notes only |
+
+---
+
+## M0 — Foundations ✅
+
+**Goal:** a repo anyone (including a future Claude session) can pick up cold.
+
+- [x] Repository layout: `server/`, `extension/`, `docs/`
+- [x] Project management (this file), architecture doc, protocol doc, archive doc
+- [x] ADRs 0001–0006 for the founding decisions
+- [x] Python project on uv: FastAPI, pydantic v2, httpx, ruff, pytest
+- [x] Extension skeleton: MV2 manifest, background page, sidebar, options
+- [x] `Makefile` with setup / serve / test / lint / ext-run / ext-lint / check
+- [x] `CLAUDE.md` with working agreements
+
+**Acceptance:** `make check` passes on a fresh clone. *(verified 2026-12-10)*
+
+---
+
+## M1 — See Everything ✅ (pending manual verification)
+
+**Goal:** every open tab, across every window, is findable by its *real* title —
+including unloaded tabs after a browser restart — and one click jumps to it.
+
+### Deliverables
+- [x] Content identity: URL → item key (`yt:<id>`, `ytpl:<id>`, normalized `url:`) — `domain/identity.py`
+- [x] Title hygiene: strip `(3)` counters / ` - YouTube`, reject URL-ish & placeholder titles — `domain/titles.py`
+- [x] Title source ranking (session < page < live tab < oEmbed < user) — `domain/models.py`
+- [x] SQLite store with migrations, FTS5 trigram search index — `storage/`
+- [x] Extension: stable tab & window UIDs via `sessions.setTabValue` (dup-tab safe)
+- [x] Extension: debounced full-session snapshots over WebSocket, auto-reconnect
+- [x] Server: snapshot → items + windows + placements; closed windows keep last layout
+- [x] Resolution worker: persistent job queue, per-host throttling, exponential backoff
+- [x] Resolvers: YouTube oEmbed (no key), generic page `<title>` / `og:title`
+- [x] Search API with open-tabs-first ranking; sidebar live search, keyboard nav
+- [x] Jump to tab: sidebar (direct) and dashboard (server → extension command)
+- [x] Dashboard (zero-JS, server-rendered): library search, sessions hierarchy
+- [x] Archive v1: export / import (merge & replace) via CLI and API; JSON Schema published
+- [x] Token auth for HTTP, WebSocket, and dashboard cookie
+
+### Acceptance criteria
+1. After restarting Firefox with a large restored session, searching part of a
+   video's title in the sidebar finds the (unloaded) tab within seconds of the
+   resolver running — without loading the tab. *(automated: resolver + sync tests; manual: see Verification)*
+2. Clicking a result focuses the right window and tab. *(manual)*
+3. Export → import into an empty database reproduces items, tags and window layouts. *(automated: `test_interchange.py`)*
+4. Server restart loses nothing; extension reconnects on its own. *(manual)*
+
+### Verification
+- [x] 2026-12-10 — 67 automated tests green (`make test`), ruff clean.
+- [x] 2026-12-10 — End-to-end with a real server + simulated extension over WebSocket:
+      4 unloaded tabs whose title was their URL → oEmbed resolved 2 real videos with channels,
+      a fake id marked `unavailable`, example.com titled via page fetch; search, jump
+      command delivery, dashboard pages and CLI export all worked.
+- [x] 2026-12-10 — `make ext-lint`: 0 errors, 0 warnings; the one notice (missing
+      `data_collection_permissions`) fixed by declaring `"none"` — data only goes to the
+      user's own localhost server.
+- [ ] Manual run in real Firefox against the real profile (40 windows × 20 tabs) — record timings here.
+
+### Backlog (discovered during M1)
+- Window naming is stored and exported but has no UI until M3.
+
+---
+
+## M2 — Know the Content
+
+**Goal:** know *how long* things are and *how far along* you are.
+
+- [ ] Protocol: `page_meta` message (tab_uid, duration, current time, playback rate, channel)
+- [ ] Content script for YouTube: read `<video>` duration/currentTime; SPA-navigation aware
+- [ ] Duration resolver via YouTube Data API v3 (`videos.list`, 50 ids/request) when a key is configured
+- [ ] Fallback duration scrape (`lengthSeconds` in watch page) when no key
+- [ ] Item fields surfaced: duration, progress %, thumbnail, published date
+- [ ] Duplicate detection view (same item in multiple tabs/windows)
+- [ ] Dead-content view (deleted / private videos, 404 pages)
+- [ ] Start-time awareness: `&t=` in URL seeds progress
+
+**Acceptance:** for ≥95% of open YouTube tabs, duration is known without loading
+the tab (with API key); progress updates within 10 s of pausing a video.
+
+---
+
+## M3 — Organize
+
+**Goal:** turn the pile into a structure without decision fatigue.
+
+- [ ] Hierarchical tags (`learn/rust/async`) — CRUD, rename (cascades), merge
+- [ ] Item status lifecycle `inbox → queued → watching → done | dropped`; priority 0–3; notes
+- [ ] Named windows with a purpose line ("Rust deep-dive")
+- [ ] Tab context menu (`menus` API): tag, status, priority, move to named window
+- [ ] Triage screen: one inbox item at a time, single-key actions
+- [ ] Saved views ("points of view"): named filter + sort + grouping, included in archive
+- [ ] Sidebar grouping modes: by window, by tag, by channel, by site
+- [ ] Archive v1.1: `views` section (optional, backward compatible)
+
+**Acceptance:** an inbox of 100 items can be triaged with the keyboard alone in
+under 10 minutes; tags/status survive export → import.
+
+---
+
+## M4 — Declutter
+
+**Goal:** close tabs without fear.
+
+- [ ] Unload (`tabs.discard`) single / window / by filter
+- [ ] Stash: close tab, keep item + position + progress; restore reopens at timestamp
+- [ ] Stash a whole window → restorable named session
+- [ ] Optional bookmark-folder mirror of stashes (Firefox Sync carries them)
+- [ ] Restore windows from an archive into the browser (server → extension `open_window`)
+- [ ] Bulk "gather": move all tabs matching a filter into one window
+- [ ] Closed-window housekeeping: forget / archive old layouts
+
+**Acceptance:** stash 300 tabs and restore any of them with correct position and progress.
+
+---
+
+## M5 — Plan Time
+
+**Goal:** match the backlog to the time you actually have.
+
+- [ ] Remaining time = (duration − progress) ÷ preferred playback rate
+- [ ] "I have N minutes": value-weighted knapsack (priority, age, partial-progress boost)
+- [ ] Weekly planner: user-defined time slots, first-fit-decreasing bin packing
+- [ ] Backlog stats: total hours, by tag/channel, trend over time
+- [ ] Activity log: opened / watched / triaged events
+
+**Acceptance:** given slots and a queue, produces a plan whose per-slot total never
+exceeds the slot and explains what didn't fit.
+
+---
+
+## M6 — Smarts
+
+- [ ] Auto-grouping suggestions by channel / site / title-term clustering
+- [ ] Optional LLM tag suggestions (pluggable provider; off by default; local-first)
+
+---
+
+## Unscheduled — Network adapters / federation
+
+Not part of any milestone. Design hooks already in place (see
+`docs/architecture.md` § Future: federation and ADR-0006):
+- every server has an `instance_id`; every browser profile has an `agent_id`
+- placements and windows are namespaced by `agent_id`
+- the archive format is the natural replication payload
+
+Ideas: peer discovery on the LAN, read-only remote session views, pull-based
+replication of items/tags, "send this tab to my other machine".

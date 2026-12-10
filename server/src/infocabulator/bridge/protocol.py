@@ -1,0 +1,108 @@
+"""Wire protocol v1 between extension and server — see docs/protocol.md."""
+
+from __future__ import annotations
+
+import uuid
+from typing import Annotated, Literal
+
+from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
+
+from ..domain.models import ObservedTab, ObservedWindow
+from ..domain.time import from_epoch_ms
+
+PROTOCOL_VERSION = 1
+
+
+class _Message(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+
+# --- client → server -------------------------------------------------------------
+
+
+class Hello(_Message):
+    type: Literal["hello"]
+    protocol: int
+    agent_id: str = Field(min_length=1, max_length=128)
+    browser: str = ""
+    label: str = ""
+
+
+class TabState(_Message):
+    tab_uid: str
+    index: int
+    url: str
+    title: str = ""
+    pinned: bool = False
+    discarded: bool = False
+    active: bool = False
+    last_accessed: float | None = None  # epoch milliseconds
+
+
+class WindowState(_Message):
+    window_uid: str
+    focused: bool = False
+    incognito: bool = False
+    tabs: list[TabState] = []
+
+
+class Snapshot(_Message):
+    type: Literal["snapshot"]
+    windows: list[WindowState]
+
+    def to_observed(self) -> list[ObservedWindow]:
+        return [
+            ObservedWindow(
+                window_uid=w.window_uid,
+                focused=w.focused,
+                incognito=w.incognito,
+                tabs=tuple(
+                    ObservedTab(
+                        tab_uid=t.tab_uid,
+                        index=t.index,
+                        url=t.url,
+                        title=t.title,
+                        pinned=t.pinned,
+                        discarded=t.discarded,
+                        active=t.active,
+                        last_accessed=from_epoch_ms(t.last_accessed),
+                    )
+                    for t in w.tabs
+                ),
+            )
+            for w in self.windows
+        ]
+
+
+class CommandResult(_Message):
+    type: Literal["command_result"]
+    command_id: str
+    ok: bool
+    error: str | None = None
+
+
+ClientMessage = Annotated[Hello | Snapshot | CommandResult, Field(discriminator="type")]
+client_message: TypeAdapter[Hello | Snapshot | CommandResult] = TypeAdapter(ClientMessage)
+
+
+# --- server → client ---------------------------------------------------------------
+
+
+class Welcome(_Message):
+    type: Literal["welcome"] = "welcome"
+    protocol: int = PROTOCOL_VERSION
+    server_version: str
+    instance_id: str
+
+
+class Command(_Message):
+    type: Literal["command"] = "command"
+    command_id: str = Field(default_factory=lambda: uuid.uuid4().hex)
+    op: Literal["activate", "open"]
+    tab_uid: str | None = None
+    url: str | None = None
+
+
+class ErrorMessage(_Message):
+    type: Literal["error"] = "error"
+    message: str

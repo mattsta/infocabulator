@@ -1,0 +1,203 @@
+"""Agents, windows and placements — *where* items are open."""
+
+from __future__ import annotations
+
+import sqlite3
+from collections import defaultdict
+from collections.abc import Iterable, Sequence
+
+from ..domain.models import Agent, Placement, PlacementView, WindowRecord
+from .database import Database, dt_from_db, dt_to_db, placeholders
+
+
+class SessionRepository:
+    def __init__(self, db: Database) -> None:
+        self._db = db
+
+    # -- agents ---------------------------------------------------------------
+    def upsert_agent(self, agent: Agent) -> None:
+        self._db.execute(
+            """
+            INSERT INTO agents (agent_id, label, browser, last_seen_at) VALUES (?, ?, ?, ?)
+            ON CONFLICT(agent_id) DO UPDATE SET
+                label = CASE WHEN excluded.label != '' THEN excluded.label ELSE agents.label END,
+                browser = CASE WHEN excluded.browser != '' THEN excluded.browser
+                               ELSE agents.browser END,
+                last_seen_at = max(agents.last_seen_at, excluded.last_seen_at)
+            """,
+            (agent.agent_id, agent.label, agent.browser, dt_to_db(agent.last_seen_at)),
+        )
+
+    def agents(self) -> list[Agent]:
+        rows = self._db.query("SELECT * FROM agents ORDER BY last_seen_at DESC")
+        return [
+            Agent(r["agent_id"], dt_from_db(r["last_seen_at"]), r["label"], r["browser"])
+            for r in rows
+        ]
+
+    # -- windows ----------------------------------------------------------------
+    def upsert_window(self, window: WindowRecord, *, keep_names: bool = True) -> None:
+        name_sql = (
+            "name = CASE WHEN windows.name != '' THEN windows.name ELSE excluded.name END, "
+            "purpose = CASE WHEN windows.purpose != '' THEN windows.purpose "
+            "ELSE excluded.purpose END"
+            if keep_names
+            else "name = excluded.name, purpose = excluded.purpose"
+        )
+        self._db.execute(
+            f"""
+            INSERT INTO windows (agent_id, window_uid, name, purpose, is_open, focused,
+                                 incognito, last_seen_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(agent_id, window_uid) DO UPDATE SET
+                {name_sql}, is_open = excluded.is_open, focused = excluded.focused,
+                incognito = excluded.incognito, last_seen_at = excluded.last_seen_at
+            """,
+            (
+                window.agent_id,
+                window.window_uid,
+                window.name,
+                window.purpose,
+                int(window.is_open),
+                int(window.focused),
+                int(window.incognito),
+                dt_to_db(window.last_seen_at),
+            ),
+        )
+
+    def windows(self, agent_id: str | None = None) -> list[WindowRecord]:
+        sql = "SELECT * FROM windows"
+        params: list[str] = []
+        if agent_id is not None:
+            sql += " WHERE agent_id = ?"
+            params.append(agent_id)
+        sql += " ORDER BY is_open DESC, last_seen_at DESC"
+        return [_window_from_row(r) for r in self._db.query(sql, params)]
+
+    # -- snapshot reconciliation --------------------------------------------------
+    def replace_live_state(
+        self,
+        agent_id: str,
+        windows: Sequence[WindowRecord],
+        placements: Sequence[Placement],
+    ) -> None:
+        """Make the stored state of ``agent_id`` match a complete snapshot.
+
+        Windows absent from the snapshot are marked closed but keep their last layout.
+        """
+        with self._db.transaction():
+            self._db.execute(
+                "UPDATE windows SET is_open = 0, focused = 0 WHERE agent_id = ?", (agent_id,)
+            )
+            for window in windows:
+                self.upsert_window(window)
+            live_windows = [w.window_uid for w in windows]
+            live_tabs = [p.tab_uid for p in placements]
+            for column, values in (("window_uid", live_windows), ("tab_uid", live_tabs)):
+                for start in range(0, len(values), 500):
+                    chunk = values[start : start + 500]
+                    self._db.execute(
+                        f"DELETE FROM placements WHERE agent_id = ? "
+                        f"AND {column} IN ({placeholders(len(chunk))})",
+                        [agent_id, *chunk],
+                    )
+            self.insert_placements(placements)
+
+    def insert_placements(self, placements: Iterable[Placement]) -> None:
+        self._db.executemany(
+            """
+            INSERT OR REPLACE INTO placements (agent_id, tab_uid, window_uid, item_key, idx, url,
+                raw_title, pinned, discarded, active, last_accessed, seen_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            [
+                (
+                    p.agent_id,
+                    p.tab_uid,
+                    p.window_uid,
+                    p.item_key,
+                    p.index,
+                    p.url,
+                    p.raw_title,
+                    int(p.pinned),
+                    int(p.discarded),
+                    int(p.active),
+                    dt_to_db(p.last_accessed),
+                    dt_to_db(p.seen_at),
+                )
+                for p in placements
+            ],
+        )
+
+    # -- reads ------------------------------------------------------------------------
+    def placements_for_items(self, keys: Iterable[str]) -> dict[str, list[PlacementView]]:
+        keys = list(keys)
+        result: dict[str, list[PlacementView]] = defaultdict(list)
+        for start in range(0, len(keys), 500):
+            chunk = keys[start : start + 500]
+            rows = self._db.query(
+                f"""
+                SELECT p.*, w.name AS window_name, w.is_open AS window_open
+                FROM placements p JOIN windows w USING (agent_id, window_uid)
+                WHERE p.item_key IN ({placeholders(len(chunk))})
+                ORDER BY w.is_open DESC, p.last_accessed DESC
+                """,
+                chunk,
+            )
+            for r in rows:
+                result[r["item_key"]].append(_view_from_row(r))
+        return result
+
+    def placements_in_window(self, agent_id: str, window_uid: str) -> list[Placement]:
+        rows = self._db.query(
+            "SELECT * FROM placements WHERE agent_id = ? AND window_uid = ? ORDER BY idx",
+            (agent_id, window_uid),
+        )
+        return [_placement_from_row(r) for r in rows]
+
+    def open_tab_count(self) -> int:
+        return self._db.scalar(
+            "SELECT count(*) FROM placements p JOIN windows w USING (agent_id, window_uid) "
+            "WHERE w.is_open = 1"
+        )
+
+    def delete_all(self) -> None:
+        with self._db.transaction():
+            self._db.execute("DELETE FROM placements")
+            self._db.execute("DELETE FROM windows")
+            self._db.execute("DELETE FROM agents")
+
+
+def _window_from_row(r: sqlite3.Row) -> WindowRecord:
+    return WindowRecord(
+        agent_id=r["agent_id"],
+        window_uid=r["window_uid"],
+        last_seen_at=dt_from_db(r["last_seen_at"]),
+        name=r["name"],
+        purpose=r["purpose"],
+        is_open=bool(r["is_open"]),
+        focused=bool(r["focused"]),
+        incognito=bool(r["incognito"]),
+    )
+
+
+def _placement_from_row(r: sqlite3.Row) -> Placement:
+    return Placement(
+        agent_id=r["agent_id"],
+        tab_uid=r["tab_uid"],
+        window_uid=r["window_uid"],
+        item_key=r["item_key"],
+        index=r["idx"],
+        url=r["url"],
+        seen_at=dt_from_db(r["seen_at"]),
+        raw_title=r["raw_title"],
+        pinned=bool(r["pinned"]),
+        discarded=bool(r["discarded"]),
+        active=bool(r["active"]),
+        last_accessed=dt_from_db(r["last_accessed"]),
+    )
+
+
+def _view_from_row(r: sqlite3.Row) -> PlacementView:
+    label = r["window_name"] or f"Window {r['window_uid'][:4]}"
+    return PlacementView(_placement_from_row(r), label, bool(r["window_open"]))

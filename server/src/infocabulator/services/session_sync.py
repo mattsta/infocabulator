@@ -1,0 +1,106 @@
+"""Reconcile a complete browser snapshot into items, windows and placements (ADR-0004)."""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass
+
+from ..domain.identity import identify
+from ..domain.models import Agent, Item, ObservedWindow, Placement, TitleSource, WindowRecord
+from ..domain.time import Clock, utcnow
+from ..domain.titles import clean_title, is_meaningful_title
+from ..storage import Store
+
+
+@dataclass(frozen=True, slots=True)
+class SyncReport:
+    windows: int
+    tabs: int
+    new_items: int
+    updated_items: int
+    queued_jobs: int
+
+
+class SessionSync:
+    def __init__(
+        self,
+        store: Store,
+        clock: Clock = utcnow,
+        on_jobs_queued: Callable[[], None] = lambda: None,
+    ) -> None:
+        self._store = store
+        self._clock = clock
+        self._on_jobs_queued = on_jobs_queued
+
+    def apply_snapshot(self, agent: Agent, windows: Sequence[ObservedWindow]) -> SyncReport:
+        now = self._clock()
+        store = self._store
+        identities = {tab.tab_uid: identify(tab.url) for window in windows for tab in window.tabs}
+
+        with store.db.transaction():
+            store.sessions.upsert_agent(agent)
+            originals = store.items.get_many(i.key for i in identities.values())
+            current: dict[str, Item] = dict(originals)
+            placements: list[Placement] = []
+
+            for window in windows:
+                for tab in window.tabs:
+                    identity = identities[tab.tab_uid]
+                    item = current.get(identity.key) or Item.discovered(identity, now)
+                    title = clean_title(tab.title)
+                    if is_meaningful_title(title, tab.url):
+                        # Unloaded tabs report whatever Firefox restored from the session.
+                        source = TitleSource.SESSION if tab.discarded else TitleSource.LIVE_TAB
+                        item = item.offer_title(title, source, now)
+                    current[identity.key] = item
+                    placements.append(
+                        Placement(
+                            agent_id=agent.agent_id,
+                            tab_uid=tab.tab_uid,
+                            window_uid=window.window_uid,
+                            item_key=identity.key,
+                            index=tab.index,
+                            url=tab.url,
+                            seen_at=now,
+                            raw_title=tab.title,
+                            pinned=tab.pinned,
+                            discarded=tab.discarded,
+                            active=tab.active,
+                            last_accessed=tab.last_accessed,
+                        )
+                    )
+
+            changed = [item for key, item in current.items() if originals.get(key) != item]
+            store.items.save(*changed)
+            store.items.touch_seen(current.keys(), now)
+
+            queued = sum(
+                store.jobs.enqueue(item.key, now)
+                for item in current.values()
+                if item.needs_resolution
+            )
+            store.sessions.replace_live_state(
+                agent.agent_id,
+                [
+                    WindowRecord(
+                        agent_id=agent.agent_id,
+                        window_uid=w.window_uid,
+                        last_seen_at=now,
+                        focused=w.focused,
+                        incognito=w.incognito,
+                    )
+                    for w in windows
+                ],
+                placements,
+            )
+
+        if queued:
+            self._on_jobs_queued()
+        new_items = sum(1 for key in current if key not in originals)
+        return SyncReport(
+            windows=len(windows),
+            tabs=len(placements),
+            new_items=new_items,
+            updated_items=len(changed) - new_items,
+            queued_jobs=queued,
+        )

@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block title %}Sessions · Infocabulator{% endblock %}
+{% block content %}
+<p class="toolbar">
+  {% if closed %}<a href="/ui/sessions">Hide closed windows</a>{% else %}<a href="/ui/sessions?closed=1">Show closed windows (last known layouts)</a>{% endif %}
+</p>
+{% for entry in agents %}
+  {% set agent = entry.agent %}
+  <section class="agent">
+    <h2>{{ agent.label or agent.browser or 'Browser' }}
+      <small>{{ agent.agent_id[:8] }} · {% if agent.agent_id in connected %}<span class="ok">connected</span>{% else %}<span class="muted">offline</span>{% endif %}</small>
+    </h2>
+    {% for w in entry.windows %}
+      <details class="window" {% if w.window.focused %}open{% endif %}>
+        <summary>
+          <strong>{{ w.window.label }}</strong>
+          {% if w.window.purpose %}<em>{{ w.window.purpose }}</em>{% endif %}
+          <span class="muted">{{ w.tabs|length }} tabs{% if not w.window.is_open %} · closed{% endif %}</span>
+        </summary>
+        <ol class="tabs">
+          {% for t in w.tabs %}
+            <li class="{{ 'discarded' if t.placement.discarded else '' }}">
+              {% if w.window.is_open and agent.agent_id in connected %}
+                {% with agent_id=agent.agent_id, tab_uid=t.placement.tab_uid, label='↗' %}{% include "_jump.html" %}{% endwith %}
+              {% endif %}
+              <a href="{{ t.placement.url|href }}" target="_blank" rel="noopener noreferrer">{{ t.title }}</a>
+              {% if t.item and t.item.channel %}<span class="muted">— {{ t.item.channel }}</span>{% endif %}
+            </li>
+          {% endfor %}
+        </ol>
+      </details>
+    {% else %}
+      <p class="empty">No {{ '' if closed else 'open ' }}windows.</p>
+    {% endfor %}
+  </section>
+{% else %}
+  <p class="empty">No browsers have connected yet.</p>
+{% endfor %}
+{% endblock %}

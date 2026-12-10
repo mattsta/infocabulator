@@ -1,0 +1,411 @@
+{
+  "$defs": {
+    "ArchiveAgent": {
+      "properties": {
+        "agent_id": {
+          "title": "Agent Id",
+          "type": "string"
+        },
+        "label": {
+          "default": "",
+          "title": "Label",
+          "type": "string"
+        },
+        "browser": {
+          "default": "",
+          "title": "Browser",
+          "type": "string"
+        },
+        "last_seen_at": {
+          "format": "date-time",
+          "title": "Last Seen At",
+          "type": "string"
+        },
+        "windows": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ArchiveWindow"
+          },
+          "title": "Windows",
+          "type": "array"
+        }
+      },
+      "required": [
+        "agent_id",
+        "last_seen_at"
+      ],
+      "title": "ArchiveAgent",
+      "type": "object"
+    },
+    "ArchiveItem": {
+      "properties": {
+        "key": {
+          "title": "Key",
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/$defs/ItemKind"
+        },
+        "url": {
+          "title": "Url",
+          "type": "string"
+        },
+        "title": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Title"
+        },
+        "title_source": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TitleSource"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "channel": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Channel"
+        },
+        "thumbnail_url": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Thumbnail Url"
+        },
+        "duration_sec": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Duration Sec"
+        },
+        "progress_sec": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Progress Sec"
+        },
+        "status": {
+          "$ref": "#/$defs/ItemStatus",
+          "default": "inbox"
+        },
+        "priority": {
+          "default": 0,
+          "maximum": 3,
+          "minimum": 0,
+          "title": "Priority",
+          "type": "integer"
+        },
+        "notes": {
+          "default": "",
+          "title": "Notes",
+          "type": "string"
+        },
+        "tags": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Tags",
+          "type": "array"
+        },
+        "resolution": {
+          "$ref": "#/$defs/Resolution",
+          "default": "pending"
+        },
+        "added_at": {
+          "format": "date-time",
+          "title": "Added At",
+          "type": "string"
+        },
+        "updated_at": {
+          "format": "date-time",
+          "title": "Updated At",
+          "type": "string"
+        },
+        "last_seen_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Last Seen At"
+        }
+      },
+      "required": [
+        "key",
+        "kind",
+        "url",
+        "added_at",
+        "updated_at"
+      ],
+      "title": "ArchiveItem",
+      "type": "object"
+    },
+    "ArchiveSource": {
+      "properties": {
+        "app": {
+          "default": "infocabulator",
+          "title": "App",
+          "type": "string"
+        },
+        "app_version": {
+          "title": "App Version",
+          "type": "string"
+        },
+        "instance_id": {
+          "title": "Instance Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "app_version",
+        "instance_id"
+      ],
+      "title": "ArchiveSource",
+      "type": "object"
+    },
+    "ArchiveTab": {
+      "properties": {
+        "tab_uid": {
+          "title": "Tab Uid",
+          "type": "string"
+        },
+        "index": {
+          "title": "Index",
+          "type": "integer"
+        },
+        "item_key": {
+          "title": "Item Key",
+          "type": "string"
+        },
+        "url": {
+          "title": "Url",
+          "type": "string"
+        },
+        "pinned": {
+          "default": false,
+          "title": "Pinned",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "tab_uid",
+        "index",
+        "item_key",
+        "url"
+      ],
+      "title": "ArchiveTab",
+      "type": "object"
+    },
+    "ArchiveTag": {
+      "properties": {
+        "path": {
+          "title": "Path",
+          "type": "string"
+        },
+        "color": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Color"
+        },
+        "description": {
+          "default": "",
+          "title": "Description",
+          "type": "string"
+        }
+      },
+      "required": [
+        "path"
+      ],
+      "title": "ArchiveTag",
+      "type": "object"
+    },
+    "ArchiveWindow": {
+      "properties": {
+        "window_uid": {
+          "title": "Window Uid",
+          "type": "string"
+        },
+        "name": {
+          "default": "",
+          "title": "Name",
+          "type": "string"
+        },
+        "purpose": {
+          "default": "",
+          "title": "Purpose",
+          "type": "string"
+        },
+        "is_open": {
+          "default": false,
+          "title": "Is Open",
+          "type": "boolean"
+        },
+        "last_seen_at": {
+          "format": "date-time",
+          "title": "Last Seen At",
+          "type": "string"
+        },
+        "tabs": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ArchiveTab"
+          },
+          "title": "Tabs",
+          "type": "array"
+        }
+      },
+      "required": [
+        "window_uid",
+        "last_seen_at"
+      ],
+      "title": "ArchiveWindow",
+      "type": "object"
+    },
+    "ItemKind": {
+      "enum": [
+        "video",
+        "playlist",
+        "page",
+        "internal"
+      ],
+      "title": "ItemKind",
+      "type": "string"
+    },
+    "ItemStatus": {
+      "enum": [
+        "inbox",
+        "queued",
+        "watching",
+        "done",
+        "dropped"
+      ],
+      "title": "ItemStatus",
+      "type": "string"
+    },
+    "Resolution": {
+      "enum": [
+        "pending",
+        "resolved",
+        "unavailable",
+        "failed",
+        "skipped"
+      ],
+      "title": "Resolution",
+      "type": "string"
+    },
+    "TitleSource": {
+      "description": "Where a title came from. Higher rank wins; equal rank refreshes.",
+      "enum": [
+        "session",
+        "page",
+        "live_tab",
+        "oembed",
+        "user"
+      ],
+      "title": "TitleSource",
+      "type": "string"
+    }
+  },
+  "properties": {
+    "format": {
+      "const": "infocabulator.archive",
+      "default": "infocabulator.archive",
+      "title": "Format",
+      "type": "string"
+    },
+    "version": {
+      "const": 1,
+      "default": 1,
+      "title": "Version",
+      "type": "integer"
+    },
+    "exported_at": {
+      "format": "date-time",
+      "title": "Exported At",
+      "type": "string"
+    },
+    "source": {
+      "$ref": "#/$defs/ArchiveSource"
+    },
+    "tags": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/ArchiveTag"
+      },
+      "title": "Tags",
+      "type": "array"
+    },
+    "items": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/ArchiveItem"
+      },
+      "title": "Items",
+      "type": "array"
+    },
+    "agents": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/ArchiveAgent"
+      },
+      "title": "Agents",
+      "type": "array"
+    }
+  },
+  "required": [
+    "exported_at",
+    "source"
+  ],
+  "title": "Archive",
+  "type": "object"
+}
