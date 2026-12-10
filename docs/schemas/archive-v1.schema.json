@@ -363,7 +363,6 @@
         "page",
         "live_tab",
         "oembed",
-        "youtube_api",
         "user"
       ],
       "title": "TitleSource",

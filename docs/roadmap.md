@@ -20,7 +20,7 @@ Legend: `[x]` done · `[ ]` todo · `[~]` in progress / partial
 |---|---|---|---|
 | M0 | Foundations | Repo, docs, tooling, skeletons | **Done** |
 | M1 | See Everything | Identity, sync, real titles, search, jump, archive v1 | **Done — pending real-browser verification** |
-| M2 | Know the Content | Durations, watch progress, duplicates, dead links | **Done — pending real-browser verification** |
+| M2 | Know the Content | Durations & progress from live pages, duplicates, dead links | **Done — pending real-browser verification** |
 | M3 | Organize | Tags, status, priority, named windows, triage, saved views | Planned |
 | M4 | Many Machines | LAN hub, machine provenance, cross-machine search, summon & remote control | Planned |
 | M5 | Declutter | Stash / unload / restore, bookmark mirror, window restore | Planned |
@@ -101,153 +101,30 @@ including unloaded tabs after a browser restart — and one click jumps to it.
 
 ## M2 — Know the Content ✅ (pending manual verification)
 
-**Goal:** know *how long* things are and *how far along* you are.
+**Goal:** know *how long* things are and *how far along* you are — from pages you
+actually open, with oEmbed as the only external lookup (ADR-0008).
 
-- [x] Protocol: `page_meta` message (tab_uid, url, title, channel, duration, position, rate, paused)
-- [x] Content script for YouTube: player duration/position; skips ads; only reports when the
-      player's video id matches the URL (SPA-navigation safe) — `extension/content/youtube.js`
-- [x] Duration resolver via YouTube Data API v3 when `INFOCAB_YOUTUBE_API_KEY` is set
-      (one request per video; batching 50/request is a possible later optimization)
-- [x] Keyless watch-page resolver: title, channel, `lengthSeconds`, publish date, scoped to the
-      page's own `videoDetails` so recommendations can't leak in
+- [x] Protocol: `page_meta` (tab_uid, url, title, channel, published_at, duration, position, rate, paused)
+- [x] YouTube content script reads YouTube's in-page player data on load and on in-page
+      navigation (title, channel, length, publish date — no playback needed); live position
+      only after real playback; ads skipped; every value checked against the URL's video id
+- [x] oEmbed paced ≤ 1 req/s with jitter; 429/503 pauses all YouTube lookups
+      (Retry-After honoured, else 60 s doubling to 30 min)
+- [x] Generic page-title fetching made opt-in (`INFOCAB_RESOLVE_PAGES=1`)
 - [x] Item fields surfaced: duration, progress bar, remaining time, thumbnail, published date
 - [x] Duplicate detection + dead-content views — dashboard *Clean-up* page
 - [x] Start-time awareness: `&t=` / `start=` / `#t=` seeds progress when unknown
-- [x] Migration 2: `published_at`; resolved videos without a duration re-queued; worker
-      re-queues orphaned pending items on start (self-healing)
+- [x] Migrations 2–3: `published_at`; items left pending by the dropped duration lookups resolved
+- [~] ~~Watch-page scraping and YouTube Data API resolvers~~ — built, then removed per ADR-0008
 
-**Acceptance:** for ≥95% of open YouTube tabs, duration is known without loading
-the tab; progress updates within 15 s of pausing a video.
+**Acceptance:** every opened YouTube video gets its length on page load without
+playback; progress updates within 15 s while playing and immediately on pause;
+unloaded tabs cause exactly one oEmbed request each and nothing else.
 
 ### Verification
-- [x] 2026-12-10 — 94 automated tests green; ruff clean.
-- [x] 2026-12-10 — Live check of the keyless watch-page resolver: real titles, channels,
-      durations and publish dates for real videos in 0.3–1.1 s each; nonexistent id handled.
-      Found and fixed a bug on the way: real pages carry an early JSON-LD `"uploadDate"`
-      that stopped the download before the player data (regression test added).
-- [x] 2026-12-10 — End-to-end (real server, simulated extension, live YouTube): 5 unloaded
-      tabs resolved in 2.6 s incl. durations; `&t=1m` → progress 60 s; `page_meta` → progress
-      updated; duplicate shown on Clean-up.
-- [ ] Content script in real Firefox (reads `movie_player.getVideoData()` via `wrappedJSObject`)
-      — not yet exercised in a browser.
-- [ ] Measure coverage (≥95% target) and total time on the real ~800-tab session.
+- [x] 2026-12-10 — 95 automated tests green; ruff clean.
+- [x] 2026-12-10 — Live run: 4 unloaded YouTube tabs → exactly 4 outbound requests, all
+      oEmbed, ~1/s; deleted video marked unavailable; no fetch for the non-YouTube tab.
+- [ ] Content script in real Firefox: length on page load, position after playing, correct
+      after in-page navigation to another video, nothing during ads.
 
-### Notes
-- Keyless cost: two youtube.com requests per video (oEmbed ~1 KB + watch page ~1.5 MB), at
-  ≤4 requests/s → roughly 7 min and ~1 GB for 800 videos, once. An API key makes it one
-  small request per video.
-
----
-
-## M3 — Organize
-
-**Goal:** turn the pile into a structure without decision fatigue.
-
-- [ ] Hierarchical tags (`learn/rust/async`) — CRUD, rename (cascades), merge
-- [ ] Item status lifecycle `inbox → queued → watching → done | dropped`; priority 0–3; notes
-- [ ] Named windows with a purpose line ("Rust deep-dive")
-- [ ] Tab context menu (`menus` API): tag, status, priority, move to named window
-- [ ] Triage screen: one inbox item at a time, single-key actions
-- [ ] Saved views ("points of view"): named filter + sort + grouping, included in archive
-- [ ] Sidebar grouping modes: by window, by tag, by channel, by site
-- [ ] Archive v1.1: `views` section (optional, backward compatible)
-
-**Acceptance:** an inbox of 100 items can be triaged with the keyboard alone in
-under 10 minutes; tags/status survive export → import.
-
----
-
-## M4 — Many Machines
-
-**Goal:** every browser on every machine in the house reports to one hub server;
-search and audit everything in one place, and pull things between machines.
-Design: ADR-0007 (hub-and-spoke on the LAN).
-
-### Provenance
-- [ ] `hello` gains `machine_label` (set in extension options, e.g. "Studio Mac") and
-      `platform` (os/arch from `runtime.getPlatformInfo`) — additive, no protocol bump
-- [ ] Server records each agent's machine, browser, profile label, last remote address, first/last seen
-- [ ] Item sightings: which agents/machines an item was open on, first/last seen per agent
-- [ ] UI everywhere shows "where": machine › browser › window › tab
-
-### Hub networking & security
-- [ ] Configurable bind (`INFOCAB_HOST=0.0.0.0`) with an explicit LAN-mode warning
-- [ ] Per-device tokens: `infocab pair <name>` issues a token; list / revoke; the
-      owner token stays local-only
-- [ ] TLS option (local CA via mkcert, or run over Tailscale) so tokens aren't
-      sent in clear text on the LAN
-- [ ] Extension: server URL may be a LAN host — request host permission at runtime
-      (`optional_permissions`) instead of granting all hosts up front
-- [ ] Stale agents: mark windows closed when an agent is offline > N minutes (fixes M1 backlog item)
-
-### Cross-machine actions
-- [ ] Search/filter by machine and browser; "open on other machines" badges in the sidebar
-- [ ] **Summon**: bring a tab from machine B into this browser (open here at the same
-      position/progress; optionally close it there)
-- [ ] **Send**: push a tab or a whole window to another machine
-- [ ] Remote management: close / unload / move tabs on a connected remote agent
-      (protocol ops `close`, `discard`, `open_window`, `move`), confirmation for bulk actions
-- [ ] Offline agents: queue commands until the agent reconnects (with expiry)
-
-**Acceptance:** two machines connected to one hub; a search shows both machines'
-tabs with provenance; summoning a tab from the other machine opens it here and
-(optionally) closes it there; a revoked device token is refused immediately.
-
----
-
-## M5 — Declutter
-
-**Goal:** close tabs without fear.
-
-- [ ] Unload (`tabs.discard`) single / window / by filter
-- [ ] Stash: close tab, keep item + position + progress; restore reopens at timestamp
-- [ ] Stash a whole window → restorable named session
-- [ ] Optional bookmark-folder mirror of stashes (Firefox Sync carries them)
-- [ ] Restore windows from an archive into the browser (server → extension `open_window`)
-- [ ] Bulk "gather": move all tabs matching a filter into one window
-- [ ] Closed-window housekeeping: forget / archive old layouts
-
-**Acceptance:** stash 300 tabs and restore any of them with correct position and progress.
-
----
-
-## M6 — Plan & Resurface
-
-**Goal:** match the backlog to the time you actually have, and stop things
-vanishing just because they were saved a long time ago.
-
-### Plan time
-- [ ] Remaining time = (duration − progress) ÷ preferred playback rate
-- [ ] "I have N minutes": value-weighted knapsack (priority, age, partial-progress boost)
-- [ ] Weekly planner: user-defined time slots, first-fit-decreasing bin packing
-- [ ] Backlog stats: total hours, by tag/channel/machine, trend over time
-
-### History & resurfacing
-- [ ] Activity log: added, opened, watched (progress deltas), triaged, tagged, stashed, closed
-- [ ] Timeline view: what came in vs what got consumed, per week
-- [ ] Resurfacing queue: forgotten items (old, untouched, still unwatched) offered a
-      few at a time with keep / drop / schedule actions
-- [ ] Weekly digest page: new this week, finished, stalled half-watched, oldest untouched
-- [ ] Per-tag and per-channel views over time (what you keep saving vs actually watching)
-
-**Acceptance:** given slots and a queue, produces a plan whose per-slot total never
-exceeds the slot and explains what didn't fit; the digest lists items untouched for
-more than 30 days.
-
----
-
-## M7 — Smarts
-
-- [ ] Auto-grouping suggestions by channel / site / title-term clustering
-- [ ] Optional LLM tag suggestions (pluggable provider; off by default; local-first)
-- [ ] "Similar to this" across the whole library
-
----
-
-## Unscheduled — Server-to-server federation
-
-M4 makes one hub serve many machines. Federation is the next step: several
-independent hubs (e.g. home and work) syncing with each other. Hooks already in
-place: per-server `instance_id`, agent-namespaced sessions, the archive as a
-replication payload. Two-way sync needs per-field timestamps and a conflict
-policy — decide in a future ADR.

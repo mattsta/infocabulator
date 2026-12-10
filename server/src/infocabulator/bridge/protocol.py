@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import uuid
+from datetime import datetime
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
@@ -89,8 +90,9 @@ class PageMeta(_Message):
     url: str
     title: str | None = None
     channel: str | None = None
+    published_at: datetime | None = None
     duration_sec: float | None = Field(default=None, ge=0)
-    position_sec: float | None = Field(default=None, ge=0)
+    position_sec: float | None = Field(default=None, ge=0)  # only after real playback
     playback_rate: float | None = None
     paused: bool | None = None
 

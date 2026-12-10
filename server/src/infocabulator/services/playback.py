@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import datetime
 
 from ..domain.identity import identify
 from ..domain.models import Item, TitleSource
@@ -17,6 +18,7 @@ class PageObservation:
     url: str
     title: str | None = None
     channel: str | None = None
+    published_at: datetime | None = None
     duration_sec: float | None = None
     position_sec: float | None = None
 
@@ -42,7 +44,12 @@ class PlaybackTracker:
             if is_meaningful_title(title, observation.url):
                 item = item.offer_title(title, TitleSource.LIVE_TAB, now)
             duration = int(observation.duration_sec) if observation.duration_sec else None
-            item = item.apply_metadata(now, channel=observation.channel, duration_sec=duration)
+            item = item.apply_metadata(
+                now,
+                channel=observation.channel,
+                duration_sec=duration,
+                published_at=observation.published_at,
+            )
             if observation.position_sec is not None:
                 item = item.record_playback(observation.position_sec, now)
             if item != original:

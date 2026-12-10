@@ -100,4 +100,11 @@ MIGRATIONS: list[str] = [
     UPDATE items SET resolution = 'pending'
         WHERE kind = 'video' AND resolution = 'resolved' AND duration_sec IS NULL;
     """,
+    # 3 — ADR-0008: durations no longer fetched externally; undo migration 2's re-queue
+    """
+    UPDATE items SET resolution = 'resolved'
+        WHERE kind = 'video' AND resolution = 'pending'
+          AND title IS NOT NULL AND channel IS NOT NULL;
+    DELETE FROM jobs WHERE item_key IN (SELECT key FROM items WHERE resolution != 'pending');
+    """,
 ]

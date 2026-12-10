@@ -45,6 +45,7 @@ def test_page_meta_over_websocket(client, container):  # noqa: F811
                     "tab_uid": "t1",
                     "url": YT,
                     "duration_sec": 213,
+                    "published_at": "2009-10-24T23:57:33-07:00",
                     "position_sec": 100,
                     "paused": True,
                 }
@@ -60,6 +61,7 @@ def test_page_meta_over_websocket(client, container):  # noqa: F811
     hit = client.get(f"/api/items/{KEY}", headers=auth(container)).json()
     assert (hit["item"]["duration_sec"], hit["item"]["progress_sec"]) == (213, 100)
     assert round(hit["item"]["progress_ratio"], 2) == 0.47
+    assert hit["item"]["published_at"].startswith("2009-10-25")
 
 
 def test_cleanup_lists_duplicates(store, clock):
@@ -70,3 +72,10 @@ def test_cleanup_lists_duplicates(store, clock):
     )
     (hit,) = SearchService(store).duplicates()
     assert hit.item.key == KEY and len(hit.placements) == 2
+
+
+def test_page_load_without_playback_sets_length_but_not_progress(store, clock):
+    item = PlaybackTracker(store, clock).observe(
+        PageObservation(url=YT, title="Song", channel="Rick", duration_sec=213)
+    )
+    assert (item.duration_sec, item.progress_sec) == (213, None)

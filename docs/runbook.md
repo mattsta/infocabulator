@@ -76,9 +76,8 @@ resolution starts in the background.
 | Bind address / port | `127.0.0.1:8737` | `INFOCAB_HOST`, `INFOCAB_PORT` (then update the extension options URL) |
 | Data directory | `~/Library/Application Support/infocabulator` (macOS) | `INFOCAB_DATA_DIR` |
 | Database / token | `infocab.sqlite3`, `token` (mode 0600) in the data dir | delete `token` + restart to rotate, then re-paste |
-| Generic page-title fetching | on | `INFOCAB_RESOLVE_PAGES=0` |
-| YouTube watch-page reading (durations without a key) | on | `INFOCAB_SCRAPE_YOUTUBE=0` |
-| YouTube Data API key (optional; faster, lighter) | unset | `INFOCAB_YOUTUBE_API_KEY=…` |
+| YouTube oEmbed pacing | 1 request/s (+ jitter); 429/503 pauses all YouTube lookups | `INFOCAB_OEMBED_INTERVAL` (seconds, min 0.25) |
+| Generic (non-YouTube) page-title fetching | **off** — titles come from the live tab | `INFOCAB_RESOLVE_PAGES=1` |
 | Requests per host | ≤ 4/s (0.25 s spacing), 4 concurrent | code: `container.py` |
 | Retry schedule | 1 min × 4ⁿ, max 6 h, 6 attempts then `failed` | code: `resolution/worker.py` |
 | Snapshot debounce | 750 ms, at most 5 s delay | code: `extension/background/main.js` |
@@ -86,18 +85,17 @@ resolution starts in the background.
 
 ## 6. What to expect on the first big sync
 - ~800 tabs → one snapshot (~150 KB), processed in well under a second.
-- Every YouTube tab is looked up once. Without an API key that is oEmbed plus the
-  watch page (for duration): **~800 videos take ~7 minutes and download ~1 GB**,
-  once. With `INFOCAB_YOUTUBE_API_KEY` it's one small request per video.
-  Watch progress on the dashboard header ("N resolving") or `/api/status`.
-- Loaded YouTube tabs report their real length and position from the player
-  (every 15 s while playing, and on pause/seek). Ads are ignored.
+- Every YouTube tab gets exactly **one** oEmbed request (~1 KB), once:
+  **~800 videos take ~14 minutes** at the default pace. Progress shows in the
+  dashboard header ("N resolving") or `/api/status`.
+- **Lengths, progress and publish dates only appear for videos you open** (ADR-0008):
+  the page reports them on load, and position once you play. Unopened tabs show no length.
 - Restored tabs whose Firefox title is meaningful are usable immediately (source
   `session`); URL-titled ones become searchable as oEmbed fills them in.
-- Non-YouTube pages are fetched **without your cookies**, so login-walled sites
-  may give a generic title. Once you visit the tab, its live title outranks that.
-- Privacy: page-title fetches reveal the URL to that site (one you already have
-  open). oEmbed requests go to youtube.com. Nothing else leaves the machine.
+- Non-YouTube tabs are not fetched: their title comes from Firefox (the saved
+  title, or the live title once loaded).
+- Privacy: the only outbound requests are oEmbed lookups to youtube.com (plus
+  page-title fetches if you opt in). Nothing else leaves the machine.
 
 ## 7. Troubleshooting
 
@@ -107,7 +105,8 @@ resolution starts in the background.
 | Sidebar: "Token rejected" | Re-paste `make token` output in options |
 | Bridge stays `connecting` | Server log; port matches options URL |
 | Bridge `error: expected hello with protocol …` | Extension and server versions differ; reload the extension |
-| Durations missing | Without a key: is `INFOCAB_SCRAPE_YOUTUBE` on? Server log for `watch-page:` messages (a consent page in some regions blocks it — use an API key) |
+| Durations missing | Expected for videos you haven't opened since installing. Open the tab; if still missing, reload the extension and the tab |
+| Titles stop filling in | Server log for `oembed: HTTP 429; pausing YouTube for …` — it resumes on its own |
 | Progress not updating | Reload the extension after upgrading (content scripts only attach to tabs loaded after that); then reload the YouTube tab |
 | Titles not appearing | `/api/status` → `pending_jobs`; server log for oEmbed errors (e.g. offline) |
 | Extension errors | `about:debugging` → Infocabulator → **Inspect** → Console |

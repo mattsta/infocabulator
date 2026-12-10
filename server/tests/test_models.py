@@ -23,13 +23,18 @@ def test_unchanged_offer_returns_same_object(clock):
     assert item.offer_title("t", TitleSource.LIVE_TAB, clock()) is item
 
 
-def test_video_needs_channel_and_duration_to_be_complete(clock):
+def test_video_is_complete_with_title_and_channel(clock):
     item = video(clock).offer_title("t", TitleSource.LIVE_TAB, clock())
     assert item.needs_resolution and item.resolution is Resolution.PENDING
     item = item.apply_metadata(clock(), channel="Rick")
-    assert item.needs_resolution
-    item = item.apply_metadata(clock(), duration_sec=213)
     assert item.resolution is Resolution.RESOLVED and not item.needs_resolution
+    assert item.duration_sec is None, "durations only come from live pages (ADR-0008)"
+
+
+def test_failed_item_settles_when_live_page_supplies_data(clock):
+    item = video(clock).mark(Resolution.FAILED, clock())
+    item = item.offer_title("Live", TitleSource.LIVE_TAB, clock())
+    assert item.apply_metadata(clock(), channel="C").resolution is Resolution.RESOLVED
 
 
 def test_playback_position_is_resume_point_and_clamped(clock):

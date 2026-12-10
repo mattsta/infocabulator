@@ -12,3 +12,4 @@ Consequences. Superseding a decision = new ADR + mark the old one *Superseded by
 | [0005](0005-firefox-mv2-persistent-background.md) | Firefox MV2 with persistent background page | Accepted |
 | [0006](0006-agent-namespacing-for-federation.md) | Agent/instance namespacing to enable future federation | Accepted |
 | [0007](0007-lan-hub-multi-machine.md) | Multi-machine via one LAN hub server | Proposed |
+| [0008](0008-external-lookups-oembed-only.md) | External lookups: oEmbed only; everything else from live pages | Accepted |

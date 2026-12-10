@@ -53,5 +53,5 @@ and (later) the replication payload between machines.
 ## Compatibility rules
 - Readers reject unknown `format` or a higher major `version`.
 - Unknown fields are ignored, so v1 readers can read v1.x archives.
-- v1.1 (M2): optional item `published_at`; new `title_source` value `youtube_api`.
+- v1.1 (M2): optional item `published_at`.
 - Planned (M3): optional `views` (saved filters/sorts/groupings).

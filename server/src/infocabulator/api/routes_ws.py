@@ -72,6 +72,7 @@ async def agent_socket(websocket: WebSocket, token: str = "") -> None:
                             url=message.url,
                             title=message.title,
                             channel=message.channel,
+                            published_at=message.published_at,
                             duration_sec=message.duration_sec,
                             position_sec=message.position_sec,
                         )

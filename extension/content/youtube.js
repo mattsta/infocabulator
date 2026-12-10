@@ -1,11 +1,13 @@
-// YouTube content script: report the real player state (duration, position, rate)
-// for the video this tab is showing. Runs in Firefox's isolated content-script
-// world; reads player data through wrappedJSObject (Xray vision).
+// YouTube content script — the ONLY source of duration, progress and publish date
+// (ADR-0008). Reads YouTube's own in-page player data when a watch page loads or
+// is navigated to, and the live playback position once you actually play.
 //
-// Guards against the two classic sources of wrong data:
-//  - ads: the <video> element plays the ad, so nothing is sent while an ad shows
-//  - SPA navigation: the URL changes before the player swaps videos, so data is
-//    only sent when the player's own video id matches the URL's
+// Runs in Firefox's isolated content-script world and reads page objects through
+// wrappedJSObject. Guards:
+//  - every value is checked against the video id in the URL, so data from the
+//    previous video during in-page (SPA) navigation is never attributed wrongly
+//  - nothing about position is sent while an ad is showing
+//  - position is only sent after real playback (currentTime > 0)
 (() => {
   const PERIODIC_MS = 15_000;
   const MIN_GAP_MS = 2_000;
@@ -18,7 +20,7 @@
     return match ? match[1] : null;
   }
 
-  function player() {
+  function playerElement() {
     for (const id of ["movie_player", "shorts-player"]) {
       const el = document.getElementById(id);
       if (el?.wrappedJSObject?.getVideoData) return el;
@@ -26,28 +28,58 @@
     return null;
   }
 
-  function read() {
-    const id = urlVideoId();
-    const el = player();
-    if (!id || !el || el.classList.contains("ad-showing")) return null;
+  // YouTube's own metadata for the current video: what the page already knows.
+  function playerResponse(el, id) {
+    const candidates = [];
+    try {
+      candidates.push(el?.wrappedJSObject?.getPlayerResponse?.());
+    } catch {}
+    try {
+      candidates.push(window.wrappedJSObject.ytInitialPlayerResponse); // first page load
+    } catch {}
+    return candidates.find((r) => r?.videoDetails?.videoId === id) ?? null;
+  }
+
+  function livePosition(el, id) {
+    if (!el || el.classList.contains("ad-showing")) return null;
     let data;
     try {
       data = el.wrappedJSObject.getVideoData();
     } catch {
       return null;
     }
-    if (!data || data.video_id !== id) return null;
+    if (data?.video_id !== id) return null;
     const video = el.querySelector("video");
-    if (!video || !Number.isFinite(video.duration) || video.duration <= 0) return null;
+    if (!video || !(video.currentTime > 0)) return null; // only after real playback
+    return {
+      position_sec: video.currentTime,
+      duration_sec: Number.isFinite(video.duration) && video.duration > 0 ? video.duration : null,
+      playback_rate: video.playbackRate,
+      paused: video.paused,
+    };
+  }
+
+  function read() {
+    const id = urlVideoId();
+    if (!id) return null;
+    const el = playerElement();
+    const response = playerResponse(el, id);
+    const details = response?.videoDetails;
+    const micro = response?.microformat?.playerMicroformatRenderer;
+    const live = livePosition(el, id);
+    if (!details && !live) return null;
+
+    const length = Number(details?.lengthSeconds);
     return {
       type: "page-meta",
       url: location.href,
-      title: data.title || null,
-      channel: data.author || null,
-      duration_sec: video.duration,
-      position_sec: video.currentTime,
-      playback_rate: video.playbackRate,
-      paused: video.paused,
+      title: details?.title ?? null,
+      channel: details?.author ?? null,
+      published_at: micro?.publishDate ?? micro?.uploadDate ?? null,
+      duration_sec: live?.duration_sec ?? (length > 0 ? length : null),
+      position_sec: live?.position_sec ?? null,
+      playback_rate: live?.playback_rate ?? null,
+      paused: live?.paused ?? null,
     };
   }
 
@@ -61,16 +93,17 @@
   }
 
   // Media events don't bubble, but they can be captured at the document.
-  for (const type of ["loadedmetadata", "pause", "seeked", "ended", "ratechange"]) {
+  for (const type of ["loadedmetadata", "play", "pause", "seeked", "ended", "ratechange"]) {
     document.addEventListener(type, () => report(true), true);
   }
+  // In-page navigation to another video; give the player a moment to swap data.
   document.addEventListener("yt-navigate-finish", () => setTimeout(() => report(true), 1500));
   document.addEventListener("visibilitychange", () => report(true));
   window.addEventListener("pagehide", () => report(true));
   setInterval(() => {
-    const video = player()?.querySelector("video");
+    const video = playerElement()?.querySelector("video");
     if (video && !video.paused) report();
   }, PERIODIC_MS);
 
-  setTimeout(() => report(true), 3000);
+  setTimeout(() => report(true), 2000); // initial page load
 })();

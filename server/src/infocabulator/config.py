@@ -16,9 +16,9 @@ class Settings:
     data_dir: Path
     host: str = "127.0.0.1"
     port: int = DEFAULT_PORT
-    resolve_pages: bool = True
-    scrape_youtube: bool = True
-    youtube_api_key: str | None = None
+    # External lookups (ADR-0008): oEmbed always, paced; generic page fetching opt-in.
+    oembed_interval: float = 1.0
+    resolve_pages: bool = False
 
     @property
     def db_path(self) -> Path:
@@ -39,9 +39,8 @@ class Settings:
             data_dir=Path(env.get("INFOCAB_DATA_DIR") or user_data_dir("infocabulator")),
             host=env.get("INFOCAB_HOST", "127.0.0.1"),
             port=int(env.get("INFOCAB_PORT", DEFAULT_PORT)),
-            resolve_pages=_flag(env.get("INFOCAB_RESOLVE_PAGES", "1")),
-            scrape_youtube=_flag(env.get("INFOCAB_SCRAPE_YOUTUBE", "1")),
-            youtube_api_key=env.get("INFOCAB_YOUTUBE_API_KEY") or None,
+            oembed_interval=max(0.25, float(env.get("INFOCAB_OEMBED_INTERVAL", 1.0))),
+            resolve_pages=_flag(env.get("INFOCAB_RESOLVE_PAGES", "0")),
         )
 
 

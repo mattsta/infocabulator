@@ -4,7 +4,7 @@ from infocabulator.storage import Store
 from infocabulator.storage.migrations import MIGRATIONS
 
 
-def test_v1_database_upgrades_and_requeues_videos_missing_duration(tmp_path):
+def test_v1_database_upgrades_and_keeps_resolved_videos_resolved(tmp_path):
     path = tmp_path / "old.sqlite3"
     conn = sqlite3.connect(path)
     conn.executescript(MIGRATIONS[0] + "\nPRAGMA user_version = 1;")
@@ -18,5 +18,6 @@ def test_v1_database_upgrades_and_requeues_videos_missing_duration(tmp_path):
 
     store = Store.open(path)
     item = store.items.get("yt:dQw4w9WgXcQ")
-    assert item.resolution.value == "pending" and item.published_at is None
+    # Migration 2 re-queued it for a duration; migration 3 (ADR-0008) undoes that.
+    assert item.resolution.value == "resolved" and item.published_at is None
     assert store.db.scalar("PRAGMA user_version") == len(MIGRATIONS)

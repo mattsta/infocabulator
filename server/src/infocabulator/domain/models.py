@@ -32,7 +32,6 @@ class TitleSource(StrEnum):
     PAGE = "page"  # fetched <title> without cookies
     LIVE_TAB = "live_tab"  # title of a loaded tab
     OEMBED = "oembed"  # YouTube's authoritative metadata
-    YOUTUBE_API = "youtube_api"  # YouTube Data API v3 — as authoritative as oEmbed
     USER = "user"  # typed by a human — never overwritten automatically
 
     @property
@@ -45,7 +44,6 @@ _TITLE_RANK = {
     TitleSource.PAGE: 1,
     TitleSource.LIVE_TAB: 2,
     TitleSource.OEMBED: 3,
-    TitleSource.YOUTUBE_API: 3,
     TitleSource.USER: 4,
 }
 
@@ -99,9 +97,9 @@ class Item:
         """Do we know everything the resolvers look for?"""
         if self.title is None:
             return False
-        if self.kind is ItemKind.VIDEO:
-            return self.channel is not None and self.duration_sec is not None
-        return True
+        # Duration/progress/dates are *not* resolver targets: they only come from
+        # pages that are actually loaded (ADR-0008).
+        return self.kind is not ItemKind.VIDEO or self.channel is not None
 
     @property
     def progress_ratio(self) -> float | None:
@@ -201,7 +199,8 @@ class Item:
         return replace(merged, updated_at=now)._settled()
 
     def _settled(self) -> Item:
-        if self.resolution is Resolution.PENDING and self.is_complete:
+        # FAILED too: e.g. oEmbed refused, but the loaded tab later supplied the data.
+        if self.resolution in (Resolution.PENDING, Resolution.FAILED) and self.is_complete:
             return replace(self, resolution=Resolution.RESOLVED)
         return self
 

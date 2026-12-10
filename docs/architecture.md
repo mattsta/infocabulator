@@ -103,15 +103,15 @@ before title); oEmbed outranks them for videos and every video is resolved
 through oEmbed anyway (it also supplies the channel).
 
 ### 4.3 Resolution
-Resolver chain (stops as soon as the item is complete; a video is complete with
-title + channel + duration): YouTube Data API (only with a key) → oEmbed →
-YouTube watch page (keyless; duration, publish date) → generic page title (non-video).
-Loaded YouTube tabs also report straight from the player via `page_meta` (M2).
+External lookups are deliberately minimal (ADR-0008): **oEmbed** for videos and
+playlists (title, channel, thumbnail), paced ≤ 1 req/s with a host-wide pause on
+429/503; generic page titles only if opted in. Duration, progress and publish date
+come only from loaded pages via the content script's `page_meta` (M2).
 
 Job queue in SQLite (survives restarts). Worker takes due jobs, runs the
 resolver chain for the item kind; outcomes: *found* → apply, *gone* → mark
 unavailable, *retry* → backoff `60 s × 4^attempts` (≤ 6 h, ≤ 6 attempts),
-*unsupported* → next resolver. Requests are throttled per host.
+*unsupported* → next resolver. Requests are throttled per host; push-back pauses the whole host.
 
 ### 4.4 Search
 FTS5 with the `trigram` tokenizer over title, channel, url, tags, notes —

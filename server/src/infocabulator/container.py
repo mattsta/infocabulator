@@ -16,8 +16,6 @@ from .resolution.pages import PageTitleResolver
 from .resolution.throttle import HostThrottle
 from .resolution.worker import ResolutionWorker
 from .resolution.youtube import YouTubeOEmbedResolver
-from .resolution.youtube_api import YouTubeDataApiResolver
-from .resolution.youtube_page import YouTubeWatchPageResolver
 from .services.overview import SessionOverview
 from .services.playback import PlaybackTracker
 from .services.search import SearchService
@@ -58,18 +56,11 @@ class Container:
             follow_redirects=True,
             headers={"User-Agent": USER_AGENT, "Accept-Language": "en"},
         )
-        throttle = HostThrottle(min_interval=0.25)
         if resolvers is None:
-            # Order matters: the chain stops as soon as an item is complete.
+            # ADR-0008: the only external lookups. Everything else comes from live pages.
             resolvers = [
-                *(
-                    [YouTubeDataApiResolver(http, throttle, settings.youtube_api_key)]
-                    if settings.youtube_api_key
-                    else []
-                ),
-                YouTubeOEmbedResolver(http, throttle),
-                YouTubeWatchPageResolver(http, throttle, enabled=settings.scrape_youtube),
-                PageTitleResolver(http, throttle, enabled=settings.resolve_pages),
+                YouTubeOEmbedResolver(http, HostThrottle(settings.oembed_interval)),
+                PageTitleResolver(http, HostThrottle(2.0), enabled=settings.resolve_pages),
             ]
         worker = ResolutionWorker(store, resolvers, clock)
         return cls(
