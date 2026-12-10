@@ -130,7 +130,11 @@ bypasses the server for jumping (it can call tab APIs itself).
 `domain/query.py` parses `terms #tag is:queued is:open kind:video p:2 sort:length`
 into an `ItemQuery`; `storage/item_query.py` (`ItemFinder`, read-only, joins
 items/tags/placements/windows) applies filters, FTS supplies relevance order.
-Saved views are named query strings. `services/curation.py` holds human edits
+Sorting is a `SortSpec` (field + direction) over any column; SQLite gets a
+`host(url)` function so site sorting/filtering stays in SQL. Saved views are named
+query strings plus dashboard columns. `services/explore.py` arranges the same
+search results as trees along a chosen dimension (tag, domain, channel, date,
+status, window). `services/curation.py` holds human edits
 (status, priority, notes, user titles, tags, window names, views) and triage order.
 
 ## 5. Security

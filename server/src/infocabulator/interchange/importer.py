@@ -37,7 +37,9 @@ def import_archive(
             store.views.delete_all()
 
         for view in archive.views:
-            store.views.save(SavedView(view.name, view.query, now, now, view.description))
+            store.views.save(
+                SavedView(view.name, view.query, now, now, view.description, tuple(view.columns))
+            )
 
         for tag in archive.tags:
             store.tags.ensure(TagRecord(tag.path, tag.color, tag.description), now)

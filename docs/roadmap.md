@@ -173,6 +173,23 @@ grouping a tag are visible in Firefox.
 - Sidebar grouping modes; sidebar quick-tag input.
 - Tag colours/descriptions editing UI (stored and exported already).
 
+### M3.1 — Scalable views (from usability feedback, 2026-12-10)
+- [x] Library columns are configurable (thumbnail, title, channel, site, status, priority,
+      tags, length, watched %, left, added, updated, last open, last viewed, published, where);
+      "make default"; saved views remember their columns (archive `views[].columns`)
+- [x] Every sortable column header sorts; click again to reverse; the active sort and its
+      direction are always stated. Sort syntax `sort:added` / `sort:-title` / `sort:+accessed`;
+      empty values always last
+- [x] Match count + paging ("show 200 more")
+- [x] `site:` filter (subdomains included, `www.` ignored)
+- [x] *Explore* page: the same items as collapsible trees by tag hierarchy, domain →
+      subdomain → section (YouTube: channel), channel, date added (year → month → day),
+      status → priority, browser → window; counts, total length, open counts, bars sized by
+      count or length; "list" links jump to the filtered library
+- [x] Dashboard login link accepts `next=` for deep links
+- [x] Verified: 141 tests; screenshots of Library (columns/sort) and Explore (domain tree)
+      rendered in headless Chrome against a real server with live oEmbed data
+
 ---
 
 ## M4 — Many Machines
@@ -242,6 +259,8 @@ vanishing just because they were saved a long time ago.
 
 ### History & resurfacing
 - [ ] Activity log: added, opened, watched (progress deltas), triaged, tagged, stashed, closed
+- [ ] Time spent per item: focused-tab time and playing time from the content script
+      (requested 2026-12-10), shown as columns and sortable
 - [ ] Timeline view: what came in vs what got consumed, per week
 - [ ] Resurfacing queue: forgotten items (old, untouched, still unwatched) offered a
       few at a time with keep / drop / schedule actions

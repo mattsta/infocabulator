@@ -1,20 +1,43 @@
-{# expects: hit, connected #}
+{# expects: hit, connected, columns #}
 {% set item = hit.item %}
 <tr class="{{ 'open' if hit.is_open else 'closed' }} res-{{ item.resolution }}">
+{% for key in columns %}
+  {% if key == 'thumb' %}
   <td class="thumb">{% if item.thumbnail_url %}<img src="{{ item.thumbnail_url|href }}" alt="" loading="lazy" referrerpolicy="no-referrer">{% endif %}</td>
+  {% elif key == 'title' %}
   <td class="title">
     <a href="{{ item.url|href }}" target="_blank" rel="noopener noreferrer">{{ item.display_title }}</a>
     <a class="edit" href="{{ query_url('/ui/item', key=item.key) }}" title="Organize">✎</a>
-    {% if item.status != 'inbox' %}<span class="badge status-{{ item.status }}">{{ item.status }}</span>{% endif %}
-    {% if item.priority %}<span class="badge prio">p{{ item.priority }}</span>{% endif %}
+    {% if 'status' not in columns and item.status != 'inbox' %}<span class="badge status-{{ item.status }}">{{ item.status }}</span>{% endif %}
+    {% if 'priority' not in columns and item.priority %}<span class="badge prio">p{{ item.priority }}</span>{% endif %}
     {% if item.resolution == 'unavailable' %}<span class="badge warn">gone</span>{% endif %}
     {% if item.resolution == 'pending' %}<span class="badge">resolving</span>{% endif %}
-    {% for tag in item.tags %}<a class="tag" href="{{ query_url('/ui', q='#' ~ tag) }}">{{ tag }}</a>{% endfor %}
-    {% if item.progress_ratio is not none %}
+    {% if 'tags' not in columns %}{% for tag in item.tags %}<a class="tag" href="{{ query_url('/ui', q='#' ~ tag) }}">{{ tag }}</a>{% endfor %}{% endif %}
+    {% if 'progress' not in columns and item.progress_ratio is not none %}
       <div class="progress" title="{{ item.progress_sec|duration }} watched"><span style="width: {{ (item.progress_ratio * 100)|round(1) }}%"></span></div>
     {% endif %}
   </td>
-  <td>{{ item.channel or (item.url|site) }}{% if item.published_at %}<div class="muted small">{{ item.published_at.strftime('%Y-%m-%d') }}</div>{% endif %}</td>
-  <td class="num">{{ item.duration_sec|duration }}{% if item.progress_sec and item.remaining_sec is not none %}<div class="muted small">{{ item.remaining_sec|duration }} left</div>{% endif %}</td>
+  {% elif key == 'channel' %}
+  <td>{{ item.channel or (item.url|site) }}</td>
+  {% elif key == 'site' %}
+  <td><a href="{{ query_url('/ui', q='site:' ~ (item.url|site)) }}">{{ item.url|site }}</a></td>
+  {% elif key == 'status' %}
+  <td><span class="badge status-{{ item.status }}">{{ item.status }}</span></td>
+  {% elif key == 'priority' %}
+  <td class="num">{{ ('p' ~ item.priority) if item.priority else '' }}</td>
+  {% elif key == 'tags' %}
+  <td>{% for tag in item.tags %}<a class="tag" href="{{ query_url('/ui', q='#' ~ tag) }}">{{ tag }}</a>{% endfor %}</td>
+  {% elif key == 'length' %}
+  <td class="num">{{ item.duration_sec|duration }}</td>
+  {% elif key == 'progress' %}
+  <td class="num">{% if item.progress_ratio is not none %}{{ (item.progress_ratio * 100)|round|int }}%<div class="progress"><span style="width: {{ (item.progress_ratio * 100)|round(1) }}%"></span></div>{% endif %}</td>
+  {% elif key == 'remaining' %}
+  <td class="num">{{ item.remaining_sec|duration if item.progress_sec else '' }}</td>
+  {% elif key in ('added', 'updated', 'seen', 'accessed', 'published') %}
+    {% set when = {'added': item.added_at, 'updated': item.updated_at, 'seen': item.last_seen_at, 'accessed': hit.last_accessed, 'published': item.published_at}[key] %}
+  <td class="num">{% if when %}<time datetime="{{ when.isoformat() }}" title="{{ when.strftime('%Y-%m-%d %H:%M') }} UTC">{{ when|ago }}</time>{% endif %}</td>
+  {% elif key == 'where' %}
   <td class="where">{% include "_where.html" %}</td>
+  {% endif %}
+{% endfor %}
 </tr>

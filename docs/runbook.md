@@ -68,7 +68,12 @@ resolution starts in the background.
 - **Dashboard:** sidebar footer → *Open dashboard*, or the login link from `make token`.
   *Library* = search everything; *Sessions* = browser → windows → tabs.
 - **Search language** (sidebar and dashboard): `rust async #learn/rust is:queued is:open
-  kind:video p:2 sort:length`. Save any search as a *view* from the Library page.
+  kind:video site:youtube.com p:2 sort:-added`. `sort:` takes any column (`added`, `accessed`,
+  `title`, `length`, …), `-`/`+` for direction. Save any search as a *view* (it keeps its
+  columns and sort).
+- **Library columns:** *Columns* picker above the table; click any header to sort, again to
+  reverse. "Make these the default" stores your preferred set.
+- **Explore:** the same items as trees — by tag, domain, channel, date added, status, window.
 - **Organize:** ✎ next to any item; *Triage* for one-at-a-time inbox decisions (keys
   `q` queue, `w` watching, `d` done, `x` drop, `3` important, `s` skip, `t` type tags);
   *Tags* to rename/move/delete whole branches; *Sessions* to name windows (the name

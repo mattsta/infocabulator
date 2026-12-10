@@ -2,27 +2,50 @@
 {% block content %}
 <form class="search" method="get" action="/ui">
   <input type="search" name="q" value="{{ q }}" autofocus
-         placeholder="Search…  e.g.  rust #learn is:queued is:open kind:video p:2">
-  <select name="sort" title="Sort">
-    <option value="">auto</option>
-    {% for s in sorts %}<option value="{{ s }}" {{ 'selected' if s == sort }}>{{ s }}</option>{% endfor %}
-  </select>
+         placeholder="Search…  e.g.  rust #learn is:queued is:open site:youtube.com p:2 sort:-added">
+  <input type="hidden" name="cols" value="{{ cols }}">
   <button type="submit">Search</button>
 </form>
 
-{% if q %}
+<div class="resultbar">
+  <span>{{ page.total }} match{{ '' if page.total == 1 else 'es' }}
+    · sorted by <strong>{{ active_sort.field.value }}</strong>{% if active_sort.field.value != 'relevance' %} {{ 'newest/highest first' if active_sort.descending else 'oldest/lowest first' }}{% endif %}
+    <span class="muted small">(click a column header to sort; again to reverse)</span>
+  </span>
+  <details class="picker">
+    <summary>Columns</summary>
+    <form method="get" action="/ui">
+      <input type="hidden" name="q" value="{{ q }}">
+      <input type="hidden" name="sort" value="{{ sort }}">
+      <div class="checks">
+      {% for key, col in COLUMNS.items() %}
+        <label><input type="checkbox" name="c" value="{{ key }}" {{ 'checked' if key in columns }} {{ 'disabled' if key == 'title' }}> {{ col.label or 'Thumbnail' }}</label>
+      {% endfor %}
+      </div>
+      <button type="submit">Apply</button>
+    </form>
+    <form method="post" action="/ui/columns/default">
+      <input type="hidden" name="cols" value="{{ cols }}">
+      <input type="hidden" name="back" value="{{ query_url('/ui', q=q, sort=sort, cols=cols) }}">
+      <button type="submit" title="Use the current columns whenever none are chosen">Make these the default</button>
+    </form>
+  </details>
+</div>
+
+{% if q or sort %}
 <details class="tools">
-  <summary>Save this search as a view{% if group_agents and hits %} · group these tabs in the browser{% endif %}</summary>
+  <summary>Save this view (search, sort and columns){% if group_agents and page.hits %} · group these tabs in the browser{% endif %}</summary>
   <form class="row" method="post" action="/ui/views">
-    <input type="hidden" name="query" value="{{ q }}">
-    <input name="name" placeholder="View name, e.g. Rust backlog" required>
+    <input type="hidden" name="query" value="{{ q }}{% if sort %} sort:{{ sort }}{% endif %}">
+    <input type="hidden" name="cols" value="{{ cols }}">
+    <input name="name" placeholder="View name, e.g. Oldest open tabs" required>
     <button type="submit">Save view</button>
   </form>
   {% for agent_id in group_agents %}
   <form class="row" method="post" action="/ui/group">
     <input type="hidden" name="agent_id" value="{{ agent_id }}">
     <input type="hidden" name="query" value="{{ q }}">
-    <input type="hidden" name="back" value="{{ query_url('/ui', q=q, sort=sort) }}">
+    <input type="hidden" name="back" value="{{ query_url('/ui', q=q, sort=sort, cols=cols) }}">
     <input name="title" value="{{ query.tags[0].rsplit('/', 1)[-1] if query.tags else q }}" required>
     <button type="submit">Group open tabs in browser {{ agent_id[:8] }}</button>
   </form>
@@ -30,9 +53,13 @@
 </details>
 {% endif %}
 
-{% if not hits %}
+{% if not page.hits %}
   <p class="empty">{% if q %}Nothing matches “{{ q }}”.{% else %}Nothing here yet — connect the extension.{% endif %}</p>
 {% else %}
-  {% include "_item_table.html" %}
+  {% with hits=page.hits %}{% include "_item_table.html" %}{% endwith %}
+  {% if page.has_more %}
+    <p class="more"><a href="{{ query_url('/ui', q=q, sort=sort, cols=cols, limit=page.limit + page_size) }}">Show {{ [page_size, page.total - page.hits|length]|min }} more</a>
+    <span class="muted">({{ page.hits|length }} of {{ page.total }} shown)</span></p>
+  {% endif %}
 {% endif %}
 {% endblock %}

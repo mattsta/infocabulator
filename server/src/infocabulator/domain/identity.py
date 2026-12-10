@@ -89,6 +89,19 @@ def identify(url: str) -> Identity:
     return Identity(key=f"url:{normalized}", kind=ItemKind.PAGE, canonical_url=normalized)
 
 
+def site_of(url: str | None) -> str | None:
+    """Host without a leading ``www.`` (``None`` for non-http URLs)."""
+    if not url:
+        return None
+    try:
+        parts = urlsplit(url)
+    except ValueError:
+        return None
+    if parts.scheme not in ("http", "https") or not parts.hostname:
+        return None
+    return parts.hostname.lower().removeprefix("www.")
+
+
 def _internal(url: str) -> Identity:
     return Identity(key=f"internal:{url}", kind=ItemKind.INTERNAL, canonical_url=url)
 

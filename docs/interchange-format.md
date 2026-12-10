@@ -54,5 +54,6 @@ and (later) the replication payload between machines.
 - Readers reject unknown `format` or a higher major `version`.
 - Unknown fields are ignored, so v1 readers can read v1.x archives.
 - v1.1 (M2): optional item `published_at`.
-- v1.1 (M3): optional top-level `views`: `[{ "name", "query", "description" }]` — `query`
-  uses the search language (`#tag is:queued sort:length …`).
+- v1.1 (M3): optional top-level `views`: `[{ "name", "query", "description", "columns" }]` —
+  `query` uses the search language (`#tag is:queued sort:-added …`); `columns` lists dashboard
+  column keys (empty = default set).

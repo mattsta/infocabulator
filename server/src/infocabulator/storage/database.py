@@ -10,6 +10,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, overload
 
+from ..domain.identity import site_of
 from .migrations import MIGRATIONS
 
 Params = Sequence[Any] | dict[str, Any]
@@ -21,6 +22,8 @@ class Database:
         self._conn.row_factory = sqlite3.Row
         self._lock = threading.RLock()
         self._depth = 0
+        # SQL can sort/filter by site: host(url) → "example.com" (no "www.").
+        self._conn.create_function("host", 1, site_of, deterministic=True)
         self._conn.execute("PRAGMA foreign_keys = ON")
         self._conn.execute("PRAGMA busy_timeout = 5000")
         if str(path) != ":memory:":

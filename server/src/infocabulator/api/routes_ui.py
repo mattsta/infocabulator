@@ -7,27 +7,31 @@ everything works without it (ADR-0001).
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import Annotated, Any
 from urllib.parse import urlencode, urlsplit
 
-from fastapi import APIRouter, Form, Request
+from fastapi import APIRouter, Form, Query, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from fastapi.templating import Jinja2Templates
 
 from ..auth import COOKIE_NAME
 from ..bridge.actions import TAB_GROUPS
 from ..domain.models import ItemStatus
-from ..domain.query import Sort, parse_query
+from ..domain.query import SortField, SortSpec, parse_query
 from ..domain.tags import InvalidTagPath
 from ..services.curation import ItemEdit, NotFound
+from ..services.explore import DIMENSION_LABELS, Dimension
+from .columns import COLUMNS, DEFAULT_COLUMNS, META_KEY, parse_columns
 from .deps import container_of, is_authorized
 
 templates = Jinja2Templates(directory=Path(__file__).parent / "templates")
 router = APIRouter(prefix="/ui", include_in_schema=False)
 
 STATUSES = [s.value for s in ItemStatus]
-SORTS = [s.value for s in Sort]
+SORTS = [s.value for s in SortField]
+PAGE_SIZE = 200
 
 
 def format_duration(seconds: int | None) -> str:
@@ -36,6 +40,24 @@ def format_duration(seconds: int | None) -> str:
     h, rest = divmod(int(seconds), 3600)
     m, s = divmod(rest, 60)
     return f"{h}:{m:02d}:{s:02d}" if h else f"{m}:{s:02d}"
+
+
+def format_ago(when: datetime | None) -> str:
+    """Compact relative time: "now", "5m", "3h", "4d", "7w", "5mo", "2y"."""
+    if when is None:
+        return ""
+    seconds = (datetime.now(UTC) - when).total_seconds()
+    for unit, size in (
+        ("y", 31_536_000),
+        ("mo", 2_592_000),
+        ("w", 604_800),
+        ("d", 86_400),
+        ("h", 3_600),
+        ("m", 60),
+    ):
+        if seconds >= size:
+            return f"{int(seconds // size)}{unit}"
+    return "now"
 
 
 def site_of(url: str) -> str:
@@ -55,7 +77,9 @@ def query_url(path: str, **params: Any) -> str:
 templates.env.filters["duration"] = format_duration
 templates.env.filters["href"] = safe_href
 templates.env.filters["site"] = site_of
+templates.env.filters["ago"] = lambda dt: format_ago(dt)
 templates.env.globals["query_url"] = query_url
+templates.env.globals["COLUMNS"] = COLUMNS
 
 
 # --- helpers --------------------------------------------------------------------------
@@ -79,6 +103,7 @@ def _page(request: Request, template: str, **context: Any) -> Response:
             "msg": request.query_params.get("msg", ""),
             "statuses": STATUSES,
             "sorts": SORTS,
+            "columns": _default_columns(request),
             **context,
         },
     )
@@ -91,6 +116,11 @@ def _back(target: str, msg: str = "") -> RedirectResponse:
     return RedirectResponse(target, status_code=303)
 
 
+def _default_columns(request: Request) -> tuple[str, ...]:
+    stored = container_of(request).store.meta.get(META_KEY)
+    return parse_columns(stored) or DEFAULT_COLUMNS
+
+
 def _tags(raw: str) -> tuple[str, ...]:
     return tuple(t for t in (part.strip().lstrip("#") for part in raw.split(",")) if t)
 
@@ -99,10 +129,11 @@ def _tags(raw: str) -> tuple[str, ...]:
 
 
 @router.get("/login")
-def login(request: Request, token: str = "") -> Response:
+def login(request: Request, token: str = "", next: str = "/ui") -> Response:
     if not container_of(request).auth.check(token):
         return _locked(request)
-    response = RedirectResponse("/ui", status_code=303)
+    target = next if next.startswith("/ui") and not next.startswith("/ui/login") else "/ui"
+    response = RedirectResponse(target, status_code=303)
     response.set_cookie(
         COOKIE_NAME, token, httponly=True, samesite="strict", max_age=60 * 60 * 24 * 365
     )
@@ -110,17 +141,56 @@ def login(request: Request, token: str = "") -> Response:
 
 
 @router.get("", response_class=HTMLResponse)
-def library(request: Request, q: str = "", sort: str = "") -> Response:
+def library(
+    request: Request,
+    q: str = "",
+    sort: str = "",
+    cols: str = "",
+    c: Annotated[list[str] | None, Query()] = None,  # column picker checkboxes
+    limit: int = PAGE_SIZE,
+) -> Response:
     if not is_authorized(request):
         return _locked(request)
-    query = parse_query(q).with_sort(Sort(sort) if sort in SORTS else None)
+    query = parse_query(q).with_sort(SortSpec.parse(sort))
+    columns = parse_columns(c or cols) or _default_columns(request)
+    limit = max(1, min(limit, 5000))
     return _page(
         request,
         "library.html",
         q=q,
         sort=sort,
         query=query,
-        hits=container_of(request).search.run(query, limit=300),
+        active_sort=query.effective_sort,
+        columns=columns,
+        cols=",".join(columns),
+        page=container_of(request).search.page(query, limit),
+        page_size=PAGE_SIZE,
+    )
+
+
+@router.post("/columns/default")
+def columns_default(request: Request, cols: str = Form(...), back: str = Form("/ui")) -> Response:
+    if not is_authorized(request):
+        return _locked(request)
+    columns = parse_columns(cols) or DEFAULT_COLUMNS
+    container_of(request).store.meta.set(META_KEY, ",".join(columns))
+    return _back(back, "These columns are now the default")
+
+
+@router.get("/explore", response_class=HTMLResponse)
+def explore(request: Request, q: str = "", by: str = "tag", size: str = "count") -> Response:
+    if not is_authorized(request):
+        return _locked(request)
+    dimension = Dimension(by) if by in Dimension._value2member_map_ else Dimension.TAG
+    tree = container_of(request).explore.tree(parse_query(q), dimension)
+    return _page(
+        request,
+        "explore.html",
+        q=q,
+        by=dimension.value,
+        size="length" if size == "length" else "count",
+        tree=tree,
+        dimensions=DIMENSION_LABELS,
     )
 
 
@@ -246,15 +316,23 @@ async def group(
 
 @router.post("/views")
 def view_save(
-    request: Request, name: str = Form(...), query: str = Form(""), description: str = Form("")
+    request: Request,
+    name: str = Form(...),
+    query: str = Form(""),
+    description: str = Form(""),
+    cols: str = Form(""),
 ) -> Response:
     if not is_authorized(request):
         return _locked(request)
     try:
-        view = container_of(request).curation.save_view(name, query, description)
+        view = container_of(request).curation.save_view(
+            name, query, description, parse_columns(cols)
+        )
     except ValueError as exc:
         return _back(query_url("/ui", q=query), f"Not saved: {exc}")
-    return _back(query_url("/ui", q=view.query), f"Saved view “{view.name}”")
+    return _back(
+        query_url("/ui", q=view.query, cols=",".join(view.columns)), f"Saved view “{view.name}”"
+    )
 
 
 @router.post("/views/delete")

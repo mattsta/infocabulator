@@ -145,3 +145,43 @@ def test_dashboard_organize_pages_and_forms(client, container):
     assert "Window named" in r.text and "title bar not updated" in r.text  # browser offline
     assert "Den" in client.get("/ui/sessions").text
     assert client.get("/ui", params={"q": "is:queued p:3", "sort": "length"}).status_code == 200
+
+
+def test_library_columns_sorting_paging_and_explore(client, container):
+    connect(client, container).__exit__(None, None, None)
+    client.cookies.set("infocab_token", container.auth.token)
+
+    r = client.get("/ui", params={"c": ["added", "accessed", "priority"], "sort": "+added"})
+    html = r.text
+    assert r.status_code == 200
+    assert 'class="col-accessed' in html and 'class="col-priority' in html
+    assert 'class="col-length' not in html
+    assert "sorted by <strong>added</strong> oldest/lowest first" in html
+    assert "sort=added" in html  # header link reverses the active sort
+    assert "1 match" in html
+
+    r = client.post("/ui/columns/default", data={"cols": "title,length", "back": "/ui"})
+    assert "now the default" in r.text
+    assert 'class="col-length' in r.text and 'class="col-accessed' not in r.text
+
+    r = client.post(
+        "/ui/views", data={"name": "Old", "query": "sort:+added", "cols": "title,added"}
+    )
+    assert "Saved view" in r.text and "cols=title%2Cadded" in r.text
+
+    assert "limit=" not in client.get("/ui", params={"limit": 1}).text  # 1 item: no "more"
+    for by in ("tag", "site", "channel", "added", "status", "window", "bogus"):
+        assert client.get("/ui/explore", params={"by": by, "size": "length"}).status_code == 200
+    assert "Xylophones" in client.get("/ui/explore", params={"by": "site"}).text
+
+
+def test_login_can_deep_link_but_not_off_site(client, container):
+    t = container.auth.token
+    r = client.get(
+        "/ui/login", params={"token": t, "next": "/ui/explore?by=site"}, follow_redirects=False
+    )
+    assert r.headers["location"] == "/ui/explore?by=site"
+    r = client.get(
+        "/ui/login", params={"token": t, "next": "https://evil.example"}, follow_redirects=False
+    )
+    assert r.headers["location"] == "/ui"

@@ -328,3 +328,4 @@ class SavedView:
     created_at: datetime
     updated_at: datetime
     description: str = ""
+    columns: tuple[str, ...] = ()  # dashboard columns; empty = the default set

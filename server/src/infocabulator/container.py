@@ -18,6 +18,7 @@ from .resolution.throttle import HostThrottle
 from .resolution.worker import ResolutionWorker
 from .resolution.youtube import YouTubeOEmbedResolver
 from .services.curation import CurationService, TriageService
+from .services.explore import ExploreService
 from .services.overview import SessionOverview
 from .services.playback import PlaybackTracker
 from .services.search import SearchService
@@ -34,6 +35,7 @@ class Container:
     auth: TokenAuth
     hub: AgentHub
     search: SearchService
+    explore: ExploreService
     overview: SessionOverview
     sync: SessionSync
     playback: PlaybackTracker
@@ -69,12 +71,14 @@ class Container:
             ]
         worker = ResolutionWorker(store, resolvers, clock)
         hub = AgentHub()
+        search = SearchService(store)
         return cls(
             settings=settings,
             store=store,
             auth=TokenAuth.load_or_create(settings.token_path),
             hub=hub,
-            search=SearchService(store),
+            search=search,
+            explore=ExploreService(search),
             overview=SessionOverview(store),
             sync=SessionSync(store, clock, on_jobs_queued=worker.wake),
             playback=PlaybackTracker(store, clock, on_jobs_queued=worker.wake),

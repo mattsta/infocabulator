@@ -119,4 +119,8 @@ MIGRATIONS: list[str] = [
     CREATE INDEX items_status ON items(status, added_at);
     CREATE INDEX item_tags_tag ON item_tags(tag_path);
     """,
+    # 5 — M3.1: saved views remember their dashboard columns
+    """
+    ALTER TABLE views ADD COLUMN columns TEXT NOT NULL DEFAULT '';
+    """,
 ]

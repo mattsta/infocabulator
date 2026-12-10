@@ -15,10 +15,11 @@ class ViewRepository:
     def save(self, view: SavedView) -> None:
         self._db.execute(
             """
-            INSERT INTO views (name, query, description, created_at, updated_at)
-            VALUES (?, ?, ?, ?, ?)
+            INSERT INTO views (name, query, description, created_at, updated_at, columns)
+            VALUES (?, ?, ?, ?, ?, ?)
             ON CONFLICT(name) DO UPDATE SET query = excluded.query,
-                description = excluded.description, updated_at = excluded.updated_at
+                description = excluded.description, updated_at = excluded.updated_at,
+                columns = excluded.columns
             """,
             (
                 view.name,
@@ -26,6 +27,7 @@ class ViewRepository:
                 view.description,
                 dt_to_db(view.created_at),
                 dt_to_db(view.updated_at),
+                ",".join(view.columns),
             ),
         )
 
@@ -51,4 +53,5 @@ def _from_row(row) -> SavedView:
         description=row["description"],
         created_at=created,
         updated_at=dt_from_db(row["updated_at"]),
+        columns=tuple(c for c in row["columns"].split(",") if c),
     )

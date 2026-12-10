@@ -58,6 +58,7 @@ class ArchiveView(_Model):
     name: str
     query: str
     description: str = ""
+    columns: list[str] = []  # dashboard columns (M3.1); empty = default set
 
 
 class ArchiveTab(_Model):

@@ -9,6 +9,7 @@ from .database import Database
 from .item_query import ItemFinder
 from .items import ItemRepository
 from .jobs import JobRepository
+from .meta import MetaRepository
 from .search_index import SearchIndex
 from .sessions import SessionRepository
 from .tags import TagRepository
@@ -25,6 +26,7 @@ class Store:
         self.jobs = JobRepository(db)
         self.views = ViewRepository(db)
         self.finder = ItemFinder(db)
+        self.meta = MetaRepository(db)
 
     @classmethod
     def open(cls, path: Path | str) -> Store:
@@ -34,13 +36,7 @@ class Store:
 
     def instance_id(self) -> str:
         """Stable identity of this server's data (ADR-0006)."""
-        with self.db.transaction():
-            row = self.db.query_one("SELECT value FROM meta WHERE key = 'instance_id'")
-            if row:
-                return row["value"]
-            value = str(uuid.uuid4())
-            self.db.execute("INSERT INTO meta (key, value) VALUES ('instance_id', ?)", (value,))
-            return value
+        return self.meta.get_or_create("instance_id", lambda: str(uuid.uuid4()))
 
     def close(self) -> None:
         self.db.close()

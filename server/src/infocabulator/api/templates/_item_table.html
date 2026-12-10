@@ -1,6 +1,23 @@
-{# expects: hits, connected #}
+{# expects: hits, connected, columns; optional: active_sort, q, cols (library page only) #}
+{% set sortable = active_sort is defined %}
 <table class="items">
-  <thead><tr><th></th><th>Title</th><th>Channel / site</th><th>Length</th><th>Where</th></tr></thead>
+  <thead><tr>
+  {% for key in columns %}
+    {% set col = COLUMNS[key] %}
+    <th class="col-{{ key }}{{ ' num' if col.numeric }}">
+      {% if sortable and col.sort %}
+        {% set is_active = active_sort.field.value == col.sort.value %}
+        {% if is_active %}
+          {% set next = active_sort.toggled().token %}
+        {% else %}
+          {% set next = col.sort.value %}
+        {% endif %}
+        <a class="sort{{ ' active' if is_active }}" href="{{ query_url('/ui', q=q, sort=next, cols=cols) }}"
+           title="Sort by {{ col.label or key }}">{{ col.label }}{% if is_active %} {{ '▼' if active_sort.descending else '▲' }}{% endif %}</a>
+      {% else %}{{ col.label }}{% endif %}
+    </th>
+  {% endfor %}
+  </tr></thead>
   <tbody>
   {% for hit in hits %}{% include "_item_row.html" %}{% endfor %}
   </tbody>

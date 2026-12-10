@@ -76,7 +76,9 @@ class CurationService:
             raise NotFound(f"{agent_id}/{window_uid}")
 
     # -- saved views ------------------------------------------------------------------
-    def save_view(self, name: str, query: str, description: str = "") -> SavedView:
+    def save_view(
+        self, name: str, query: str, description: str = "", columns: tuple[str, ...] = ()
+    ) -> SavedView:
         name = " ".join(name.split())
         if not name:
             raise ValueError("a view needs a name")
@@ -89,6 +91,7 @@ class CurationService:
             description=description.strip(),
             created_at=existing.created_at if existing else now,
             updated_at=now,
+            columns=columns,
         )
         self._store.views.save(view)
         return view

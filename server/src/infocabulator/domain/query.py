@@ -5,8 +5,13 @@ rust async            free-text terms (all must match)
 is:queued             status (inbox|queued|watching|done|dropped); repeatable = any of
 is:open / is:closed   currently open in some window, or not
 kind:video            video|playlist|page; repeatable = any of
+site:example.com      host is example.com or a subdomain of it ("www." ignored)
 p:2  (priority:2)     minimum priority
-sort:added            relevance|recent|added|oldest|priority|length
+sort:added            sort by a field in its natural direction (newest first for dates)
+sort:-added / +added  … explicitly descending / ascending
+                      fields: relevance title site channel status priority length
+                      remaining progress added updated seen accessed published
+                      aliases: recent (= -seen), oldest (= +added)
 """
 
 from __future__ import annotations
@@ -19,13 +24,81 @@ from .models import ItemStatus
 from .tags import InvalidTagPath, normalize_tag_path
 
 
-class Sort(StrEnum):
+class SortField(StrEnum):
     RELEVANCE = "relevance"
-    RECENT = "recent"
-    ADDED = "added"
-    OLDEST = "oldest"
+    TITLE = "title"
+    SITE = "site"
+    CHANNEL = "channel"
+    STATUS = "status"
     PRIORITY = "priority"
     LENGTH = "length"
+    REMAINING = "remaining"
+    PROGRESS = "progress"
+    ADDED = "added"
+    UPDATED = "updated"
+    SEEN = "seen"
+    ACCESSED = "accessed"
+    PUBLISHED = "published"
+
+
+# Natural direction when no sign is given: what you most likely mean.
+_DESCENDING_BY_DEFAULT = frozenset(
+    {
+        SortField.PRIORITY,
+        SortField.PROGRESS,
+        SortField.ADDED,
+        SortField.UPDATED,
+        SortField.SEEN,
+        SortField.ACCESSED,
+        SortField.PUBLISHED,
+    }
+)
+
+
+@dataclass(frozen=True, slots=True)
+class SortSpec:
+    field: SortField
+    descending: bool
+
+    @classmethod
+    def natural(cls, field: SortField) -> SortSpec:
+        return cls(field, field in _DESCENDING_BY_DEFAULT)
+
+    @classmethod
+    def parse(cls, token: str | None) -> SortSpec | None:
+        """``added`` / ``-added`` / ``+added`` / aliases → spec; anything else → None."""
+        if not token:
+            return None
+        token = token.strip().lower()
+        if token in _ALIASES:
+            return _ALIASES[token]
+        sign, name = (token[0], token[1:]) if token[:1] in "+-" else ("", token)
+        if name not in SortField._value2member_map_:
+            return None
+        field = SortField(name)
+        if sign:
+            return cls(field, sign == "-")
+        return cls.natural(field)
+
+    @property
+    def token(self) -> str:
+        natural = self.field in _DESCENDING_BY_DEFAULT
+        if self.descending == natural:
+            return self.field.value
+        return ("-" if self.descending else "+") + self.field.value
+
+    def toggled(self) -> SortSpec:
+        return SortSpec(self.field, not self.descending)
+
+
+_ALIASES = {
+    "recent": SortSpec(SortField.SEEN, True),
+    "oldest": SortSpec(SortField.ADDED, False),
+    "newest": SortSpec(SortField.ADDED, True),
+}
+
+RELEVANCE = SortSpec(SortField.RELEVANCE, False)
+RECENT = _ALIASES["recent"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -34,17 +107,20 @@ class ItemQuery:
     tags: tuple[str, ...] = ()
     statuses: tuple[ItemStatus, ...] = ()
     kinds: tuple[ItemKind, ...] = ()
+    sites: tuple[str, ...] = ()
     is_open: bool | None = None
     min_priority: int | None = None
-    sort: Sort | None = None  # None → relevance with terms, recent without
+    sort: SortSpec | None = None  # None → relevance with terms, recent without
 
     @property
-    def effective_sort(self) -> Sort:
-        if self.sort is not None:
+    def effective_sort(self) -> SortSpec:
+        if self.sort is not None and not (
+            self.sort.field is SortField.RELEVANCE and not self.terms
+        ):
             return self.sort
-        return Sort.RELEVANCE if self.terms else Sort.RECENT
+        return RELEVANCE if self.terms else RECENT
 
-    def with_sort(self, sort: Sort | None) -> ItemQuery:
+    def with_sort(self, sort: SortSpec | None) -> ItemQuery:
         return replace(self, sort=sort) if sort else self
 
 
@@ -53,9 +129,10 @@ def parse_query(text: str) -> ItemQuery:
     tags: list[str] = []
     statuses: list[ItemStatus] = []
     kinds: list[ItemKind] = []
+    sites: list[str] = []
     is_open: bool | None = None
     min_priority: int | None = None
-    sort: Sort | None = None
+    sort: SortSpec | None = None
 
     for token in text.split():
         lowered = token.lower()
@@ -76,11 +153,14 @@ def parse_query(text: str) -> ItemQuery:
             if key == "kind" and value in ItemKind._value2member_map_:
                 kinds.append(ItemKind(value))
                 continue
+            if key == "site" and "." in value and "/" not in value:
+                sites.append(value.removeprefix("www."))
+                continue
             if key in ("p", "priority") and value.isdigit():
                 min_priority = min(3, int(value))
                 continue
-            if key == "sort" and value in Sort._value2member_map_:
-                sort = Sort(value)
+            if key == "sort" and (spec := SortSpec.parse(value)) is not None:
+                sort = spec
                 continue
         terms.append(token)
 
@@ -89,6 +169,7 @@ def parse_query(text: str) -> ItemQuery:
         tags=tuple(dict.fromkeys(tags)),
         statuses=tuple(dict.fromkeys(statuses)),
         kinds=tuple(dict.fromkeys(kinds)),
+        sites=tuple(dict.fromkeys(sites)),
         is_open=is_open,
         min_priority=min_priority,
         sort=sort,

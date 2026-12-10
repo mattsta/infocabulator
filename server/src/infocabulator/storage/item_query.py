@@ -9,7 +9,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 
 from ..domain.models import Item
-from ..domain.query import ItemQuery, Sort
+from ..domain.query import ItemQuery, SortField
 from .database import Database, placeholders
 from .items import _COLUMNS, _from_row
 
@@ -18,12 +18,24 @@ _OPEN = (
     "WHERE p.item_key = i.key AND w.is_open = 1)"
 )
 
-_ORDER = {
-    Sort.RECENT: "i.last_seen_at DESC, i.added_at DESC",
-    Sort.ADDED: "i.added_at DESC",
-    Sort.OLDEST: "i.added_at ASC",
-    Sort.PRIORITY: "i.priority DESC, i.added_at ASC",
-    Sort.LENGTH: "i.duration_sec IS NULL, i.duration_sec ASC",
+# SQL expression per sortable field. NULLs always sort last, whatever the direction.
+_SORT_EXPR = {
+    SortField.TITLE: "lower(coalesce(i.title, i.url))",
+    SortField.SITE: "host(i.url)",
+    SortField.CHANNEL: "lower(i.channel)",
+    SortField.STATUS: (
+        "CASE i.status WHEN 'inbox' THEN 0 WHEN 'queued' THEN 1 WHEN 'watching' THEN 2 "
+        "WHEN 'done' THEN 3 ELSE 4 END"
+    ),
+    SortField.PRIORITY: "i.priority",
+    SortField.LENGTH: "i.duration_sec",
+    SortField.REMAINING: "i.duration_sec - coalesce(i.progress_sec, 0)",
+    SortField.PROGRESS: "CAST(i.progress_sec AS REAL) / nullif(i.duration_sec, 0)",
+    SortField.ADDED: "i.added_at",
+    SortField.UPDATED: "i.updated_at",
+    SortField.SEEN: "i.last_seen_at",
+    SortField.ACCESSED: "(SELECT max(p.last_accessed) FROM placements p WHERE p.item_key = i.key)",
+    SortField.PUBLISHED: "i.published_at",
 }
 
 
@@ -32,7 +44,11 @@ class ItemFinder:
         self._db = db
 
     def find(
-        self, query: ItemQuery, limit: int, ranked_keys: Sequence[str] | None = None
+        self,
+        query: ItemQuery,
+        limit: int,
+        ranked_keys: Sequence[str] | None = None,
+        offset: int = 0,
     ) -> list[Item]:
         """Items matching the structured filters.
 
@@ -41,6 +57,28 @@ class ItemFinder:
         """
         if ranked_keys is not None and not ranked_keys:
             return []
+        where, params = self._where(query, ranked_keys)
+        sort = query.effective_sort
+        sql = f"SELECT {_columns_prefixed(_COLUMNS)} FROM items i WHERE {where}"
+        if sort.field is SortField.RELEVANCE and ranked_keys is not None:
+            rows = self._db.query(sql, params)
+            rank = {key: n for n, key in enumerate(ranked_keys)}
+            items = sorted((_from_row(r) for r in rows), key=lambda item: rank[item.key])
+            return items[offset : offset + limit]
+
+        expr = _SORT_EXPR.get(sort.field, _SORT_EXPR[SortField.SEEN])
+        direction = "DESC" if sort.descending else "ASC"
+        sql += f" ORDER BY ({expr}) IS NULL, ({expr}) {direction}, i.added_at DESC LIMIT ? OFFSET ?"
+        return [_from_row(r) for r in self._db.query(sql, [*params, limit, offset])]
+
+    def count(self, query: ItemQuery, ranked_keys: Sequence[str] | None = None) -> int:
+        if ranked_keys is not None and not ranked_keys:
+            return 0
+        where, params = self._where(query, ranked_keys)
+        return self._db.scalar(f"SELECT count(*) FROM items i WHERE {where}", params)
+
+    @staticmethod
+    def _where(query: ItemQuery, ranked_keys: Sequence[str] | None) -> tuple[str, list[object]]:
         clauses = ["i.kind != 'internal'"]
         params: list[object] = []
         if ranked_keys is not None:
@@ -52,6 +90,11 @@ class ItemFinder:
         if query.kinds:
             clauses.append(f"i.kind IN ({placeholders(len(query.kinds))})")
             params.extend(k.value for k in query.kinds)
+        if query.sites:
+            ors = " OR ".join("(host(i.url) = ? OR host(i.url) LIKE ?)" for _ in query.sites)
+            clauses.append(f"({ors})")
+            for site in query.sites:
+                params.extend([site, "%." + site])
         if query.min_priority is not None:
             clauses.append("i.priority >= ?")
             params.append(query.min_priority)
@@ -63,24 +106,7 @@ class ItemFinder:
             params.extend([tag, len(tag) + 1, tag + "/"])
         if query.is_open is not None:
             clauses.append(_OPEN if query.is_open else f"NOT {_OPEN}")
-
-        sort = query.effective_sort
-        relevance = sort is Sort.RELEVANCE and ranked_keys is not None
-        order = "" if relevance else f" ORDER BY {_ORDER.get(sort, _ORDER[Sort.RECENT])}"
-        sql = (
-            f"SELECT {_columns_prefixed(_COLUMNS)} FROM items i "
-            f"WHERE {' AND '.join(clauses)}{order}"
-        )
-        if not relevance:
-            sql += " LIMIT ?"
-            params.append(limit)
-        rows = self._db.query(sql, params)
-        items = [_from_row(r) for r in rows]
-        if relevance:
-            rank = {key: i for i, key in enumerate(ranked_keys)}
-            items.sort(key=lambda item: rank[item.key])
-            items = items[:limit]
-        return items
+        return " AND ".join(clauses), params
 
 
 def _columns_prefixed(columns: str) -> str:

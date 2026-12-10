@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 
 from .. import __version__
 from ..domain.models import ItemStatus
-from ..domain.query import Sort, parse_query
+from ..domain.query import SortSpec, parse_query
 from ..interchange.archive import Archive
 from ..interchange.exporter import build_archive
 from ..interchange.importer import ImportMode, ImportReport, import_archive
@@ -60,10 +60,13 @@ def search(
     request: Request,
     q: str = "",
     limit: Annotated[int, Query(ge=1, le=500)] = 50,
-    sort: Sort | None = None,
+    sort: str | None = None,
 ) -> list[HitOut]:
-    """``q`` uses the query language: terms, #tag, is:queued, is:open, kind:, p:, sort:."""
-    hits = container_of(request).search.search(q, limit, sort=sort)
+    """``q`` uses the query language (terms, #tag, is:, kind:, site:, p:, sort:).
+
+    ``sort`` overrides any sort in ``q``: a field, optionally signed (``-added``).
+    """
+    hits = container_of(request).search.search(q, limit, sort=SortSpec.parse(sort))
     return [HitOut.of(hit) for hit in hits]
 
 

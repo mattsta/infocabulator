@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% block title %}Explore · Infocabulator{% endblock %}
+{% macro node_view(node, depth, size) %}
+  {% set kids = node.sorted_children %}
+  {% set biggest = (kids|map(attribute='count')|max if size == 'count' else kids|map(attribute='total_duration')|max) if kids else 0 %}
+  {% for child in kids %}
+  <details class="node" {{ 'open' if depth == 0 and kids|length <= 12 }}>
+    <summary>
+      <span class="bar"><span style="width: {{ ((child.size(size) / biggest * 100) if biggest else 0)|round(1) }}%"></span></span>
+      <span class="name">{{ child.name }}</span>
+      <span class="muted small">{{ child.count }} item{{ '' if child.count == 1 else 's' }}{% if child.total_duration %} · {{ child.total_duration|duration }}{% endif %}{% if child.open_count %} · {{ child.open_count }} open{% endif %}</span>
+      {% if by == 'tag' and child.name != '(untagged)' %}<a class="small" href="{{ query_url('/ui', q=(q ~ ' #' ~ child.path|join('/'))|trim) }}">list</a>{% endif %}
+      {% if by == 'site' and depth == 0 and child.name.count('.') %}<a class="small" href="{{ query_url('/ui', q=(q ~ ' site:' ~ child.name)|trim) }}">list</a>{% endif %}
+    </summary>
+    <div class="children">
+      {{ node_view(child, depth + 1, size) }}
+      {% if child.hits %}
+      <ul class="leaf">
+        {% for hit in child.hits[:50] %}
+          <li class="{{ 'open' if hit.is_open else 'closed' }}">
+            <a href="{{ hit.item.url|href }}" target="_blank" rel="noopener noreferrer">{{ hit.item.display_title }}</a>
+            <a class="edit" href="{{ query_url('/ui/item', key=hit.item.key) }}">✎</a>
+            <span class="muted small">{{ hit.item.duration_sec|duration }}{% if hit.item.status != 'inbox' %} · {{ hit.item.status }}{% endif %}</span>
+          </li>
+        {% endfor %}
+        {% if child.hits|length > 50 %}<li class="muted small">… {{ child.hits|length - 50 }} more</li>{% endif %}
+      </ul>
+      {% endif %}
+    </div>
+  </details>
+  {% endfor %}
+{% endmacro %}
+{% block content %}
+<form class="search" method="get" action="/ui/explore">
+  <input type="search" name="q" value="{{ q }}" placeholder="Optional filter, e.g. is:open kind:video #learn">
+  <select name="by" title="Arrange by">
+    {% for key, label in dimensions.items() %}<option value="{{ key.value }}" {{ 'selected' if key.value == by }}>{{ label }}</option>{% endfor %}
+  </select>
+  <select name="size" title="Bar size">
+    <option value="count" {{ 'selected' if size == 'count' }}>bars: item count</option>
+    <option value="length" {{ 'selected' if size == 'length' }}>bars: total length</option>
+  </select>
+  <button type="submit">Explore</button>
+</form>
+<p class="muted">{{ tree.root.count }} items{% if tree.root.total_duration %} · {{ tree.root.total_duration|duration }} known length{% endif %} · {{ tree.root.open_count }} open{% if tree.truncated %} · <span class="warn">showing the first 5000 — narrow the filter</span>{% endif %}</p>
+{% if tree.root.children %}
+  <div class="tree">{{ node_view(tree.root, 0, size) }}</div>
+{% else %}
+  <p class="empty">Nothing to arrange.</p>
+{% endif %}
+{% endblock %}

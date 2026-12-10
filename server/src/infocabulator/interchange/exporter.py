@@ -28,7 +28,9 @@ def build_archive(store: Store, clock: Clock = utcnow) -> Archive:
         ],
         items=[_item(i, tags_by_item.get(i.key, ())) for i in items],
         views=[
-            ArchiveView(name=v.name, query=v.query, description=v.description)
+            ArchiveView(
+                name=v.name, query=v.query, description=v.description, columns=list(v.columns)
+            )
             for v in store.views.all()
         ],
         agents=[

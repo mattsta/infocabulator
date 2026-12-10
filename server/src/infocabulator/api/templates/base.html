@@ -12,6 +12,7 @@
     <a class="brand" href="/ui">Infocabulator</a>
     <nav>
       <a href="/ui">Library</a>
+      <a href="/ui/explore">Explore</a>
       <a href="/ui/triage">Triage</a>
       <a href="/ui/tags">Tags</a>
       <a href="/ui/sessions">Sessions</a>
@@ -29,7 +30,7 @@
   {% if views %}
   <nav class="views">
     <span class="muted">Views:</span>
-    {% for v in views %}<a href="{{ query_url('/ui', q=v.query) }}" title="{{ v.query }}">{{ v.name }}</a>{% endfor %}
+    {% for v in views %}<a href="{{ query_url('/ui', q=v.query, cols=v.columns|join(',')) }}" title="{{ v.query }}">{{ v.name }}</a>{% endfor %}
   </nav>
   {% endif %}
   {% if msg %}<p class="flash">{{ msg }}</p>{% endif %}
