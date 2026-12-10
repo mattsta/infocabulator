@@ -87,6 +87,11 @@ including unloaded tabs after a browser restart — and one click jumps to it.
 
 ### Backlog (discovered during M1)
 - Window naming is stored and exported but has no UI until M3.
+- Server auto-start (macOS launchd agent via `infocab install-service`).
+- If the extension's storage is wiped, it gets a new `agent_id`; the old agent's
+  windows stay marked open forever. Mark an agent's windows closed when it hasn't
+  sent a snapshot for N minutes, or offer "merge agents".
+- Permanent extension install path (unlisted AMO signing) documented but not set up.
 
 ---
 

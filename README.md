@@ -24,7 +24,7 @@ make token          # prints the auth token + a dashboard login link
 make ext-run        # launches a throwaway Firefox profile with the extension loaded
 ```
 
-Then open the extension's options (about:addons → Infocabulator → Preferences),
+Then open the extension's options (about:addons → Infocabulator → Options),
 paste the token, and open the sidebar with **Alt+Shift+K**.
 
 To load into your real profile instead: `about:debugging` → *This Firefox* →
@@ -34,6 +34,7 @@ To load into your real profile instead: `about:debugging` → *This Firefox* →
 
 | Path | What lives there |
 |---|---|
+| `docs/runbook.md` | **How to run it**: server, extension install, configuration, defaults, troubleshooting |
 | `docs/roadmap.md` | **Project management source of truth** — milestones, goals, task checklists, status |
 | `docs/architecture.md` | System design, module responsibilities, data model, flows |
 | `docs/protocol.md` | Extension ⇄ server wire protocol |
