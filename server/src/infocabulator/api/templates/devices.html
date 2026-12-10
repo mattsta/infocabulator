@@ -12,8 +12,8 @@ revocable token. Your main token only works on this machine itself.</p>
   <pre>{{ new_token }}</pre>
   <ol>
     <li>On that machine, open the Infocabulator extension options.</li>
-    <li>Server URL: this hub's address as seen from there, e.g. <code>{{ 'https' if settings.tls else 'http' }}://&lt;this-machine&gt;:{{ settings.port }}</code></li>
-    <li>Token: the value above. Machine name: e.g. “{{ new_name }}”. Save &amp; connect (allow the permission prompt).</li>
+    <li>Server URL: this hub's address as seen from there — <code>{{ 'https' if settings.tls else 'http' }}://&lt;this-machine&gt;:{{ settings.port }}</code></li>
+    <li>Token: the value above. Machine name: “{{ new_name }}”. Save &amp; connect (allow the permission prompt).</li>
     <li>Dashboard there: <code>…/ui/login?token=&lt;token&gt;</code></li>
   </ol>
 </section>
@@ -29,7 +29,7 @@ Configure TLS (<code>INFOCAB_TLS_CERT</code>/<code>INFOCAB_TLS_KEY</code>) or us
 
 {% if is_owner %}
 <form class="row" method="post" action="/ui/devices/pair">
-  <input name="name" placeholder="Device name, e.g. Studio Mac" required>
+  <input name="name" placeholder="Device name" required>
   <button type="submit">Pair a device</button>
 </form>
 {% else %}

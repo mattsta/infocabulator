@@ -233,7 +233,7 @@ def test_dashboard_stash_flow(client, container):
         assert "Xylophones" in response.text
         # The library shows where it went.
         assert "⧉ Later" in client.get("/ui", params={"q": "is:stashed"}).text
-        assert "Declutter the open tabs" in client.get("/ui", params={"q": "xylo"}).text
+        assert "Act on the open tabs matching" in client.get("/ui", params={"q": "xylo"}).text
         # Restore it as a window.
         stash_id = container.store.stashes.by_name("Later").id
         command, response = call_while_browser_answers(

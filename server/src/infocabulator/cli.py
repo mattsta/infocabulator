@@ -28,7 +28,7 @@ def main(argv: list[str] | None = None) -> int:
     imp.add_argument("--mode", choices=["merge", "replace"], default="merge")
 
     pair = sub.add_parser("pair", help="pair another machine's browser; prints its token once")
-    pair.add_argument("name", help='device name, e.g. "Studio Mac"')
+    pair.add_argument("name", help="device name")
 
     sub.add_parser("devices", help="list paired devices")
 

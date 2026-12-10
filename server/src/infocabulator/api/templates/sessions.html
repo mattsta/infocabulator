@@ -19,56 +19,61 @@
         · first seen {{ (agent.first_seen_at or agent.last_seen_at).strftime('%Y-%m-%d') }} · id {{ agent.agent_id[:8] }}</small>
     </h2>
     {% for w in entry.windows %}
-      <details class="window" {% if w.window.focused %}open{% endif %}>
-        <summary>
-          <strong>{{ w.window.label }}</strong>
-          {% if w.window.purpose %}<em>{{ w.window.purpose }}</em>{% endif %}
-          <span class="muted">{{ w.tabs|length }} tabs{% if not w.window.is_open %} · closed{% endif %}</span>
-        </summary>
-        <form class="row" method="post" action="/ui/windows/name">
-          <input type="hidden" name="agent_id" value="{{ agent.agent_id }}">
-          <input type="hidden" name="window_uid" value="{{ w.window.window_uid }}">
-          <input name="name" value="{{ w.window.name }}" placeholder="Name, e.g. Rust deep-dive">
-          <input name="purpose" value="{{ w.window.purpose }}" placeholder="Purpose (optional)" size="32">
-          <button type="submit">Name window</button>
-        </form>
-        {% if w.window.is_open and w.tabs %}
-        <form class="inline" method="post" action="/ui/stash/window">
-          <input type="hidden" name="agent_id" value="{{ agent.agent_id }}"><input type="hidden" name="window_uid" value="{{ w.window.window_uid }}">
-          <button type="submit" title="Save every tab in a stash named after this window, then close it">Stash window</button>
-        </form>
-        {% endif %}
-        {% if not w.window.is_open %}
-        <form class="inline" method="post" action="/ui/windows/forget">
-          <input type="hidden" name="agent_id" value="{{ agent.agent_id }}"><input type="hidden" name="window_uid" value="{{ w.window.window_uid }}">
-          <button type="submit" class="danger">Forget layout</button>
-        </form>
-        {% endif %}
-        {% if w.tabs and (agents_all|length > 1 or not w.window.is_open) %}
-        <form class="row" method="post" action="/ui/windows/send">
-          <input type="hidden" name="from_agent" value="{{ agent.agent_id }}">
-          <input type="hidden" name="window_uid" value="{{ w.window.window_uid }}">
-          <label>{{ 'Restore this window in' if not w.window.is_open else 'Send this window to' }}
-            <select name="to_agent">
-              {% for a in agents_all if a.agent_id != agent.agent_id or not w.window.is_open %}<option value="{{ a.agent_id }}">{{ a.display_name }}{{ '' if a.agent_id in connected else ' (offline — queued)' }}</option>{% endfor %}
-            </select>
-          </label>
-          {% if w.window.is_open %}<label class="check"><input type="checkbox" name="close_source" value="true"> close it here</label>{% endif %}
-          <button type="submit">{{ 'Restore' if not w.window.is_open else 'Send window' }}</button>
-        </form>
-        {% endif %}
-        <ol class="tabs">
-          {% for t in w.tabs %}
-            <li class="{{ 'discarded' if t.placement.discarded else '' }}">
-              {% if w.window.is_open and agent.agent_id in connected %}
-                {% with agent_id=agent.agent_id, tab_uid=t.placement.tab_uid, label='↗' %}{% include "_jump.html" %}{% endwith %}
-              {% endif %}
-              <a href="{{ t.placement.url|href }}" target="_blank" rel="noopener noreferrer">{{ t.title }}</a>
-              {% if t.item and t.item.channel %}<span class="muted">— {{ t.item.channel }}</span>{% endif %}
-            </li>
-          {% endfor %}
-        </ol>
-      </details>
+      {% set win = w.window %}
+      <div class="win{{ ' closed' if not win.is_open }}">
+        <div class="win-head">
+          <span class="win-title">
+            <strong>{{ win.label }}</strong>
+            {% if win.purpose %}<em>{{ win.purpose }}</em>{% endif %}
+            <span class="muted">{{ w.tabs|length }} tab{{ '' if w.tabs|length == 1 else 's' }}{% if not win.is_open %} · closed{% elif win.focused %} · focused{% endif %}</span>
+          </span>
+          <span class="win-actions">
+            {% if win.is_open and w.tabs %}
+            <form class="inline" method="post" action="/ui/stash/window">
+              <input type="hidden" name="agent_id" value="{{ agent.agent_id }}"><input type="hidden" name="window_uid" value="{{ win.window_uid }}">
+              <button type="submit" title="Save every tab in a stash named after this window, then close the window">Stash window</button>
+            </form>
+            {% endif %}
+            {% if w.tabs and (agents_all|length > 1 or not win.is_open) %}
+            <form class="inline" method="post" action="/ui/windows/send">
+              <input type="hidden" name="from_agent" value="{{ agent.agent_id }}"><input type="hidden" name="window_uid" value="{{ win.window_uid }}">
+              <select name="to_agent" title="{{ 'Restore in' if not win.is_open else 'Send to' }}">
+                {% for a in agents_all if a.agent_id != agent.agent_id or not win.is_open %}<option value="{{ a.agent_id }}">{{ a.short_name }}{{ '' if a.agent_id in connected else ' (offline)' }}</option>{% endfor %}
+              </select>
+              {% if win.is_open %}<label class="check" title="Close the window here after sending"><input type="checkbox" name="close_source" value="true"> move</label>{% endif %}
+              <button type="submit">{{ 'Restore' if not win.is_open else 'Send' }}</button>
+            </form>
+            {% endif %}
+            {% if not win.is_open %}
+            <form class="inline" method="post" action="/ui/windows/forget">
+              <input type="hidden" name="agent_id" value="{{ agent.agent_id }}"><input type="hidden" name="window_uid" value="{{ win.window_uid }}">
+              <button type="submit" class="danger">Forget</button>
+            </form>
+            {% endif %}
+          </span>
+        </div>
+        <details class="win-body" {% if win.focused %}open{% endif %}>
+          <summary class="muted small">Tabs · rename</summary>
+          <form class="row" method="post" action="/ui/windows/name">
+            <input type="hidden" name="agent_id" value="{{ agent.agent_id }}">
+            <input type="hidden" name="window_uid" value="{{ win.window_uid }}">
+            <input name="name" value="{{ win.name }}" placeholder="Name">
+            <input name="purpose" value="{{ win.purpose }}" placeholder="Purpose" size="32">
+            <button type="submit">Save name</button>
+          </form>
+          <ol class="tabs">
+            {% for t in w.tabs %}
+              <li class="{{ 'discarded' if t.placement.discarded else '' }}">
+                {% if win.is_open and agent.agent_id in connected %}
+                  {% with agent_id=agent.agent_id, tab_uid=t.placement.tab_uid, label='↗' %}{% include "_jump.html" %}{% endwith %}
+                {% endif %}
+                <a href="{{ t.placement.url|href }}" target="_blank" rel="noopener noreferrer">{{ t.title }}</a>
+                {% if t.item and t.item.channel %}<span class="muted">— {{ t.item.channel }}</span>{% endif %}
+              </li>
+            {% endfor %}
+          </ol>
+        </details>
+      </div>
     {% else %}
       <p class="empty">No {{ '' if closed else 'open ' }}windows.</p>
     {% endfor %}

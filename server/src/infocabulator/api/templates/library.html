@@ -2,10 +2,11 @@
 {% block content %}
 <form class="search" method="get" action="/ui">
   <input type="search" name="q" value="{{ q }}" autofocus
-         placeholder="Search…  e.g.  rust #learn is:queued is:open site:youtube.com p:2 sort:-added">
+         placeholder="Search">
   <input type="hidden" name="cols" value="{{ cols }}">
   <button type="submit">Search</button>
 </form>
+<p class="syntax muted small">Filters: <code>#tag</code> <code>is:queued</code> <code>is:open</code> <code>is:stashed</code> <code>kind:video</code> <code>site:</code> <code>on:</code> <code>idle:30d</code> <code>p:2</code> <code>sort:-added</code></p>
 
 <div class="resultbar">
   <span>{{ page.total }} match{{ '' if page.total == 1 else 'es' }}
@@ -33,15 +34,15 @@
 </div>
 
 {% if q and connected and page.hits %}
-<details class="tools">
-  <summary>Declutter the open tabs matching this search…</summary>
+<section class="panel">
+  <h3>Act on the open tabs matching this search</h3>
   {% for agent_id in connected %}{% set a = (agents_all|selectattr('agent_id', 'equalto', agent_id)|first) %}
   <div class="row declutter">
     <strong>{{ a.display_name if a else agent_id[:8] }}</strong>
     <form class="inline" method="post" action="/ui/stash/matching">
       <input type="hidden" name="agent_id" value="{{ agent_id }}"><input type="hidden" name="query" value="{{ q }}">
       <input type="hidden" name="back" value="{{ query_url('/ui', q=q, sort=sort, cols=cols) }}">
-      <input name="into" placeholder="stash name (default: Loose tabs)" size="22">
+      <input name="into" placeholder="Stash name (default: Loose tabs)" size="30">
       <button type="submit" title="Save them in a stash, then close them">Stash &amp; close</button>
     </form>
     {% for op, label, hint in [('unload', 'Unload', 'Free memory; tabs stay in place'), ('gather', 'Gather into one window', 'Move them into a new window')] %}
@@ -54,8 +55,10 @@
     {% endfor %}
   </div>
   {% endfor %}
-  <p class="muted small">Tip: <code>idle:30d is:open</code> finds tabs you haven't looked at in a month.</p>
-</details>
+  <p class="muted small"><code>idle:30d is:open</code> finds tabs you haven't looked at in a month.</p>
+</section>
+{% elif connected and not q %}
+<p class="muted small">Search to stash, unload or gather the matching tabs.</p>
 {% endif %}
 
 {% if q or sort %}
@@ -64,7 +67,7 @@
   <form class="row" method="post" action="/ui/views">
     <input type="hidden" name="query" value="{{ q }}{% if sort %} sort:{{ sort }}{% endif %}">
     <input type="hidden" name="cols" value="{{ cols }}">
-    <input name="name" placeholder="View name, e.g. Oldest open tabs" required>
+    <input name="name" placeholder="View name" required>
     <button type="submit">Save view</button>
   </form>
   {% for agent_id in group_agents %}

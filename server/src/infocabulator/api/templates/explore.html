@@ -32,7 +32,7 @@
 {% endmacro %}
 {% block content %}
 <form class="search" method="get" action="/ui/explore">
-  <input type="search" name="q" value="{{ q }}" placeholder="Optional filter, e.g. is:open kind:video #learn">
+  <input type="search" name="q" value="{{ q }}" placeholder="Filter (optional)">
   <select name="by" title="Arrange by">
     {% for key, label in dimensions.items() %}<option value="{{ key.value }}" {{ 'selected' if key.value == by }}>{{ label }}</option>{% endfor %}
   </select>

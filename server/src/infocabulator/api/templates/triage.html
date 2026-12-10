@@ -22,7 +22,7 @@
     <form method="post" action="/ui/triage" class="triage-actions">
       <input type="hidden" name="key" value="{{ item.key }}">
       <input type="hidden" name="skip" value="{{ skip }}">
-      <input name="add_tags" placeholder="tags (optional): learn/rust, music" data-focus-key="t">
+      <input name="add_tags" placeholder="Tags (comma-separated)" data-focus-key="t">
       <div class="buttons">
         <button name="action" value="queued" data-key="q">Queue <kbd>q</kbd></button>
         <button name="action" value="watching" data-key="w">Watching <kbd>w</kbd></button>
