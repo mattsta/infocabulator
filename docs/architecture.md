@@ -126,12 +126,20 @@ Primitives: `activate`, `open`, `set_window_title`, `group_tabs`, `ungroup_tabs`
 Browsers advertise optional features in `hello.capabilities`. The sidebar
 bypasses the server for jumping (it can call tab APIs itself).
 
+### 4.7 Declutter (M5)
+`bridge/declutter.py` *records first, then closes*: tabs become entries of a named
+stash (resume URL, order, source) in one transaction before any `close` command is
+sent, so a failed or offline close never loses anything. Restoring reuses
+`open_window`; the new window inherits the stash name via the command's result data.
+
 ### 4.6 Query language & organizing (M3)
 `domain/query.py` parses `terms #tag is:queued is:open kind:video p:2 sort:length`
 into an `ItemQuery`; `storage/item_query.py` (`ItemFinder`, read-only, joins
 items/tags/placements/windows) applies filters, FTS supplies relevance order.
 Sorting is a `SortSpec` (field + direction) over any column; SQLite gets a
-`host(url)` function so site sorting/filtering stays in SQL. Saved views are named
+`host(url)` function so site sorting/filtering stays in SQL. `ItemFinder` is the
+*only* way to turn a query into items and always applies the free-text part itself
+(a bulk action once ignored it — see roadmap M5). Saved views are named
 query strings plus dashboard columns. `services/explore.py` arranges the same
 search results as trees along a chosen dimension (tag, domain, channel, date,
 status, window). `services/curation.py` holds human edits

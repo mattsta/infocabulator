@@ -541,3 +541,146 @@ def device_revoke(request: Request, name: str = Form(...)) -> Response:
         return _back("/ui/devices", "Only the hub owner, on the hub machine, can revoke devices")
     revoked = container_of(request).auth.revoke(name)
     return _back("/ui/devices", f"Revoked “{name}”" if revoked else f"“{name}” was not active")
+
+
+# --- declutter (M5) ---------------------------------------------------------------------
+
+
+def _stash_msg(report) -> str:
+    if not report.stashed:
+        return "Nothing to stash"
+    msg = f"Stashed {report.stashed} tab(s) in “{report.name}”"
+    closed = report.closed
+    if closed is None:
+        return msg
+    if closed.queued:
+        return msg + " — tabs close when that browser reconnects"
+    return msg if closed.ok else msg + f" (tabs not closed: {closed.error})"
+
+
+@router.get("/stash", response_class=HTMLResponse)
+def stash_page(request: Request) -> Response:
+    if not is_authorized(request):
+        return _locked(request)
+    c = container_of(request)
+    stashes = c.store.stashes.all()
+    keys = [e.item_key for s in stashes for e in s.entries]
+    items = c.store.items.get_many(keys)
+    totals = {
+        s.id: sum(items[e.item_key].duration_sec or 0 for e in s.entries if e.item_key in items)
+        for s in stashes
+    }
+    return _page(request, "stash.html", stashes=stashes, items=items, totals=totals)
+
+
+@router.post("/stash/tabs")
+async def stash_tabs(
+    request: Request,
+    agent_id: str = Form(...),
+    tab_uid: str = Form(...),
+    into: str = Form(""),
+    back: str = Form("/ui"),
+) -> Response:
+    if not is_authorized(request):
+        return _locked(request)
+    report = await container_of(request).declutter.stash_tabs(agent_id, [tab_uid], into=into)
+    return _back(back, _stash_msg(report))
+
+
+@router.post("/stash/window")
+async def stash_window(
+    request: Request, agent_id: str = Form(...), window_uid: str = Form(...)
+) -> Response:
+    if not is_authorized(request):
+        return _locked(request)
+    report = await container_of(request).declutter.stash_window(agent_id, window_uid)
+    return _back("/ui/sessions", _stash_msg(report))
+
+
+@router.post("/stash/matching")
+async def stash_matching(
+    request: Request,
+    agent_id: str = Form(...),
+    query: str = Form(...),
+    into: str = Form(""),
+    back: str = Form("/ui"),
+) -> Response:
+    if not is_authorized(request):
+        return _locked(request)
+    report = await container_of(request).declutter.stash_matching(
+        agent_id, parse_query(query), into
+    )
+    return _back(back, _stash_msg(report))
+
+
+@router.post("/stash/restore")
+async def stash_restore(
+    request: Request,
+    stash_id: int = Form(...),
+    to_agent: str = Form(...),
+    item_key: str = Form(""),
+    keep: bool = Form(False),
+) -> Response:
+    if not is_authorized(request):
+        return _locked(request)
+    declutter = container_of(request).declutter
+    if item_key:
+        outcome = await declutter.restore_item(stash_id, item_key, to_agent)
+    else:
+        outcome = await declutter.restore(stash_id, to_agent, keep=keep)
+    if outcome.queued:
+        return _back("/ui/stash", "Restore queued until that browser reconnects")
+    return _back("/ui/stash", "Restored" if outcome.ok else f"Not restored: {outcome.error}")
+
+
+@router.post("/stash/delete")
+def stash_delete(request: Request, stash_id: int = Form(...)) -> Response:
+    if not is_authorized(request):
+        return _locked(request)
+    container_of(request).store.stashes.delete(stash_id)
+    return _back("/ui/stash", "Stash forgotten (its items stay in the library)")
+
+
+@router.post("/bulk")
+async def bulk(
+    request: Request,
+    agent_id: str = Form(...),
+    query: str = Form(...),
+    op: str = Form(...),
+    name: str = Form(""),
+    back: str = Form("/ui"),
+) -> Response:
+    if not is_authorized(request):
+        return _locked(request)
+    declutter = container_of(request).declutter
+    if op == "unload":
+        n, outcome = await declutter.unload_matching(agent_id, parse_query(query))
+        verb = f"Unloaded {n} tab(s)"
+    elif op == "gather":
+        n, outcome = await declutter.gather_matching(agent_id, parse_query(query), name)
+        verb = f"Gathered {n} tab(s) into one window"
+    else:
+        return _back(back, f"Unknown action {op}")
+    if outcome.queued:
+        return _back(back, f"{verb}: queued until that browser reconnects")
+    return _back(back, verb if outcome.ok else f"Not done: {outcome.error}")
+
+
+@router.post("/windows/forget")
+def window_forget(
+    request: Request,
+    agent_id: str = Form(""),
+    window_uid: str = Form(""),
+    older_than: str = Form(""),
+) -> Response:
+    if not is_authorized(request):
+        return _locked(request)
+    declutter = container_of(request).declutter
+    if older_than.isdigit():
+        n = declutter.forget_closed_windows(int(older_than))
+        return _back("/ui/sessions?closed=1", f"Forgot {n} closed window layout(s)")
+    ok = declutter.forget_window(agent_id, window_uid)
+    return _back(
+        "/ui/sessions?closed=1",
+        "Window layout forgotten" if ok else "Only closed windows can be forgotten",
+    )

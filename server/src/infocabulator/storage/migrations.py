@@ -159,4 +159,25 @@ MIGRATIONS: list[str] = [
     );
     CREATE INDEX outbox_agent ON outbox(agent_id, created_at);
     """,
+    # 7 — M5: stashes (named collections of closed tabs, restorable anywhere)
+    """
+    CREATE TABLE stashes (
+        id         INTEGER PRIMARY KEY,
+        name       TEXT NOT NULL UNIQUE,
+        purpose    TEXT NOT NULL DEFAULT '',
+        source     TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+    );
+    CREATE TABLE stash_items (
+        stash_id   INTEGER NOT NULL REFERENCES stashes(id) ON DELETE CASCADE,
+        item_key   TEXT NOT NULL REFERENCES items(key) ON DELETE CASCADE,
+        idx        INTEGER NOT NULL,
+        url        TEXT NOT NULL,
+        pinned     INTEGER NOT NULL DEFAULT 0,
+        stashed_at TEXT NOT NULL,
+        PRIMARY KEY (stash_id, item_key)
+    );
+    CREATE INDEX stash_items_item ON stash_items(item_key);
+    """,
 ]

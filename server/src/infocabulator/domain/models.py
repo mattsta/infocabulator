@@ -365,3 +365,29 @@ class SavedView:
     updated_at: datetime
     description: str = ""
     columns: tuple[str, ...] = ()  # dashboard columns; empty = the default set
+
+
+@dataclass(frozen=True, slots=True)
+class StashEntry:
+    item_key: str
+    index: int
+    url: str  # where it was (resume position included for videos)
+    stashed_at: datetime
+    pinned: bool = False
+
+
+@dataclass(frozen=True, slots=True)
+class Stash:
+    """A named collection of closed tabs, restorable as a window in any browser (M5)."""
+
+    id: int
+    name: str
+    created_at: datetime
+    updated_at: datetime
+    purpose: str = ""
+    source: str = ""  # e.g. "Studio Mac › Rust deep-dive"
+    entries: tuple[StashEntry, ...] = ()
+
+    @property
+    def size(self) -> int:
+        return len(self.entries)

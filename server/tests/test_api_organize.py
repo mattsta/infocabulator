@@ -1,6 +1,6 @@
 import json
 
-from conftest import HELLO, SNAPSHOT, auth, barrier, call_while_browser_answers
+from conftest import HELLO, SNAPSHOT, auth, barrier, call_while_browser_answers, window
 
 KEY = "url:https://example.com/x"
 
@@ -185,3 +185,65 @@ def test_login_can_deep_link_but_not_off_site(client, container):
         "/ui/login", params={"token": t, "next": "https://evil.example"}, follow_redirects=False
     )
     assert r.headers["location"] == "/ui"
+
+
+def test_group_by_free_text_only_groups_matching_tabs(container):
+    import asyncio
+
+    from test_declutter import FakeHub
+
+    from infocabulator.bridge.actions import BrowserActions
+    from infocabulator.domain.models import Agent, ObservedTab
+    from infocabulator.domain.query import parse_query
+    from infocabulator.services.session_sync import SessionSync
+
+    SessionSync(container.store).apply_snapshot(
+        Agent("a", container.clock()),
+        [
+            window(
+                "w",
+                ObservedTab("t1", 0, "https://ex.com/rust", "Rust book"),
+                ObservedTab("t2", 1, "https://ex.com/go", "Go tour"),
+            )
+        ],
+    )
+    hub = FakeHub()
+    hub.capabilities = lambda agent_id: frozenset({"tab_groups"})
+    asyncio.run(BrowserActions(container.store, hub).group_matching("a", parse_query("rust"), "r"))
+    assert hub.sent[-1][1].tab_uids == ["t1"]
+
+
+def test_dashboard_stash_flow(client, container):
+    client.cookies.set("infocab_token", container.auth.token)
+    with client.websocket_connect(f"/ws?token={container.auth.token}") as ws:
+        ws.send_text(json.dumps(HELLO))
+        ws.receive_text()
+        ws.send_text(json.dumps(SNAPSHOT))
+        barrier(ws)
+        # Stash the tab from its item page; the browser receives the close command.
+        command, response = call_while_browser_answers(
+            ws,
+            lambda: client.post(
+                "/ui/stash/tabs",
+                data={"agent_id": "agent-1", "tab_uid": "t1", "into": "Later", "back": "/ui/stash"},
+            ),
+        )
+        assert (command["op"], command["tab_uids"]) == ("close", ["t1"])
+        assert "Stashed 1 tab(s) in “Later”" in response.text
+        assert "Xylophones" in response.text
+        # The library shows where it went.
+        assert "⧉ Later" in client.get("/ui", params={"q": "is:stashed"}).text
+        assert "Declutter the open tabs" in client.get("/ui", params={"q": "xylo"}).text
+        # Restore it as a window.
+        stash_id = container.store.stashes.by_name("Later").id
+        command, response = call_while_browser_answers(
+            ws,
+            lambda: client.post(
+                "/ui/stash/restore", data={"stash_id": stash_id, "to_agent": "agent-1"}
+            ),
+            data={"window_uid": "w9"},
+        )
+        assert (command["op"], command["urls"]) == ("open_window", ["https://example.com/x"])
+        assert "Restored" in response.text
+    assert container.store.stashes.all() == []
+    assert client.get("/ui/sessions", params={"closed": 1}).status_code == 200

@@ -243,6 +243,57 @@ class TabsActionIn(BaseModel):
     op: Literal["close", "discard"]
 
 
+class StashIn(BaseModel):
+    """Stash exactly one of: some tabs, a window, or everything matching a query."""
+
+    agent_id: str
+    tab_uids: list[str] | None = None
+    window_uid: str | None = None
+    query: str | None = None
+    into: str = ""
+
+
+class StashReportOut(BaseModel):
+    stash_id: int | None
+    name: str
+    stashed: int
+    closed: OutcomeOut | None
+
+
+class StashEntryOut(BaseModel):
+    item_key: str
+    url: str
+    pinned: bool
+    stashed_at: datetime
+
+
+class StashOut(BaseModel):
+    id: int
+    name: str
+    purpose: str
+    source: str
+    created_at: datetime
+    updated_at: datetime
+    entries: list[StashEntryOut]
+
+
+class RestoreIn(BaseModel):
+    to_agent: str
+    keep: bool = False
+    item_key: str | None = None  # restore just this item
+
+
+class BulkIn(BaseModel):
+    agent_id: str
+    query: str
+    name: str = ""
+
+
+class BulkOut(BaseModel):
+    tabs: int
+    outcome: OutcomeOut
+
+
 class DeviceOut(BaseModel):
     name: str
     created_at: datetime

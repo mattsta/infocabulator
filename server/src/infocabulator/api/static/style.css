@@ -110,3 +110,6 @@ label.check { display: inline-flex; gap: .3rem; align-items: center; font-weight
 .newtoken pre { background: var(--chip); padding: .6rem; border-radius: 6px; user-select: all; overflow-x: auto; }
 .flash.warn { color: var(--warn); }
 form.row input[name=name] { min-width: 16rem; }
+.badge.stash { color: var(--accent); border-color: var(--accent); text-decoration: none; }
+.row.declutter { align-items: center; }
+.row.declutter strong { min-width: 10rem; }

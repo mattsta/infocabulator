@@ -4,6 +4,12 @@
 <p class="toolbar">
   {% if closed %}<a href="/ui/sessions">Hide closed windows</a>{% else %}<a href="/ui/sessions?closed=1">Show closed windows (last known layouts)</a>{% endif %}
 </p>
+{% if closed %}
+<form class="row" method="post" action="/ui/windows/forget">
+  <label>Forget closed window layouts older than <input name="older_than" value="30" size="3"> days</label>
+  <button type="submit" class="danger">Forget</button>
+</form>
+{% endif %}
 {% for entry in agents %}
   {% set agent = entry.agent %}
   <section class="agent">
@@ -26,17 +32,29 @@
           <input name="purpose" value="{{ w.window.purpose }}" placeholder="Purpose (optional)" size="32">
           <button type="submit">Name window</button>
         </form>
-        {% if agents_all|length > 1 and w.tabs %}
+        {% if w.window.is_open and w.tabs %}
+        <form class="inline" method="post" action="/ui/stash/window">
+          <input type="hidden" name="agent_id" value="{{ agent.agent_id }}"><input type="hidden" name="window_uid" value="{{ w.window.window_uid }}">
+          <button type="submit" title="Save every tab in a stash named after this window, then close it">Stash window</button>
+        </form>
+        {% endif %}
+        {% if not w.window.is_open %}
+        <form class="inline" method="post" action="/ui/windows/forget">
+          <input type="hidden" name="agent_id" value="{{ agent.agent_id }}"><input type="hidden" name="window_uid" value="{{ w.window.window_uid }}">
+          <button type="submit" class="danger">Forget layout</button>
+        </form>
+        {% endif %}
+        {% if w.tabs and (agents_all|length > 1 or not w.window.is_open) %}
         <form class="row" method="post" action="/ui/windows/send">
           <input type="hidden" name="from_agent" value="{{ agent.agent_id }}">
           <input type="hidden" name="window_uid" value="{{ w.window.window_uid }}">
-          <label>Send this window to
+          <label>{{ 'Restore this window in' if not w.window.is_open else 'Send this window to' }}
             <select name="to_agent">
-              {% for a in agents_all if a.agent_id != agent.agent_id %}<option value="{{ a.agent_id }}">{{ a.display_name }}{{ '' if a.agent_id in connected else ' (offline — queued)' }}</option>{% endfor %}
+              {% for a in agents_all if a.agent_id != agent.agent_id or not w.window.is_open %}<option value="{{ a.agent_id }}">{{ a.display_name }}{{ '' if a.agent_id in connected else ' (offline — queued)' }}</option>{% endfor %}
             </select>
           </label>
-          <label class="check"><input type="checkbox" name="close_source" value="true"> close it here</label>
-          <button type="submit">Send window</button>
+          {% if w.window.is_open %}<label class="check"><input type="checkbox" name="close_source" value="true"> close it here</label>{% endif %}
+          <button type="submit">{{ 'Restore' if not w.window.is_open else 'Send window' }}</button>
         </form>
         {% endif %}
         <ol class="tabs">

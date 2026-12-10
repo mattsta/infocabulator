@@ -14,6 +14,7 @@ from ..storage import Store
 class SearchHit:
     item: Item
     placements: tuple[PlacementView, ...]
+    stashes: tuple[tuple[int, str], ...] = ()  # (stash id, name) — M5
 
     @property
     def is_open(self) -> bool:
@@ -52,7 +53,7 @@ class SearchService:
         return self.page(query, limit).hits
 
     def page(self, query: ItemQuery, limit: int = 50, offset: int = 0) -> SearchPage:
-        ranked = self._store.index.search(query.terms, 2000) if query.terms else None
+        ranked = self._store.finder.ranked_keys(query)
         # Open tabs float up only for the two "no explicit order" sorts.
         open_first = (
             offset == 0
@@ -87,10 +88,12 @@ class SearchService:
         keys = [i.key for i in items]
         placements = self._store.sessions.placements_for_items(keys)
         tags = self._store.tags.tags_for(keys)
+        stashes = self._store.stashes.memberships(keys)
         return [
             SearchHit(
                 item=_with_tags(item, tags.get(item.key, ())),
                 placements=tuple(placements.get(item.key, ())),
+                stashes=tuple(stashes.get(item.key, ())),
             )
             for item in items
         ]

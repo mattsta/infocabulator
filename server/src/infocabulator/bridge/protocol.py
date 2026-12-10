@@ -127,6 +127,7 @@ CommandOp = Literal[
     "close",
     "discard",
     "open_window",
+    "move_tabs",
 ]
 
 
@@ -141,6 +142,7 @@ class Command(_Message):
     close             tab_uids                      (M4)
     discard           tab_uids — unload from memory, keep the tab  (M4)
     open_window       urls, title → result data {"window_uid"}     (M4)
+    move_tabs         tab_uids, window_uid (absent = new window) → data {"window_uid"}  (M5)
     """
 
     type: Literal["command"] = "command"

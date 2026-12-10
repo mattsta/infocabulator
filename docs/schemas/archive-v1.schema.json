@@ -229,6 +229,73 @@
       "title": "ArchiveSource",
       "type": "object"
     },
+    "ArchiveStash": {
+      "description": "A named collection of closed tabs (v1.3, M5).",
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "purpose": {
+          "default": "",
+          "title": "Purpose",
+          "type": "string"
+        },
+        "source": {
+          "default": "",
+          "title": "Source",
+          "type": "string"
+        },
+        "created_at": {
+          "format": "date-time",
+          "title": "Created At",
+          "type": "string"
+        },
+        "entries": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ArchiveStashEntry"
+          },
+          "title": "Entries",
+          "type": "array"
+        }
+      },
+      "required": [
+        "name",
+        "created_at"
+      ],
+      "title": "ArchiveStash",
+      "type": "object"
+    },
+    "ArchiveStashEntry": {
+      "properties": {
+        "item_key": {
+          "title": "Item Key",
+          "type": "string"
+        },
+        "url": {
+          "title": "Url",
+          "type": "string"
+        },
+        "pinned": {
+          "default": false,
+          "title": "Pinned",
+          "type": "boolean"
+        },
+        "stashed_at": {
+          "format": "date-time",
+          "title": "Stashed At",
+          "type": "string"
+        }
+      },
+      "required": [
+        "item_key",
+        "url",
+        "stashed_at"
+      ],
+      "title": "ArchiveStashEntry",
+      "type": "object"
+    },
     "ArchiveTab": {
       "properties": {
         "tab_uid": {
@@ -462,6 +529,14 @@
         "$ref": "#/$defs/ArchiveView"
       },
       "title": "Views",
+      "type": "array"
+    },
+    "stashes": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/ArchiveStash"
+      },
+      "title": "Stashes",
       "type": "array"
     }
   },

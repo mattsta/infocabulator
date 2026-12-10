@@ -14,6 +14,7 @@ from .meta import MetaRepository
 from .outbox import OutboxRepository
 from .search_index import SearchIndex
 from .sessions import SessionRepository
+from .stashes import StashRepository
 from .tags import TagRepository
 from .views import ViewRepository
 
@@ -27,10 +28,11 @@ class Store:
         self.tags = TagRepository(db, self.index)
         self.jobs = JobRepository(db)
         self.views = ViewRepository(db)
-        self.finder = ItemFinder(db)
+        self.finder = ItemFinder(db, self.index)
         self.meta = MetaRepository(db)
         self.devices = DeviceRepository(db)
         self.outbox = OutboxRepository(db)
+        self.stashes = StashRepository(db)
 
     @classmethod
     def open(cls, path: Path | str) -> Store:

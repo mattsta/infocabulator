@@ -23,7 +23,7 @@ Legend: `[x]` done · `[ ]` todo · `[~]` in progress / partial
 | M2 | Know the Content | Durations & progress from live pages, duplicates, dead links | **Done — pending real-browser verification** |
 | M3 | Organize | Tags, status, priority, named windows, triage, saved views, two-way bridge | **Done — pending real-browser verification** |
 | M4 | Many Machines | LAN hub, machine provenance, cross-machine search, summon & remote control | **Done — pending real-network verification** |
-| M5 | Declutter | Stash / unload / restore, bookmark mirror, window restore | Planned |
+| M5 | Declutter | Stash / unload / restore, gather, window restore | **Done — pending real-browser verification** |
 | M6 | Plan & Resurface | Time-fitting planner, activity history, resurfacing forgotten items | Planned |
 | M7 | Smarts | Mechanical + semantic clustering and discovery, derived vs ground-truth metadata | Planned |
 | M8 | Interface pass | Modern UI libraries, richer visualizations, extension UX | Planned |
@@ -248,19 +248,34 @@ tabs with provenance; summoning a tab from the other machine opens it here and
 
 ---
 
-## M5 — Declutter
+## M5 — Declutter ✅ (pending real-browser verification)
 
-**Goal:** close tabs without fear.
+**Goal:** close tabs without fear. Every destructive action **records first, then closes**.
 
-- [ ] Unload (`tabs.discard`) single / window / by filter
-- [ ] Stash: close tab, keep item + position + progress; restore reopens at timestamp
-- [ ] Stash a whole window → restorable named session
-- [ ] Optional bookmark-folder mirror of stashes (Firefox Sync carries them)
-- [ ] Restore windows from an archive into the browser (server → extension `open_window`)
-- [ ] Bulk "gather": move all tabs matching a filter into one window
-- [ ] Closed-window housekeeping: forget / archive old layouts
+- [x] Stash a tab, a whole window, or everything matching a search into a named stash
+      (item, order, resume URL with video position, pinned, where it came from)
+- [x] Restore a whole stash as a named window in any browser/machine (unloaded tabs except
+      the first; stash removed unless "keep a copy"), or a single item
+- [x] Restore closed/imported window layouts into any browser (Sessions → closed windows)
+- [x] Unload (`discard`) / gather into one window (`move_tabs`) everything matching a search
+- [x] `idle:30d` (not viewed for N d/w/mo/y) and `is:stashed` filters; "⧉ stash" badges
+- [x] Offline browsers: stash is recorded immediately, the close waits in the outbox
+- [x] Closed-window housekeeping: forget one layout, or all closed layouts older than N days
+- [x] Archive v1.3: `stashes` (merge by name on import)
+- [ ] Optional bookmark-folder mirror of stashes → backlog (needs `bookmarks` permission;
+      decide with the M8 extension pass)
 
 **Acceptance:** stash 300 tabs and restore any of them with correct position and progress.
+
+### Verification
+- [x] 2026-12-10 — 178 automated tests green; ruff clean.
+- [x] Found and fixed a **serious bug** while testing: free-text terms were ignored by bulk
+      browser actions (stash/unload/gather/group by search would have hit every tab matching
+      the *other* filters). The finder now always applies full-text itself; regression tests
+      for stash and group.
+- [x] Real server + simulated browser: named window stashed by query (4 videos, resume at 1:35),
+      Stash page rendered and screenshot-checked.
+- [ ] Real Firefox: stash/restore a 300-tab window; `move_tabs`, lazily-loaded restored tabs.
 
 ---
 

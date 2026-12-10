@@ -61,6 +61,23 @@ class ArchiveView(_Model):
     columns: list[str] = []  # dashboard columns (M3.1); empty = default set
 
 
+class ArchiveStashEntry(_Model):
+    item_key: str
+    url: str
+    pinned: bool = False
+    stashed_at: datetime
+
+
+class ArchiveStash(_Model):
+    """A named collection of closed tabs (v1.3, M5)."""
+
+    name: str
+    purpose: str = ""
+    source: str = ""
+    created_at: datetime
+    entries: list[ArchiveStashEntry] = []
+
+
 class ArchiveTab(_Model):
     tab_uid: str
     index: int
@@ -97,3 +114,4 @@ class Archive(_Model):
     items: list[ArchiveItem] = []
     agents: list[ArchiveAgent] = []
     views: list[ArchiveView] = []  # v1.1 (M3), optional
+    stashes: list[ArchiveStash] = []  # v1.3 (M5), optional

@@ -131,6 +131,37 @@ class BrowserActions:
                     closed.append(await self.close_tabs(p.agent_id, [p.tab_uid]))
         return MoveReport(opened, closed)
 
+    async def open_window(
+        self, agent_id: str, urls: list[str], name: str = "", purpose: str = ""
+    ) -> Outcome:
+        """Open URLs as a new window (all but the first unloaded); the window keeps ``name``."""
+        opened = await self._send(
+            agent_id, Command(op="open_window", urls=urls, title=name or None), hold=True
+        )
+        self._name_new_window(agent_id, opened, name, purpose)
+        return opened
+
+    async def gather(self, agent_id: str, tab_uids: list[str], name: str = "") -> Outcome:
+        """Move tabs of one browser into a single new window."""
+        moved = await self._send(
+            agent_id, Command(op="move_tabs", tab_uids=tab_uids, title=name or None)
+        )
+        self._name_new_window(agent_id, moved, name, "")
+        return moved
+
+    def _name_new_window(self, agent_id: str, outcome: Outcome, name: str, purpose: str) -> None:
+        new_uid = (outcome.data or {}).get("window_uid")
+        if new_uid and name:
+            self._store.sessions.upsert_window(
+                WindowRecord(
+                    agent_id=agent_id,
+                    window_uid=new_uid,
+                    last_seen_at=self._clock(),
+                    name=name,
+                    purpose=purpose,
+                )
+            )
+
     async def send_window(
         self, from_agent: str, window_uid: str, to_agent: str, *, close_source: bool
     ) -> MoveReport:
@@ -141,20 +172,7 @@ class BrowserActions:
             return MoveReport(Outcome(delivered=False, ok=False, error="window is empty"), [])
         items = self._store.items.get_many(p.item_key for p in placements)
         urls = [items[p.item_key].resume_url if p.item_key in items else p.url for p in placements]
-        opened = await self._send(
-            to_agent, Command(op="open_window", urls=urls, title=window.name), hold=True
-        )
-        new_uid = (opened.data or {}).get("window_uid")
-        if new_uid and window.name:
-            self._store.sessions.upsert_window(
-                WindowRecord(
-                    agent_id=to_agent,
-                    window_uid=new_uid,
-                    last_seen_at=self._clock(),
-                    name=window.name,
-                    purpose=window.purpose,
-                )
-            )
+        opened = await self.open_window(to_agent, urls, window.name, window.purpose)
         closed: list[Outcome] = []
         if close_source and (opened.ok or opened.queued) and window.is_open:
             closed.append(await self.close_tabs(from_agent, [p.tab_uid for p in placements]))

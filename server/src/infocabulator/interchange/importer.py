@@ -3,7 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 from enum import StrEnum
 
-from ..domain.models import Agent, Item, Placement, SavedView, WindowRecord
+from ..domain.models import Agent, Item, Placement, SavedView, StashEntry, WindowRecord
 from ..domain.time import Clock, utcnow
 from ..storage import Store
 from ..storage.tags import TagRecord
@@ -35,6 +35,7 @@ def import_archive(
             store.tags.delete_all()
             store.items.delete_all()
             store.views.delete_all()
+            store.stashes.delete_all()
 
         for view in archive.views:
             store.views.save(
@@ -103,6 +104,21 @@ def import_archive(
                 ]
                 store.sessions.insert_placements(placements)
                 tabs += len(placements)
+
+        # Stashes merge by name: entries for known items are appended once.
+        for stash in archive.stashes:
+            stash_id = store.stashes.get_or_create(
+                stash.name, now, purpose=stash.purpose, source=stash.source
+            )
+            store.stashes.add(
+                stash_id,
+                [
+                    StashEntry(e.item_key, n, e.url, e.stashed_at, e.pinned)
+                    for n, e in enumerate(stash.entries)
+                    if e.item_key in known_keys
+                ],
+                now,
+            )
 
     return ImportReport(created, merged, len(archive.tags), windows, tabs)
 

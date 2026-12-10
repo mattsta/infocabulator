@@ -9,6 +9,7 @@ import httpx
 from . import __version__
 from .auth import Authenticator, OwnerToken
 from .bridge.actions import BrowserActions
+from .bridge.declutter import Declutter
 from .bridge.hub import AgentHub
 from .config import Settings
 from .domain.time import Clock, utcnow
@@ -43,6 +44,7 @@ class Container:
     curation: CurationService
     triage: TriageService
     actions: BrowserActions
+    declutter: Declutter
     housekeeper: Housekeeper
     worker: ResolutionWorker
     http: httpx.AsyncClient
@@ -74,6 +76,7 @@ class Container:
         worker = ResolutionWorker(store, resolvers, clock)
         hub = AgentHub()
         search = SearchService(store)
+        actions = BrowserActions(store, hub, clock, settings.command_ttl_hours)
         return cls(
             settings=settings,
             store=store,
@@ -88,7 +91,8 @@ class Container:
             playback=PlaybackTracker(store, clock, on_jobs_queued=worker.wake),
             curation=CurationService(store, clock),
             triage=TriageService(store),
-            actions=BrowserActions(store, hub, clock, settings.command_ttl_hours),
+            actions=actions,
+            declutter=Declutter(store, actions, clock),
             housekeeper=Housekeeper(store, clock, settings.stale_agent_hours),
             worker=worker,
             http=http,

@@ -253,6 +253,29 @@ class SessionRepository:
         )
         return [r["item_key"] for r in rows]
 
+    def placements_by_uids(self, agent_id: str, tab_uids: Iterable[str]) -> list[Placement]:
+        uids = list(tab_uids)
+        if not uids:
+            return []
+        rows = self._db.query(
+            "SELECT * FROM placements WHERE agent_id = ? "
+            f"AND tab_uid IN ({placeholders(len(uids))}) ORDER BY window_uid, idx",
+            [agent_id, *uids],
+        )
+        return [_placement_from_row(r) for r in rows]
+
+    def delete_window(self, agent_id: str, window_uid: str) -> bool:
+        """Forget a window and its last known layout (items stay in the library)."""
+        cursor = self._db.execute(
+            "DELETE FROM windows WHERE agent_id = ? AND window_uid = ?", (agent_id, window_uid)
+        )
+        return cursor.rowcount > 0
+
+    def forget_closed_windows(self, cutoff: datetime) -> int:
+        return self._db.execute(
+            "DELETE FROM windows WHERE is_open = 0 AND last_seen_at < ?", (dt_to_db(cutoff),)
+        ).rowcount
+
     def placements_in_window(self, agent_id: str, window_uid: str) -> list[Placement]:
         rows = self._db.query(
             "SELECT * FROM placements WHERE agent_id = ? AND window_uid = ? ORDER BY idx",

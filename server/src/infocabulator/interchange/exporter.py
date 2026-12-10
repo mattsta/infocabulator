@@ -9,6 +9,8 @@ from .archive import (
     ArchiveAgent,
     ArchiveItem,
     ArchiveSource,
+    ArchiveStash,
+    ArchiveStashEntry,
     ArchiveTab,
     ArchiveTag,
     ArchiveView,
@@ -27,6 +29,21 @@ def build_archive(store: Store, clock: Clock = utcnow) -> Archive:
             for t in store.tags.all()
         ],
         items=[_item(i, tags_by_item.get(i.key, ())) for i in items],
+        stashes=[
+            ArchiveStash(
+                name=s.name,
+                purpose=s.purpose,
+                source=s.source,
+                created_at=s.created_at,
+                entries=[
+                    ArchiveStashEntry(
+                        item_key=e.item_key, url=e.url, pinned=e.pinned, stashed_at=e.stashed_at
+                    )
+                    for e in s.entries
+                ],
+            )
+            for s in store.stashes.all()
+        ],
         views=[
             ArchiveView(
                 name=v.name, query=v.query, description=v.description, columns=list(v.columns)

@@ -7,11 +7,13 @@ repositories that own those tables; it never writes.
 from __future__ import annotations
 
 from collections.abc import Sequence
+from datetime import UTC, datetime, timedelta
 
 from ..domain.models import Item
 from ..domain.query import ItemQuery, SortField
-from .database import Database, placeholders
+from .database import Database, dt_to_db, placeholders
 from .items import _COLUMNS, _from_row
+from .search_index import SearchIndex
 
 _OPEN = (
     "EXISTS (SELECT 1 FROM placements p JOIN windows w USING (agent_id, window_uid) "
@@ -39,9 +41,23 @@ _SORT_EXPR = {
 }
 
 
+MAX_TEXT_MATCHES = 2000
+
+
 class ItemFinder:
-    def __init__(self, db: Database) -> None:
+    """The single way to turn an ``ItemQuery`` into items — free text included.
+
+    Free-text terms are always applied (via the FTS index), so no caller can
+    accidentally act on "everything matching the filters" while ignoring the words.
+    """
+
+    def __init__(self, db: Database, index: SearchIndex) -> None:
         self._db = db
+        self._index = index
+
+    def ranked_keys(self, query: ItemQuery) -> list[str] | None:
+        """Full-text matches, best first; ``None`` when the query has no terms."""
+        return self._index.search(query.terms, MAX_TEXT_MATCHES) if query.terms else None
 
     def find(
         self,
@@ -50,11 +66,13 @@ class ItemFinder:
         ranked_keys: Sequence[str] | None = None,
         offset: int = 0,
     ) -> list[Item]:
-        """Items matching the structured filters.
+        """Items matching the query (terms and filters).
 
-        ``ranked_keys`` (full-text hits, best first) restricts the result and, for
-        relevance sorting, defines the order.
+        ``ranked_keys`` may be passed when the caller already ran the full-text
+        search; otherwise it is computed here.
         """
+        if ranked_keys is None:
+            ranked_keys = self.ranked_keys(query)
         if ranked_keys is not None and not ranked_keys:
             return []
         where, params = self._where(query, ranked_keys)
@@ -72,6 +90,8 @@ class ItemFinder:
         return [_from_row(r) for r in self._db.query(sql, [*params, limit, offset])]
 
     def count(self, query: ItemQuery, ranked_keys: Sequence[str] | None = None) -> int:
+        if ranked_keys is None:
+            ranked_keys = self.ranked_keys(query)
         if ranked_keys is not None and not ranked_keys:
             return 0
         where, params = self._where(query, ranked_keys)
@@ -109,6 +129,13 @@ class ItemFinder:
             for machine in query.machines:
                 like = _escape_like(machine) + "%"
                 params.extend([like, like])
+        if query.is_stashed is not None:
+            exists = "EXISTS (SELECT 1 FROM stash_items s WHERE s.item_key = i.key)"
+            clauses.append(exists if query.is_stashed else f"NOT {exists}")
+        if query.idle_days is not None:
+            cutoff = datetime.now(UTC) - timedelta(days=query.idle_days)
+            clauses.append(f"coalesce(({_SORT_EXPR[SortField.ACCESSED]}), i.added_at) < ?")
+            params.append(dt_to_db(cutoff))
         if query.min_priority is not None:
             clauses.append("i.priority >= ?")
             params.append(query.min_priority)

@@ -6,6 +6,8 @@ is:queued             status (inbox|queued|watching|done|dropped); repeatable = 
 is:open / is:closed   currently open in some window, or not
 kind:video            video|playlist|page; repeatable = any of
 site:example.com      host is example.com or a subdomain of it ("www." ignored)
+is:stashed            kept in a stash (closed but saved)
+idle:30d              not viewed in Firefox for 30 days (d, w, mo); never viewed = since added
 on:studio             open on a machine whose name starts with this (spaces → "-"),
                       or a browser whose id starts with it; repeatable = any of
 p:2  (priority:2)     minimum priority
@@ -111,6 +113,8 @@ class ItemQuery:
     kinds: tuple[ItemKind, ...] = ()
     sites: tuple[str, ...] = ()
     machines: tuple[str, ...] = ()
+    is_stashed: bool | None = None
+    idle_days: int | None = None
     is_open: bool | None = None
     min_priority: int | None = None
     sort: SortSpec | None = None  # None → relevance with terms, recent without
@@ -134,6 +138,8 @@ def parse_query(text: str) -> ItemQuery:
     kinds: list[ItemKind] = []
     sites: list[str] = []
     machines: list[str] = []
+    is_stashed: bool | None = None
+    idle_days: int | None = None
     is_open: bool | None = None
     min_priority: int | None = None
     sort: SortSpec | None = None
@@ -148,6 +154,12 @@ def parse_query(text: str) -> ItemQuery:
             except InvalidTagPath:
                 pass
         elif sep and value:
+            if key == "is" and value == "stashed":
+                is_stashed = True
+                continue
+            if key == "idle" and (days := _parse_days(value)) is not None:
+                idle_days = days
+                continue
             if key == "is" and value in ("open", "closed"):
                 is_open = value == "open"
                 continue
@@ -178,7 +190,20 @@ def parse_query(text: str) -> ItemQuery:
         kinds=tuple(dict.fromkeys(kinds)),
         sites=tuple(dict.fromkeys(sites)),
         machines=tuple(dict.fromkeys(machines)),
+        is_stashed=is_stashed,
+        idle_days=idle_days,
         is_open=is_open,
         min_priority=min_priority,
         sort=sort,
     )
+
+
+_DAY_UNITS = {"d": 1, "w": 7, "mo": 30, "m": 30, "y": 365}
+
+
+def _parse_days(value: str) -> int | None:
+    """``30d`` / ``2w`` / ``6mo`` / ``1y`` / ``30`` → days."""
+    for unit in sorted(_DAY_UNITS, key=len, reverse=True):
+        if value.endswith(unit) and value[: -len(unit)].isdigit():
+            return int(value[: -len(unit)]) * _DAY_UNITS[unit]
+    return int(value) if value.isdigit() else None

@@ -73,6 +73,10 @@ resolution starts in the background.
   columns and sort).
 - **Library columns:** *Columns* picker above the table; click any header to sort, again to
   reverse. "Make these the default" stores your preferred set.
+- **Declutter:** search (e.g. `idle:30d is:open`), open *Declutter the open tabs matching
+  this search* → **Stash & close**, **Unload**, or **Gather into one window**. Single tabs:
+  ✎ → Stash. Whole windows: Sessions → Stash window. Everything stashed lives on the
+  *Stash* page — restore as a window in any browser, or one item at a time.
 - **Explore:** the same items as trees — by tag, domain, channel, date added, status, window.
 - **Organize:** ✎ next to any item; *Triage* for one-at-a-time inbox decisions (keys
   `q` queue, `w` watching, `d` done, `x` drop, `3` important, `s` skip, `t` type tags);

@@ -48,6 +48,11 @@
       <td>{{ view.where }} #{{ p.index + 1 }}{% if p.discarded %} <span class="muted small">(unloaded)</span>{% endif %}
         {% if p.agent_id not in connected %}<span class="muted small">· offline — actions wait for it</span>{% endif %}</td>
       <td>
+        <form class="inline" method="post" action="/ui/stash/tabs">
+          <input type="hidden" name="agent_id" value="{{ p.agent_id }}"><input type="hidden" name="tab_uid" value="{{ p.tab_uid }}">
+          <input type="hidden" name="back" value="{{ back }}">
+          <button type="submit" title="Keep it in the stash “Loose tabs”, then close the tab">Stash</button>
+        </form>
         {% for op, label in [('discard', 'Unload'), ('close', 'Close')] %}
         <form class="inline" method="post" action="/ui/tabs">
           <input type="hidden" name="agent_id" value="{{ p.agent_id }}"><input type="hidden" name="tab_uid" value="{{ p.tab_uid }}">

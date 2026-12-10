@@ -18,6 +18,8 @@ from .deps import container_of, require_owner, require_token
 from .schemas import (
     AgentInfoOut,
     AgentOut,
+    BulkIn,
+    BulkOut,
     CommandIn,
     DeviceOut,
     GroupIn,
@@ -29,7 +31,12 @@ from .schemas import (
     OutcomeOut,
     PairIn,
     PairOut,
+    RestoreIn,
     SendWindowIn,
+    StashEntryOut,
+    StashIn,
+    StashOut,
+    StashReportOut,
     StatusOut,
     SummonIn,
     TabsActionIn,
@@ -234,6 +241,84 @@ async def tabs_action(request: Request, body: TabsActionIn) -> OutcomeOut:
     else:
         outcome = await actions.discard_tabs(body.agent_id, body.tab_uids)
     return OutcomeOut.of(outcome)
+
+
+@router.post("/actions/stash")
+async def stash(request: Request, body: StashIn) -> StashReportOut:
+    """Record tabs in a named stash, then close them (M5: close without fear)."""
+    declutter = container_of(request).declutter
+    if sum(x is not None for x in (body.tab_uids, body.window_uid, body.query)) != 1:
+        raise HTTPException(422, "give exactly one of tab_uids, window_uid or query")
+    if body.tab_uids is not None:
+        report = await declutter.stash_tabs(body.agent_id, body.tab_uids, into=body.into)
+    elif body.window_uid is not None:
+        report = await declutter.stash_window(body.agent_id, body.window_uid)
+    else:
+        report = await declutter.stash_matching(body.agent_id, parse_query(body.query), body.into)
+    return StashReportOut(
+        stash_id=report.stash_id,
+        name=report.name,
+        stashed=report.stashed,
+        closed=OutcomeOut.of(report.closed) if report.closed else None,
+    )
+
+
+@router.get("/stashes")
+def stashes(request: Request) -> list[StashOut]:
+    return [_stash_out(s) for s in container_of(request).store.stashes.all()]
+
+
+@router.post("/stashes/{stash_id}/restore")
+async def restore_stash(request: Request, stash_id: int, body: RestoreIn) -> OutcomeOut:
+    declutter = container_of(request).declutter
+    if body.item_key:
+        outcome = await declutter.restore_item(stash_id, body.item_key, body.to_agent)
+    else:
+        outcome = await declutter.restore(stash_id, body.to_agent, keep=body.keep)
+    return OutcomeOut.of(outcome)
+
+
+@router.delete("/stashes/{stash_id}")
+def delete_stash(request: Request, stash_id: int) -> dict[str, bool]:
+    """Forget a stash (its items stay in the library)."""
+    return {"deleted": container_of(request).store.stashes.delete(stash_id)}
+
+
+@router.post("/actions/unload")
+async def unload_matching(request: Request, body: BulkIn) -> BulkOut:
+    n, outcome = await container_of(request).declutter.unload_matching(
+        body.agent_id, parse_query(body.query)
+    )
+    return BulkOut(tabs=n, outcome=OutcomeOut.of(outcome))
+
+
+@router.post("/actions/gather")
+async def gather_matching(request: Request, body: BulkIn) -> BulkOut:
+    n, outcome = await container_of(request).declutter.gather_matching(
+        body.agent_id, parse_query(body.query), body.name
+    )
+    return BulkOut(tabs=n, outcome=OutcomeOut.of(outcome))
+
+
+@router.delete("/windows/{agent_id}/{window_uid}")
+def forget_window(request: Request, agent_id: str, window_uid: str) -> dict[str, bool]:
+    """Forget a *closed* window's layout."""
+    return {"forgotten": container_of(request).declutter.forget_window(agent_id, window_uid)}
+
+
+def _stash_out(s) -> StashOut:
+    return StashOut(
+        id=s.id,
+        name=s.name,
+        purpose=s.purpose,
+        source=s.source,
+        created_at=s.created_at,
+        updated_at=s.updated_at,
+        entries=[
+            StashEntryOut(item_key=e.item_key, url=e.url, pinned=e.pinned, stashed_at=e.stashed_at)
+            for e in s.entries
+        ],
+    )
 
 
 @router.get("/devices", dependencies=[Depends(require_owner)])

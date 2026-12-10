@@ -70,6 +70,18 @@ export function makeCommandHandler(identity) {
         if (command.title) await browser.windows.update(win.id, { titlePreface: `${command.title} — ` });
         return { window_uid: await identity.windows.uidFor(win.id) };
       }
+      case "move_tabs": {
+        const tabIds = command.tab_uids.map((uid) => identity.tabs.idFor(uid)).filter((id) => id !== undefined);
+        if (!tabIds.length) throw new Error("none of the tabs are open");
+        let windowId = command.window_uid ? identity.windows.idFor(command.window_uid) : undefined;
+        if (windowId === undefined) {
+          const win = await browser.windows.create({ tabId: tabIds.shift() });
+          windowId = win.id;
+        }
+        if (tabIds.length) await browser.tabs.move(tabIds, { windowId, index: -1 });
+        if (command.title) await browser.windows.update(windowId, { titlePreface: `${command.title} — ` });
+        return { window_uid: await identity.windows.uidFor(windowId) };
+      }
       case "ungroup_tabs": {
         const tabIds = command.tab_uids.map((uid) => identity.tabs.idFor(uid)).filter((id) => id !== undefined);
         if (tabIds.length) await browser.tabs.ungroup(tabIds);

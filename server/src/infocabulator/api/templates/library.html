@@ -32,6 +32,32 @@
   </details>
 </div>
 
+{% if q and connected and page.hits %}
+<details class="tools">
+  <summary>Declutter the open tabs matching this search…</summary>
+  {% for agent_id in connected %}{% set a = (agents_all|selectattr('agent_id', 'equalto', agent_id)|first) %}
+  <div class="row declutter">
+    <strong>{{ a.display_name if a else agent_id[:8] }}</strong>
+    <form class="inline" method="post" action="/ui/stash/matching">
+      <input type="hidden" name="agent_id" value="{{ agent_id }}"><input type="hidden" name="query" value="{{ q }}">
+      <input type="hidden" name="back" value="{{ query_url('/ui', q=q, sort=sort, cols=cols) }}">
+      <input name="into" placeholder="stash name (default: Loose tabs)" size="22">
+      <button type="submit" title="Save them in a stash, then close them">Stash &amp; close</button>
+    </form>
+    {% for op, label, hint in [('unload', 'Unload', 'Free memory; tabs stay in place'), ('gather', 'Gather into one window', 'Move them into a new window')] %}
+    <form class="inline" method="post" action="/ui/bulk">
+      <input type="hidden" name="agent_id" value="{{ agent_id }}"><input type="hidden" name="query" value="{{ q }}">
+      <input type="hidden" name="op" value="{{ op }}"><input type="hidden" name="name" value="{{ query.tags[0].rsplit('/', 1)[-1] if query.tags else '' }}">
+      <input type="hidden" name="back" value="{{ query_url('/ui', q=q, sort=sort, cols=cols) }}">
+      <button type="submit" title="{{ hint }}">{{ label }}</button>
+    </form>
+    {% endfor %}
+  </div>
+  {% endfor %}
+  <p class="muted small">Tip: <code>idle:30d is:open</code> finds tabs you haven't looked at in a month.</p>
+</details>
+{% endif %}
+
 {% if q or sort %}
 <details class="tools">
   <summary>Save this view (search, sort and columns){% if group_agents and page.hits %} · group these tabs in the browser{% endif %}</summary>
