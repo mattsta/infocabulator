@@ -15,7 +15,7 @@ import logging
 import zlib
 from collections import deque
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from enum import StrEnum
 
 from ..content.extract import Extracted, extract_html, extract_text
@@ -24,7 +24,10 @@ from ..content.policy import Retention, resolve
 from ..domain.identity import identify
 from ..domain.models import Item, TitleSource
 from ..domain.time import Clock, utcnow
+from ..embedding.runtime import EmbeddingUnavailable
 from ..storage import Store
+from ..storage.vectors import ChunkVector
+from .embedding import PIPELINE_VERSION, Embedder
 
 log = logging.getLogger(__name__)
 
@@ -78,9 +81,11 @@ def encode_html(html: str) -> str:
 
 
 class Ingestor:
-    def __init__(self, store: Store, clock: Clock = utcnow) -> None:
+    def __init__(self, store: Store, clock: Clock = utcnow, embedder: Embedder | None = None):
         self._store = store
         self._clock = clock
+        self._embedder = embedder
+        self.embed_error: str | None = None
         self._queue: deque[Capture] = deque()
         self._bytes = 0
         self._wake = asyncio.Event()
@@ -120,12 +125,43 @@ class Ingestor:
             capture = self._queue.popleft()
             self._bytes -= capture.size
             try:
-                extracted = await asyncio.to_thread(_extract, capture)
-                self.process(capture, extracted)
+                prepared = await asyncio.to_thread(self._prepare, capture)
+                if prepared is not None:
+                    self.process(capture, *prepared)
             except Exception:  # one bad page must never stop ingestion
                 log.exception("ingest failed for %s", capture.url)
 
-    def process(self, capture: Capture, extracted: Extracted) -> str | None:
+    def _prepare(self, capture: Capture) -> tuple[Extracted, list[ChunkVector] | None] | None:
+        """Worker-thread part: extract, skip unchanged content, embed. No DB writes."""
+        extracted = _extract(capture)
+        key = identify(capture.url).key
+        if extracted.text and self._store.content.unchanged(
+            key, capture.source, content_hash(extracted.text)
+        ):
+            return extracted, None  # process() only touches the capture
+        return extracted, self._embed(capture, extracted)
+
+    def _embed(self, capture: Capture, extracted: Extracted) -> list[ChunkVector] | None:
+        if self._embedder is None or self.retention_for(capture.url) is Retention.SKIP:
+            return None
+        title = extracted.title or capture.title
+        head = "\n".join(filter(None, [title, extracted.description]))
+        try:
+            chunks = self._embedder.document(
+                capture.source, title, head, extracted.text, extracted.headings
+            )
+            self.embed_error = None
+            return chunks
+        except EmbeddingUnavailable as exc:
+            self.embed_error = str(exc)
+            return None
+
+    def process(
+        self,
+        capture: Capture,
+        extracted: Extracted,
+        chunks: list[ChunkVector] | None = None,
+    ) -> str | None:
         """Retain one extracted capture; returns the item key (None if skipped)."""
         retention = self.retention_for(capture.url)
         if retention is Retention.SKIP:
@@ -145,6 +181,16 @@ class Ingestor:
             store.content.store(
                 identity.key, capture.source, capture.url, extracted, retention, now
             )
+            if chunks and self._embedder is not None:
+                if not retention.keeps_meta:  # `vectors`: no heading labels
+                    chunks = [replace(c, label="") for c in chunks]
+                store.vectors.replace(
+                    identity.key,
+                    capture.source,
+                    self._embedder.profile_name,
+                    PIPELINE_VERSION,
+                    chunks,
+                )
             updated = item.apply_metadata(now, published_at=extracted.published)
             if extracted.title and capture.source is Source.PAGE:
                 # the page's own title; ranks below live tab titles and oEmbed
@@ -157,7 +203,15 @@ class Ingestor:
 
     def process_now(self, capture: Capture) -> str | None:
         """Synchronous path (tests, CLI tools)."""
-        return self.process(capture, _extract(capture))
+        extracted, chunks = self._prepare(capture)
+        return self.process(capture, extracted, chunks)
+
+    def forget_site(self, site: str) -> int:
+        """Remove a site's captured content *and* the vectors derived from it."""
+        forgotten = self._store.content.forget_site(site)
+        for key, source in forgotten:
+            self._store.vectors.forget(key, source)
+        return len({key for key, _ in forgotten})
 
 
 def _extract(capture: Capture) -> Extracted:

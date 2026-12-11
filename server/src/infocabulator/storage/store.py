@@ -18,6 +18,7 @@ from .search_index import SearchIndex
 from .sessions import SessionRepository
 from .stashes import StashRepository
 from .tags import TagRepository
+from .vectors import VectorRepository
 from .views import ViewRepository
 
 
@@ -35,6 +36,7 @@ class Store:
         self.outbox = OutboxRepository(db)
         self.stashes = StashRepository(db)
         self.events = EventRepository(db)
+        self.vectors = VectorRepository(db)
         self.content = ContentRepository(db, self.meta)
         self.finder = ItemFinder(db, self.index, self.content)
 

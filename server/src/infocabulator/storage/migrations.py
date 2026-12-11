@@ -267,5 +267,20 @@ MIGRATIONS: list[str] = [
     CREATE VIRTUAL TABLE content_fts USING fts5(
         item_key UNINDEXED, source UNINDEXED, body, tokenize = 'trigram'
     );
+    """,  # 11 — M7.6: embeddings. chunk = -1 with source 'item' is the pooled item vector.
+    """
+    CREATE TABLE vectors (
+        item_key         TEXT NOT NULL REFERENCES items(key) ON DELETE CASCADE,
+        source           TEXT NOT NULL,     -- page | youtube | pdf | transcript | title | item
+        chunk            INTEGER NOT NULL,  -- position; -1 = pooled
+        profile          TEXT NOT NULL,
+        pipeline_version INTEGER NOT NULL,
+        span_start       INTEGER,
+        span_end         INTEGER,
+        label            TEXT NOT NULL DEFAULT '',  -- nearest heading (kept at full/digest only)
+        vec              BLOB NOT NULL,             -- float32, unit length
+        PRIMARY KEY (item_key, source, chunk, profile)
+    );
+    CREATE INDEX vectors_profile ON vectors(profile, chunk);
     """,
 ]

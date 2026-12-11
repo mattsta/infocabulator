@@ -136,12 +136,24 @@ with a snippet, in under 200 ms at 5,000 items.
 
 **Acceptance:** 100 unloaded tabs captured without more than N loaded at once; all re-unloaded.
 
-### 7.6 — Embeddings · `planned`
-- [ ] Copy + adapt profiles, runtime, token counting, recovery, chunker, reference check (ADR-0012)
-- [ ] Embed in the ingestion path (before retention); pooled item vectors (mean of chunks)
-- [ ] `infocab models verify`: recompute pooled vectors, compare a sample with the reference
+### 7.6 — Embeddings · `verified (automated + real model)` (2026-12-11)
+- [x] Copied + adapted (ADR-0012): profiles with published prompts (EmbeddingGemma's
+      `title: {title} | text:` document format uses the real title), llama-server per profile started
+      lazily and stopped with the app, exact token counts, recursive chunker (unchanged),
+      invalid-vector recovery (restart → retry → one-by-one)
+- [x] Embedding happens in the ingestion worker *before* retention: chunk 0 = title + description,
+      then body chunks (≤ 64) labelled with their nearest heading (labels dropped at `vectors`)
+- [x] Pooled item vector = normalized mean of all chunk vectors across sources
+- [x] Backfill: items without content get a `title` vector, so every item is searchable/clusterable
+- [x] Unchanged pages are not re-embedded; forgetting a site removes its vectors too
+- [x] `infocab models check` (each profile runs; meaning-gap probe) and `infocab models verify`
+      (finite unit vectors, pooled = mean of chunks, title vectors reproduce)
 
-**Acceptance:** 0 verification mismatches on the fixture set; invalid vectors never stored.
+**Notes:** real-model probe "packing items into bins" vs "pasta" against a bin-packing doc:
+EmbeddingGemma **+0.39**, Qwen3-0.6B +0.18, bge-m3 +0.04 → EmbeddingGemma stays default.
+Reference (sentence-transformers) agreement for these exact GGUF files is carried from the
+an earlier project audit (0 mismatches / 43,056 vectors); re-running it here would need the
+multi-GB reference stack, so `verify` does self-consistency checks instead.
 
 ### 7.7 — Mechanical structure · `planned`
 - [ ] Opened together (window + time), read/watched in sequence (activity log)
@@ -171,6 +183,7 @@ with a snippet, in under 200 ms at 5,000 items.
 | Models: link or copy from an earlier project | **user to decide** in 7.0 |
 
 ## Change log
+- 2026-12-11 — 7.6 done: local embeddings in the ingestion path, backfill, models check/verify.
 - 2026-12-10 — 7.1 verified on real pages; 7.2 core extraction done (captions, PDFs pending).
 - 2026-12-10 — 7.0 done: models hard-linked, deps verified on 3.14t, default retention `digest`.
 - 2026-12-10 — Plan created from ADR-0010/0011/0012 and the earlier project's audit.

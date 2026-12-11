@@ -12,6 +12,7 @@ from infocabulator.config import Settings
 from infocabulator.container import Container
 from infocabulator.domain.models import Agent, ObservedTab, ObservedWindow
 from infocabulator.storage import Store
+from infocabulator.storage.vectors import ChunkVector
 
 
 class FakeClock:
@@ -55,7 +56,11 @@ def agent(clock: FakeClock, agent_id: str = "agent-1") -> Agent:
 @pytest.fixture
 def container(tmp_path, clock):
     c = Container.build(
-        Settings(data_dir=tmp_path), store=Store.open(":memory:"), resolvers=[], clock=clock
+        Settings(data_dir=tmp_path, embed_profile=""),  # never touch a real llama-server
+        store=Store.open(":memory:"),
+        resolvers=[],
+        clock=clock,
+        embedder=FakeEmbedder(),
     )
     return c
 
@@ -114,3 +119,40 @@ def call_while_browser_answers(ws, fn, *, ok=True, error=None, data=None):
             )
         )
         return command, future.result(timeout=5)
+
+
+# --- deterministic embeddings for tests ----------------------------------------------
+
+
+class FakeEmbedder:
+    """Bag-of-words random projection: texts sharing words get similar unit vectors."""
+
+    profile_name = "fake"
+    DIMS = 64
+
+    def _vec(self, text: str):
+        import hashlib
+
+        import numpy as np
+
+        v = np.zeros(self.DIMS, dtype=np.float32)
+        for word in text.lower().split():
+            seed = int.from_bytes(hashlib.blake2b(word.encode(), digest_size=4).digest())
+            v += np.random.default_rng(seed).standard_normal(self.DIMS).astype(np.float32)
+        n = float(np.linalg.norm(v))
+        return v / n if n else None
+
+    def document(self, source, title, head, text, headings=()):
+        pieces = [head] if head.strip() else []
+        pieces += [p for p in text.split("\n\n") if p.strip()][:20]
+        return [
+            ChunkVector(source, i, self._vec(p), None, None, "")
+            for i, p in enumerate(pieces)
+            if self._vec(p) is not None
+        ]
+
+    def query(self, text):
+        return self._vec(text)
+
+    def clustering(self, texts):
+        return [self._vec(t) for t in texts]

@@ -35,6 +35,9 @@ def main(argv: list[str] | None = None) -> int:
     revoke = sub.add_parser("revoke", help="revoke a paired device's token")
     revoke.add_argument("name")
 
+    models = sub.add_parser("models", help="local embedding models: check | verify")
+    models.add_argument("action", choices=["check", "verify"])
+
     schema = sub.add_parser("schema", help="print the archive JSON Schema")
     schema.add_argument("--out", type=Path, help="write to a file instead of stdout")
 
@@ -49,6 +52,7 @@ def main(argv: list[str] | None = None) -> int:
         "devices": _devices,
         "revoke": _revoke,
         "schema": _schema,
+        "models": _models,
     }[args.command]
     return handler(settings, args)
 
@@ -176,6 +180,54 @@ def _revoke(settings: Settings, args: argparse.Namespace) -> int:
         store.close()
     print(f"revoked {args.name!r}" if revoked else f"{args.name!r} is not an active device")
     return 0 if revoked else 1
+
+
+def _models(settings: Settings, args: argparse.Namespace) -> int:
+    from .embedding.profiles import PROFILES
+    from .embedding.runtime import EmbeddingUnavailable, LlamaServer
+    from .services.embedding import LlamaEmbedder, verify
+    from .storage import Store
+
+    if args.action == "check":
+        ok = True
+        for profile in PROFILES.values():
+            server = LlamaServer(profile, settings.models_dir, settings.data_dir / "logs")
+            mark = "default" if profile.name == settings.embed_profile else ""
+            if not server.available:
+                print(
+                    f"✗ {profile.name:<22} model or llama-server missing "
+                    f"({profile.gguf(settings.models_dir)})"
+                )
+                ok = ok and profile.name != settings.embed_profile
+                continue
+            try:
+                embedder = LlamaEmbedder(server)
+                near, far = embedder.query("packing items into bins"), embedder.query("pasta")
+                (doc,) = embedder.document("check", "Bin packing", "First fit decreasing", "")
+                gap = float(near @ doc.vector) - float(far @ doc.vector)
+                print(
+                    f"✓ {profile.name:<22} {mark:<8} dims {len(doc.vector)}, meaning gap {gap:+.2f}"
+                )
+            except EmbeddingUnavailable as exc:
+                print(f"✗ {profile.name:<22} {exc}")
+                ok = False
+            finally:
+                server.stop()
+        return 0 if ok else 1
+    profile = PROFILES[settings.embed_profile]
+    server = LlamaServer(profile, settings.models_dir, settings.data_dir / "logs")
+    store = Store.open(settings.db_path)
+    try:
+        report = verify(store, LlamaEmbedder(server))
+    finally:
+        server.stop()
+        store.close()
+    for key, value in report.items():
+        print(f"{key:>20}: {value}")
+    clean = not (
+        report["invalid_vectors"] or report["pooled_mismatches"] or report["replay_mismatches"]
+    )
+    return 0 if clean else 1
 
 
 def _schema(settings: Settings, args: argparse.Namespace) -> int:

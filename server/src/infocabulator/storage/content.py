@@ -184,8 +184,9 @@ class ContentRepository:
         if source == "page":
             self._db.execute("DELETE FROM links WHERE from_key = ?", (item_key,))
 
-    def forget_site(self, site: str) -> int:
-        """Remove all captured content for items on ``site`` (and its subdomains)."""
+    def forget_site(self, site: str) -> list[tuple[str, str]]:
+        """Remove captured content for items on ``site`` (and subdomains); returns what
+        was forgotten as (item key, source) so derived data can follow."""
         site = site.strip().lower().removeprefix("www.")
         rows = self._db.query(
             "SELECT DISTINCT c.item_key, c.source FROM captures c "
@@ -195,7 +196,7 @@ class ContentRepository:
         with self._db.transaction():
             for r in rows:
                 self._forget(r["item_key"], r["source"])
-        return len({r["item_key"] for r in rows})
+        return [(r["item_key"], r["source"]) for r in rows]
 
     # -- reads -------------------------------------------------------------------------------------
     def views(self, item_key: str) -> list[ContentView]:

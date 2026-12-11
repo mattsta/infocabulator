@@ -195,7 +195,7 @@ def test_links_and_forget_site(store, clock):
     Ingestor(store, clock).process_now(Capture(URL, Source.PAGE, html=ARTICLE))
     assert "url:https://blog.example.com/posts/next" in store.content.links_from("url:" + URL)
     assert store.content.links_to("url:https://other.example.org/ref") == ["url:" + URL]
-    assert store.content.forget_site("example.com") == 1
+    assert store.content.forget_site("example.com") == [("url:" + URL, "page")]
     assert tables(store, "url:" + URL) == set()
 
 

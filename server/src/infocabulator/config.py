@@ -22,6 +22,8 @@ class Settings:
     # Multi-machine hub (M4, ADR-0007)
     tls_cert: Path | None = None
     tls_key: Path | None = None
+    # Embeddings (M7.6): profile name, or "" to disable
+    embed_profile: str = "embeddinggemma-300m"
     stale_agent_hours: float = 72.0
     command_ttl_hours: float = 24.0
 
@@ -36,6 +38,10 @@ class Settings:
     @property
     def db_path(self) -> Path:
         return self.data_dir / "infocab.sqlite3"
+
+    @property
+    def models_dir(self) -> Path:
+        return self.data_dir / "models"
 
     @property
     def token_path(self) -> Path:
@@ -58,6 +64,7 @@ class Settings:
             resolve_pages=_flag(env.get("INFOCAB_RESOLVE_PAGES", "0")),
             tls_cert=Path(env["INFOCAB_TLS_CERT"]) if env.get("INFOCAB_TLS_CERT") else None,
             tls_key=Path(env["INFOCAB_TLS_KEY"]) if env.get("INFOCAB_TLS_KEY") else None,
+            embed_profile=env.get("INFOCAB_EMBED_PROFILE", "embeddinggemma-300m"),
             stale_agent_hours=float(env.get("INFOCAB_STALE_AGENT_HOURS", 72)),
             command_ttl_hours=float(env.get("INFOCAB_COMMAND_TTL_HOURS", 24)),
         )

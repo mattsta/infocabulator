@@ -13,6 +13,8 @@ from .bridge.declutter import Declutter
 from .bridge.hub import AgentHub
 from .config import Settings
 from .domain.time import Clock, utcnow
+from .embedding.profiles import PROFILES
+from .embedding.runtime import LlamaServer
 from .resolution.base import Resolver
 from .resolution.pages import PageTitleResolver
 from .resolution.throttle import HostThrottle
@@ -20,6 +22,7 @@ from .resolution.worker import ResolutionWorker
 from .resolution.youtube import YouTubeOEmbedResolver
 from .services.activity import AttentionMeter
 from .services.curation import CurationService, TriageService
+from .services.embedding import Backfill, Embedder, LlamaEmbedder
 from .services.explore import ExploreService
 from .services.housekeeping import Housekeeper
 from .services.ingest import Ingestor
@@ -49,6 +52,9 @@ class Container:
     planner: PlannerService
     review: ReviewService
     ingest: Ingestor
+    embedder: Embedder | None
+    backfill: Backfill
+    llama: LlamaServer | None
     curation: CurationService
     triage: TriageService
     actions: BrowserActions
@@ -68,6 +74,7 @@ class Container:
         http: httpx.AsyncClient | None = None,
         resolvers: list[Resolver] | None = None,
         clock: Clock = utcnow,
+        embedder: Embedder | None = None,
     ) -> Container:
         store = store or Store.open(settings.db_path)
         http = http or httpx.AsyncClient(
@@ -83,6 +90,15 @@ class Container:
             ]
         worker = ResolutionWorker(store, resolvers, clock)
         hub = AgentHub()
+        llama = (
+            LlamaServer(
+                PROFILES[settings.embed_profile], settings.models_dir, settings.data_dir / "logs"
+            )
+            if embedder is None and settings.embed_profile in PROFILES
+            else None
+        )
+        if embedder is None and llama is not None:
+            embedder = LlamaEmbedder(llama)
         search = SearchService(store)
         actions = BrowserActions(store, hub, clock, settings.command_ttl_hours)
         playback = PlaybackTracker(store, clock, on_jobs_queued=worker.wake)
@@ -105,7 +121,10 @@ class Container:
             curation=curation,
             planner=PlannerService(store, clock),
             review=ReviewService(store, curation, clock),
-            ingest=Ingestor(store, clock),
+            ingest=Ingestor(store, clock, embedder),
+            embedder=embedder,
+            backfill=Backfill(store, embedder),
+            llama=llama,
             triage=TriageService(store),
             actions=actions,
             declutter=Declutter(store, actions, clock),
@@ -117,5 +136,7 @@ class Container:
         )
 
     async def aclose(self) -> None:
+        if self.llama is not None:
+            self.llama.stop()
         await self.http.aclose()
         self.store.close()

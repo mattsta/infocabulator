@@ -861,7 +861,7 @@ def content_settings_save(
         return _locked(request)
     content = container_of(request).store.content
     if forget.strip():
-        n = content.forget_site(forget)
+        n = container_of(request).ingest.forget_site(forget)
         return _back("/ui/content", f"Forgot captured content for {n} item(s) on {forget.strip()}")
     if default in Retention._value2member_map_:
         content.set_default_retention(Retention(default))
