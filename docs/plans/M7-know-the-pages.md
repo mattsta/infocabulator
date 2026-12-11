@@ -93,7 +93,7 @@ server doesn't depend on parallel Python threads, so this only costs theoretical
 serialize 180–930 KB pages (budget 50 ms); compressed ~5×. No raw HTML on disk at any level
 (tests assert which tables each level writes, and that the body text appears nowhere below `full`).
 
-### 7.2 — Extract · `in progress`
+### 7.2 — Extract · `verified (automated)`; transcripts pending real-browser confirmation
 - [x] Main text (trafilatura, recall-oriented), title, author, published, description, site name,
       language, headings (boilerplate and ¶/[edit] marks removed), links, word count, reading time
 - [x] Structured data: OpenGraph, schema.org JSON-LD incl. `@graph` (types, headline, author, date)
@@ -102,8 +102,17 @@ serialize 180–930 KB pages (budget 50 ms); compressed ~5×. No raw HTML on dis
 - [x] Persist per retention level; page title fills items that have none (ranks below live/oEmbed)
 - [x] Key phrases baseline: no crossing punctuation, no stop words, reference noise removed,
       plurals folded (iterate in 7.9)
-- [ ] YouTube captions/transcript (read caption tracks in-page)
-- [ ] PDFs in Firefox's viewer: text layer
+- [x] PDFs: Firefox's viewer blocks extension scripts, so the background re-downloads the PDF
+      (signed in as you, ≤ 30 MB, once per session) and the server extracts text + title (pypdf).
+      Note: this is one extra request to the PDF's site, made by your browser.
+- [~] YouTube transcripts, timestamped "[m:ss]" lines → search snippets, chunk labels (kept at
+      `digest`), "▶ 12:34" jump links. **Capture is the open question:** YouTube refuses direct
+      caption downloads without a client attestation token (verified: empty bodies, and
+      "Precondition check failed" from the transcript endpoint). The extension therefore *listens*
+      (Firefox `filterResponseData`) and keeps the transcript whenever YouTube's own page fetches it
+      — captions on, or "Show transcript" opened. Parsers are unit-tested (`make ext-test`); in
+      headless Chrome even YouTube's own requests came back empty, so **real capture must be
+      confirmed in the user's Firefox**.
 
 **Notes (2026-12-10):**
 - Real pages (Python docs, Wikipedia): correct titles, authors, dates, schema types, 20+ clean
@@ -198,6 +207,7 @@ multi-GB reference stack, so `verify` does self-consistency checks instead.
 | Models: link or copy from an earlier project | **user to decide** in 7.0 |
 
 ## Change log
+- 2026-12-11 — 7.2 finished: PDFs; transcripts via passive capture (YouTube blocks direct downloads).
 - 2026-12-11 — 7.4 done: reading time, reading position, resume for articles.
 - 2026-12-11 — 7.3 done: hybrid search with reasons; meaning search works at `digest`.
 - 2026-12-11 — 7.6 done: local embeddings in the ingestion path, backfill, models check/verify.

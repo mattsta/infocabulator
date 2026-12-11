@@ -18,11 +18,20 @@ from ..bridge.protocol import (
     PageCapture,
     PageMeta,
     Snapshot,
+    Transcript,
     Welcome,
     client_message,
 )
 from ..domain.models import Agent
-from ..services.ingest import Capture, IngestError, Source, decode_html
+from ..services.ingest import (
+    MAX_PDF_BYTES,
+    Capture,
+    IngestError,
+    Source,
+    decode_bytes,
+    decode_html,
+    pdf_text,
+)
 from ..services.playback import PageObservation
 
 log = logging.getLogger(__name__)
@@ -114,16 +123,36 @@ async def agent_socket(websocket: WebSocket, token: str = "") -> None:
                         )
                 case PageCapture():
                     try:
-                        html = decode_html(message.html_gz)
+                        if message.pdf_gz:
+                            text, pdf_title = await asyncio.to_thread(
+                                pdf_text, decode_bytes(message.pdf_gz, MAX_PDF_BYTES)
+                            )
+                            capture = Capture(
+                                url=message.url,
+                                source=Source.PDF,
+                                text=text,
+                                title=pdf_title or message.title,
+                            )
+                        elif message.html_gz:
+                            capture = Capture(
+                                url=message.url,
+                                source=Source.PAGE,
+                                html=decode_html(message.html_gz),
+                                title=message.title,
+                                language=message.language,
+                            )
+                        else:
+                            continue
                     except IngestError as exc:
                         log.warning("bad capture for %s: %s", message.url, exc)
                         continue
+                    container.ingest.submit(capture)
+                case Transcript():
                     container.ingest.submit(
                         Capture(
                             url=message.url,
-                            source=Source.PAGE,
-                            html=html,
-                            title=message.title,
+                            source=Source.TRANSCRIPT,
+                            text=message.text,
                             language=message.language,
                         )
                     )

@@ -2,7 +2,7 @@
 SERVER := uv run --project server
 WEB_EXT := npx --yes web-ext@8
 
-.PHONY: help setup serve token test lint fmt schema ext-run ext-lint check
+.PHONY: help setup serve token test lint fmt schema ext-run ext-lint ext-test check
 
 help:  ## list targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-10s %s\n", $$1, $$2}'
@@ -34,4 +34,7 @@ ext-run:  ## launch a throwaway Firefox profile with the extension loaded
 ext-lint:  ## validate the extension with Mozilla's linter
 	$(WEB_EXT) lint --source-dir extension --self-hosted
 
-check: lint test ext-lint  ## everything CI would run
+ext-test:  ## extension unit tests (Node, no browser)
+	node --test extension/tests/*.test.mjs
+
+check: lint test ext-test ext-lint  ## everything CI would run

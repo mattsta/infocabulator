@@ -7,6 +7,7 @@ everything works without it (ADR-0001).
 
 from __future__ import annotations
 
+import re
 import sqlite3
 from datetime import UTC, datetime
 from pathlib import Path
@@ -100,6 +101,24 @@ def highlight(snippet: str) -> Markup:
 
 
 templates.env.filters["highlight"] = highlight
+
+_MOMENT = re.compile(r"\[(?:(\d+):)?(\d+):(\d{2})\]")
+
+
+def moment(hit) -> tuple[str, str] | None:
+    """(url at that moment, "12:34") when a video matched inside its transcript."""
+    match = hit.match
+    if match is None or hit.item.kind.value != "video":
+        return None
+    found = _MOMENT.search(match.label or "") or _MOMENT.search(match.snippet or "")
+    if not found:
+        return None
+    hours, minutes, seconds = (int(g) if g else 0 for g in found.groups())
+    total = hours * 3600 + minutes * 60 + seconds
+    return f"{hit.item.url}&t={total}s", found.group(0).strip("[]")
+
+
+templates.env.globals["moment"] = moment
 templates.env.globals["query_url"] = query_url
 templates.env.globals["COLUMNS"] = COLUMNS
 

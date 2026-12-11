@@ -115,11 +115,22 @@ class PageCapture(_Message):
     url: str
     title: str | None = None
     language: str | None = None
-    html_gz: str  # base64 of gzip(UTF-8 HTML)
-    reason: str = ""  # load | navigate | idle | hidden
+    html_gz: str | None = None  # base64 of gzip(UTF-8 HTML)
+    pdf_gz: str | None = None  # base64 of gzip(PDF bytes) — PDFs open in Firefox's viewer
+    reason: str = ""  # load | navigate | idle | hidden | pdf
 
 
-AnyClientMessage = Hello | Snapshot | CommandResult | PageMeta | PageCapture
+class Transcript(_Message):
+    """A video's captions, fetched in-page by the YouTube script (M7.2)."""
+
+    type: Literal["transcript"]
+    url: str
+    language: str | None = None
+    auto: bool = False  # auto-generated captions
+    text: str = Field(max_length=2_000_000)  # one "[m:ss] words" line per caption
+
+
+AnyClientMessage = Hello | Snapshot | CommandResult | PageMeta | PageCapture | Transcript
 ClientMessage = Annotated[AnyClientMessage, Field(discriminator="type")]
 client_message: TypeAdapter[AnyClientMessage] = TypeAdapter(ClientMessage)
 

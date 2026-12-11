@@ -84,11 +84,61 @@
     };
   }
 
+  // --- transcripts (M7.2): the video's own captions, fetched in-page like the player does
+  const transcriptsSent = new Set();
+
+  function clock(seconds) {
+    const s = Math.floor(seconds);
+    const h = Math.floor(s / 3600);
+    const m = Math.floor((s % 3600) / 60);
+    const pad = (n) => String(n).padStart(2, "0");
+    return h ? `${h}:${pad(m)}:${pad(s % 60)}` : `${m}:${pad(s % 60)}`;
+  }
+
+  async function sendTranscript(response, id) {
+    if (transcriptsSent.has(id)) return;
+    transcriptsSent.add(id);
+    const tracks = [...(response?.captions?.playerCaptionsTracklistRenderer?.captionTracks ?? [])];
+    if (!tracks.length) return;
+    // manual captions before auto-generated; English first
+    const rank = (t) => (t.kind === "asr" ? 2 : 0) + (/^en/.test(t.languageCode ?? "") ? 0 : 1);
+    const track = tracks.sort((a, b) => rank(a) - rank(b))[0];
+    try {
+      const url = new URL(String(track.baseUrl), location.origin);
+      url.searchParams.set("fmt", "json3");
+      const response = await fetch(url, { credentials: "include" });
+      const body = await response.text();
+      if (!body.trim()) return; // YouTube now often requires a token: the passive listener covers it
+      const data = JSON.parse(body);
+      const lines = [];
+      for (const event of data.events ?? []) {
+        const text = (event.segs ?? []).map((s) => s.utf8 ?? "").join("").replace(/\s+/g, " ").trim();
+        if (text) lines.push(`[${clock((event.tStartMs ?? 0) / 1000)}] ${text}`);
+      }
+      if (lines.length) {
+        browser.runtime
+          .sendMessage({
+            type: "transcript",
+            url: location.href,
+            language: String(track.languageCode ?? ""),
+            auto: track.kind === "asr",
+            text: lines.join("\n"),
+          })
+          .catch(() => {});
+      }
+    } catch {
+      // no captions for this video, or YouTube refused: nothing to send
+    }
+  }
+
   function report(force = false) {
     const now = Date.now();
     if (!force && now - lastSent < MIN_GAP_MS) return;
     const message = read();
     if (!message) return;
+    const id = urlVideoId();
+    const response = playerResponse(playerElement(), id);
+    if (response) sendTranscript(response, id);
     lastSent = now;
     browser.runtime.sendMessage(message).catch(() => {});
   }

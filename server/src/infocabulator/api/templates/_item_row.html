@@ -23,6 +23,7 @@
       <div class="why small">
         {% if hit.match.kind == 'text' %}in the page: {{ hit.match.snippet|highlight }}
         {% else %}by meaning{% if hit.match.label %} · “{{ hit.match.label }}”{% endif %} · {{ '%.2f'|format(hit.match.score) }}{% endif %}
+        {% set at = moment(hit) %}{% if at %} · <a href="{{ at[0]|href }}" target="_blank" rel="noopener noreferrer">▶ {{ at[1] }}</a>{% endif %}
       </div>
     {% endif %}
     {% if 'progress' not in columns and item.progress_ratio is not none %}

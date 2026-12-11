@@ -12,6 +12,7 @@ import asyncio
 import base64
 import gzip
 import logging
+import re
 import zlib
 from collections import deque
 from collections.abc import Callable
@@ -33,13 +34,16 @@ log = logging.getLogger(__name__)
 
 MAX_QUEUE_BYTES = 64 * 1024 * 1024
 MAX_HTML_BYTES = 16 * 1024 * 1024  # decompressed; guards against huge or hostile payloads
+MAX_PDF_BYTES = 40 * 1024 * 1024
+TIMESTAMP = re.compile(r"\[\d+:\d{2}(?::\d{2})?\]")
 MIN_ARTICLE_WORDS = 150  # below this a page isn't "something to read" (menus, apps, logins)
 WORDS_PER_MINUTE = 230
 
 
 class Source(StrEnum):
     PAGE = "page"
-    YOUTUBE = "youtube"
+    YOUTUBE = "youtube"  # the video's description
+    TRANSCRIPT = "transcript"  # the video's captions, "[m:ss] words" per line
     PDF = "pdf"
 
 
@@ -62,19 +66,40 @@ class IngestError(ValueError):
 
 
 def decode_html(gzipped_b64: str) -> str:
-    """Base64 → gunzip, refusing anything that inflates past MAX_HTML_BYTES."""
+    """Base64 → gunzip → UTF-8, refusing anything that inflates past MAX_HTML_BYTES."""
+    return decode_bytes(gzipped_b64, MAX_HTML_BYTES).decode("utf-8", errors="replace")
+
+
+def decode_bytes(gzipped_b64: str, limit: int) -> bytes:
+    """Base64 → gunzip, refusing anything that inflates past ``limit``."""
     try:
         raw = base64.b64decode(gzipped_b64, validate=True)
     except ValueError as exc:
         raise IngestError("capture is not valid base64") from exc
     inflater = zlib.decompressobj(wbits=16 + zlib.MAX_WBITS)
     try:
-        html = inflater.decompress(raw, MAX_HTML_BYTES + 1)
+        data = inflater.decompress(raw, limit + 1)
     except zlib.error as exc:
         raise IngestError("capture is not valid gzip") from exc
-    if len(html) > MAX_HTML_BYTES or inflater.unconsumed_tail:
+    if len(data) > limit or inflater.unconsumed_tail:
         raise IngestError("capture too large")
-    return html.decode("utf-8", errors="replace")
+    return data
+
+
+def pdf_text(data: bytes) -> tuple[str, str | None]:
+    """(text, title) of a PDF; pages separated by blank lines."""
+    import io
+
+    from pypdf import PdfReader
+    from pypdf.errors import PdfReadError
+
+    try:
+        reader = PdfReader(io.BytesIO(data))
+        pages = [(page.extract_text() or "").strip() for page in reader.pages[:500]]
+        title = (reader.metadata.title if reader.metadata else None) or None
+    except (PdfReadError, ValueError, KeyError) as exc:
+        raise IngestError(f"unreadable PDF: {exc}") from exc
+    return "\n\n".join(p for p in pages if p), title
 
 
 def encode_html(html: str) -> str:
@@ -148,10 +173,16 @@ class Ingestor:
             return None
         title = extracted.title or capture.title
         head = "\n".join(filter(None, [title, extracted.description]))
+        # transcript chunks are labelled with the timestamp they start at (deep links)
+        marks = (
+            tuple(TIMESTAMP.findall(extracted.text))
+            if capture.source is Source.TRANSCRIPT
+            else extracted.headings
+        )
+        if capture.source is Source.TRANSCRIPT:
+            head = ""  # the description is its own source; don't duplicate it here
         try:
-            chunks = self._embedder.document(
-                capture.source, title, head, extracted.text, extracted.headings
-            )
+            chunks = self._embedder.document(capture.source, title, head, extracted.text, marks)
             self.embed_error = None
             return chunks
         except EmbeddingUnavailable as exc:
@@ -202,7 +233,7 @@ class Ingestor:
             updated = item.apply_metadata(
                 now, published_at=extracted.published, duration_sec=reading
             )
-            if extracted.title and capture.source is Source.PAGE:
+            if extracted.title and capture.source in (Source.PAGE, Source.PDF):
                 # the page's own title; ranks below live tab titles and oEmbed
                 updated = updated.offer_title(extracted.title, TitleSource.PAGE, now)
             if updated != item:

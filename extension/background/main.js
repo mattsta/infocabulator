@@ -4,6 +4,7 @@ import { ServerBridge } from "./bridge.js";
 import { focusTab, makeCommandHandler } from "./commands.js";
 import { forgetCreated } from "./created.js";
 import { forgetResume, takeResume } from "./resume.js";
+import { listenForTranscripts } from "./transcripts.js";
 import { IdentityRegistry } from "./identity.js";
 import { installTabMenu } from "./menus.js";
 import { collectSnapshot } from "./snapshot.js";
@@ -51,6 +52,38 @@ browser.tabs.onActivated.addListener(changed);
 browser.tabs.onUpdated.addListener(changed, {
   properties: ["url", "title", "discarded", "pinned", "status"],
 });
+// PDFs open in Firefox's built-in viewer, where extension scripts can't run. Re-download
+// them (signed in as you, size-capped) and let the server read the text (M7.2).
+const PDF_MAX_BYTES = 30 * 1024 * 1024;
+const pdfsSent = new Set();
+browser.tabs.onUpdated.addListener(
+  async (tabId, change, tab) => {
+    if (change.status !== "complete" || tab.incognito) return;
+    const url = tab.url ?? "";
+    if (!/^https?:/.test(url) || !/\.pdf($|[?#])/i.test(url) || pdfsSent.has(url)) return;
+    pdfsSent.add(url);
+    try {
+      const response = await fetch(url, { credentials: "include" });
+      const type = response.headers.get("content-type") ?? "";
+      const size = Number(response.headers.get("content-length") ?? 0);
+      if (!response.ok || !type.includes("pdf") || size > PDF_MAX_BYTES) return;
+      const bytes = await response.arrayBuffer();
+      if (bytes.byteLength > PDF_MAX_BYTES) return;
+      bridge.send({
+        type: "page_capture",
+        tab_uid: await identity.tabs.uidFor(tabId),
+        url,
+        title: tab.title ?? null,
+        pdf_gz: await gzipBase64(bytes),
+        reason: "pdf",
+      });
+    } catch {
+      pdfsSent.delete(url); // try again next time it loads
+    }
+  },
+  { properties: ["status"] },
+);
+
 browser.tabs.onRemoved.addListener((tabId) => {
   identity.tabs.forget(tabId);
   forgetCreated(tabId);
@@ -88,6 +121,10 @@ browser.runtime.onMessage.addListener(async (message, sender) => {
       });
       return;
     }
+    case "transcript":
+      if (sender?.tab?.incognito) return;
+      bridge.send({ ...message, type: "transcript" });
+      return;
     case "page-ready":
       // capture.js asks once per load whether to restore a reading position (M7.4)
       return { scroll: sender?.tab?.id === undefined ? null : takeResume(sender.tab.id) };
@@ -110,6 +147,7 @@ browser.runtime.onMessage.addListener(async (message, sender) => {
 
 installTabMenu();
 bridge.connect();
+listenForTranscripts((t) => bridge.send({ type: "transcript", ...t }));
 injectCaptureIntoOpenTabs();
 
 // Content scripts declared in the manifest only reach pages loaded *after* the
