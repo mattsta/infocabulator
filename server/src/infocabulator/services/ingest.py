@@ -21,7 +21,7 @@ from enum import StrEnum
 from ..content.extract import Extracted, extract_html, extract_text
 from ..content.fingerprint import content_hash
 from ..content.policy import Retention, resolve
-from ..domain.identity import identify
+from ..domain.identity import ItemKind, identify
 from ..domain.models import Item, TitleSource
 from ..domain.time import Clock, utcnow
 from ..embedding.runtime import EmbeddingUnavailable
@@ -33,6 +33,8 @@ log = logging.getLogger(__name__)
 
 MAX_QUEUE_BYTES = 64 * 1024 * 1024
 MAX_HTML_BYTES = 16 * 1024 * 1024  # decompressed; guards against huge or hostile payloads
+MIN_ARTICLE_WORDS = 150  # below this a page isn't "something to read" (menus, apps, logins)
+WORDS_PER_MINUTE = 230
 
 
 class Source(StrEnum):
@@ -191,7 +193,15 @@ class Ingestor:
                     PIPELINE_VERSION,
                     chunks,
                 )
-            updated = item.apply_metadata(now, published_at=extracted.published)
+            reading = (
+                round(extracted.word_count / WORDS_PER_MINUTE * 60)
+                if item.kind is ItemKind.PAGE and extracted.word_count >= MIN_ARTICLE_WORDS
+                else None
+            )
+            # M7.4: an article's length is its reading time
+            updated = item.apply_metadata(
+                now, published_at=extracted.published, duration_sec=reading
+            )
             if extracted.title and capture.source is Source.PAGE:
                 # the page's own title; ranks below live tab titles and oEmbed
                 updated = updated.offer_title(extracted.title, TitleSource.PAGE, now)

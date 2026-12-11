@@ -12,6 +12,7 @@ import logging
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
+from ..domain.identity import ItemKind
 from ..domain.models import WindowRecord
 from ..domain.query import ItemQuery
 from ..domain.time import Clock, utcnow
@@ -54,6 +55,14 @@ class OpenResult:
         return cls(action, outcome.ok, where, tuple(also_open), outcome.error)
 
 
+def reading_position(item) -> float | None:
+    """Scroll fraction to restore for an article you've started (None for videos/unknown)."""
+    if item is None or item.kind is not ItemKind.PAGE or not item.progress_sec:
+        return None
+    ratio = item.progress_ratio
+    return round(ratio, 4) if ratio is not None and 0 < ratio < 0.98 else None
+
+
 class BrowserActions:
     def __init__(
         self, store: Store, hub: AgentHub, clock: Clock = utcnow, command_ttl_hours: float = 24
@@ -89,8 +98,12 @@ class BrowserActions:
     async def focus_tab(self, agent_id: str, tab_uid: str) -> Outcome:
         return await self._send(agent_id, Command(op="activate", tab_uid=tab_uid))
 
-    async def open_url(self, agent_id: str, url: str, *, hold: bool = False) -> Outcome:
-        return await self._send(agent_id, Command(op="open", url=url), hold=hold)
+    async def open_url(
+        self, agent_id: str, url: str, *, hold: bool = False, scroll: float | None = None
+    ) -> Outcome:
+        return await self._send(
+            agent_id, Command(op="open", url=url, scroll_fraction=scroll), hold=hold
+        )
 
     async def close_tabs(self, agent_id: str, tab_uids: list[str], *, hold: bool = True) -> Outcome:
         return await self._send(agent_id, Command(op="close", tab_uids=tab_uids), hold=hold)
@@ -166,7 +179,7 @@ class BrowserActions:
                 outcome = await self.focus_tab(v.placement.agent_id, v.placement.tab_uid)
                 return OpenResult.of("focused", outcome, v.where)
             return OpenResult("none", ok=False, error="no browser connected")
-        outcome = await self.open_url(here, item.resume_url)
+        outcome = await self.open_url(here, item.resume_url, scroll=reading_position(item))
         return OpenResult.of("opened", outcome, "", also_open=elsewhere)
 
     def _where(self, agent_id: str, tab_uid: str) -> str:
@@ -189,7 +202,9 @@ class BrowserActions:
         if here:  # already open in this browser: just focus it
             opened = await self.focus_tab(to_agent, here[0].tab_uid)
         else:
-            opened = await self.open_url(to_agent, item.resume_url, hold=True)
+            opened = await self.open_url(
+                to_agent, item.resume_url, hold=True, scroll=reading_position(item)
+            )
         closed: list[Outcome] = []
         if close_elsewhere and (opened.ok or opened.queued):
             for view in self._store.sessions.placements_for_items([item_key]).get(item_key, []):
@@ -199,11 +214,19 @@ class BrowserActions:
         return MoveReport(opened, closed)
 
     async def open_window(
-        self, agent_id: str, urls: list[str], name: str = "", purpose: str = ""
+        self,
+        agent_id: str,
+        urls: list[str],
+        name: str = "",
+        purpose: str = "",
+        scrolls: list[float | None] | None = None,
     ) -> Outcome:
-        """Open URLs as a new window (all but the first unloaded); the window keeps ``name``."""
+        """Open URLs as a new window (all but the first unloaded); the window keeps ``name``.
+        Pages scroll back to their reading position when they load."""
         opened = await self._send(
-            agent_id, Command(op="open_window", urls=urls, title=name or None), hold=True
+            agent_id,
+            Command(op="open_window", urls=urls, title=name or None, scroll_fractions=scrolls),
+            hold=True,
         )
         self._name_new_window(agent_id, opened, name, purpose)
         return opened
@@ -218,7 +241,9 @@ class BrowserActions:
 
     def _name_new_window(self, agent_id: str, outcome: Outcome, name: str, purpose: str) -> None:
         new_uid = (outcome.data or {}).get("window_uid")
-        if new_uid and name:
+        # The browser may not have sent its first snapshot yet (no agent row to hang
+        # the window on); its next snapshot brings the window, unnamed.
+        if new_uid and name and self._store.sessions.agent(agent_id) is not None:
             self._store.sessions.upsert_window(
                 WindowRecord(
                     agent_id=agent_id,
@@ -239,7 +264,8 @@ class BrowserActions:
             return MoveReport(Outcome(delivered=False, ok=False, error="window is empty"), [])
         items = self._store.items.get_many(p.item_key for p in placements)
         urls = [items[p.item_key].resume_url if p.item_key in items else p.url for p in placements]
-        opened = await self.open_window(to_agent, urls, window.name, window.purpose)
+        scrolls = [reading_position(items.get(p.item_key)) for p in placements]
+        opened = await self.open_window(to_agent, urls, window.name, window.purpose, scrolls)
         closed: list[Outcome] = []
         if close_source and (opened.ok or opened.queued) and window.is_open:
             closed.append(await self.close_tabs(from_agent, [p.tab_uid for p in placements]))

@@ -5,7 +5,7 @@
   <li>
     <a href="{{ item.resume_url|href }}" target="_blank" rel="noopener noreferrer" {{ open_attrs(item.key) }}>{{ item.display_title }}</a>
     <a class="edit" href="{{ query_url('/ui/item', key=item.key) }}">✎</a>
-    <span class="muted small">{{ c.minutes }} min{% if item.progress_sec %} · resumes at {{ item.progress_sec|duration }}{% endif %}{% if item.priority %} · p{{ item.priority }}{% endif %}{% if item.status != 'inbox' %} · {{ item.status }}{% endif %} · {{ item.channel or (item.url|site) }}</span>
+    <span class="muted small">{{ c.minutes }} min{{ ' read' if item.kind == 'page' }}{% if item.progress_sec %} · {{ ('resumes at ' ~ (item.progress_sec|duration)) if item.kind != 'page' else ((item.progress_ratio * 100)|round|int ~ '% read') }}{% endif %}{% if item.priority %} · p{{ item.priority }}{% endif %}{% if item.status != 'inbox' %} · {{ item.status }}{% endif %} · {{ item.channel or (item.url|site) }}</span>
   </li>
 {% endmacro %}
 {% block content %}

@@ -25,6 +25,7 @@ class PageObservation:
     playback_rate: float | None = None
     paused: bool | None = None
     agent_id: str | None = None
+    scroll_fraction: float | None = None  # pages: how far down you've read
 
 
 class PlaybackTracker:
@@ -57,7 +58,10 @@ class PlaybackTracker:
                 published_at=observation.published_at,
             )
             watched = 0
-            if observation.position_sec is not None:
+            if observation.scroll_fraction is not None and item.duration_sec:
+                # reading position: the same progress model as a video's position
+                item = item.record_playback(observation.scroll_fraction * item.duration_sec, now)
+            elif observation.position_sec is not None:
                 watched = self._watched_seconds(identity.key, observation, now)
                 item = item.record_playback(observation.position_sec, now)
                 item = item.add_attention(watch_sec=watched)

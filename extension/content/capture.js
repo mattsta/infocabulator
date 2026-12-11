@@ -54,6 +54,44 @@
     else setTimeout(fn, 1000);
   }
 
+  // --- reading position (M7.4) -------------------------------------------------------
+  let scrolledByUser = false;
+  let lastProgressAt = 0;
+
+  function readingFraction() {
+    const max = document.documentElement.scrollHeight - window.innerHeight;
+    return max > 400 ? Math.min(1, Math.max(0, window.scrollY / max)) : null;
+  }
+
+  function reportProgress(force = false) {
+    if (!scrolledByUser || isYouTubeVideo()) return;
+    const now = Date.now();
+    if (!force && now - lastProgressAt < 5000) return;
+    const fraction = readingFraction();
+    if (fraction === null) return;
+    lastProgressAt = now;
+    browser.runtime.sendMessage({ type: "page-progress", url: location.href, fraction }).catch(() => {});
+  }
+
+  window.addEventListener("wheel", () => (scrolledByUser = true), { passive: true });
+  window.addEventListener("touchmove", () => (scrolledByUser = true), { passive: true });
+  window.addEventListener("keydown", (e) => {
+    if (["PageDown", "PageUp", "ArrowDown", "ArrowUp", " ", "End", "Home"].includes(e.key)) scrolledByUser = true;
+  });
+  window.addEventListener("scroll", () => reportProgress(), { passive: true });
+
+  // Opened by Infocabulator to resume reading? Scroll back once the layout has settled.
+  browser.runtime
+    .sendMessage({ type: "page-ready" })
+    .then((reply) => {
+      if (!reply?.scroll) return;
+      setTimeout(() => {
+        const max = document.documentElement.scrollHeight - window.innerHeight;
+        window.scrollTo({ top: reply.scroll * max, behavior: "instant" });
+      }, 800);
+    })
+    .catch(() => {});
+
   // First capture once the page has settled.
   setTimeout(() => whenIdle(() => capture("load", { force: true })), 1500);
 
@@ -75,6 +113,9 @@
 
   // Leaving the tab: one last look (late content, final state).
   document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "hidden") capture("hidden");
+    if (document.visibilityState === "hidden") {
+      capture("hidden");
+      reportProgress(true);
+    }
   });
 })();

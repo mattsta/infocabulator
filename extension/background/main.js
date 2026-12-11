@@ -3,6 +3,7 @@
 import { ServerBridge } from "./bridge.js";
 import { focusTab, makeCommandHandler } from "./commands.js";
 import { forgetCreated } from "./created.js";
+import { forgetResume, takeResume } from "./resume.js";
 import { IdentityRegistry } from "./identity.js";
 import { installTabMenu } from "./menus.js";
 import { collectSnapshot } from "./snapshot.js";
@@ -53,6 +54,7 @@ browser.tabs.onUpdated.addListener(changed, {
 browser.tabs.onRemoved.addListener((tabId) => {
   identity.tabs.forget(tabId);
   forgetCreated(tabId);
+  forgetResume(tabId);
   changed();
 });
 browser.windows.onCreated.addListener(changed);
@@ -86,6 +88,13 @@ browser.runtime.onMessage.addListener(async (message, sender) => {
       });
       return;
     }
+    case "page-ready":
+      // capture.js asks once per load whether to restore a reading position (M7.4)
+      return { scroll: sender?.tab?.id === undefined ? null : takeResume(sender.tab.id) };
+    case "page-progress":
+      if (sender?.tab?.incognito) return;
+      bridge.send({ type: "page_meta", url: message.url, scroll_fraction: message.fraction });
+      return;
     case "page-meta": {
       // From the YouTube content script; attach this tab's stable uid and forward.
       if (sender?.tab?.id === undefined) return;

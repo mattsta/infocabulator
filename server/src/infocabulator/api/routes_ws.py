@@ -100,6 +100,7 @@ async def agent_socket(websocket: WebSocket, token: str = "") -> None:
                             playback_rate=message.playback_rate,
                             paused=message.paused,
                             agent_id=hello.agent_id,
+                            scroll_fraction=message.scroll_fraction,
                         )
                     )
                     if message.description:

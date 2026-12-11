@@ -15,7 +15,7 @@ from ..domain.query import ItemQuery
 from ..domain.time import Clock, utcnow
 from ..storage import Store
 from ..storage.events import Event, EventKind
-from .actions import BrowserActions
+from .actions import BrowserActions, reading_position
 from .hub import Outcome
 
 LOOSE = "Loose tabs"
@@ -130,7 +130,8 @@ class Declutter:
         urls = [
             items[e.item_key].resume_url if e.item_key in items else e.url for e in stash.entries
         ]
-        opened = await self._actions.open_window(to_agent, urls, stash.name, stash.purpose)
+        scrolls = [reading_position(items.get(e.item_key)) for e in stash.entries]
+        opened = await self._actions.open_window(to_agent, urls, stash.name, stash.purpose, scrolls)
         if opened.ok or opened.queued:
             self._store.events.record(
                 Event(self._clock(), EventKind.RESTORED, e.item_key, to_agent, detail=stash.name)
@@ -147,7 +148,10 @@ class Declutter:
             return Outcome(delivered=False, ok=False, error="not in that stash")
         item = self._store.items.get(item_key)
         opened = await self._actions.open_url(
-            to_agent, item.resume_url if item else entry.url, hold=True
+            to_agent,
+            item.resume_url if item else entry.url,
+            hold=True,
+            scroll=reading_position(item),
         )
         if opened.ok or opened.queued:
             self._store.events.record(

@@ -132,11 +132,18 @@ decreasing" → Bin packing problem; "gather several coroutines concurrently" �
 "how to cook garlic noodles" → Spaghetti aglio e olio; "dynamic programming weight capacity" →
 Knapsack problem. **~12 ms per query**; 4 pages ingested + embedded in ~2 s incl. model start.
 
-### 7.4 — Reading time & reading position · `planned`
-- [ ] Reading time = words ÷ 230 wpm → planner plans articles alongside videos
-- [ ] Scroll position reported as progress; opening an article restores it
+### 7.4 — Reading time & reading position · `verified (automated + real browser)` (2026-12-11)
+- [x] Articles (≥ 150 words) get length = reading time (words ÷ 230 wpm) → Plan, Length/Left
+      columns and remaining-time maths cover reading; Plan says "min read" / "% read"
+- [x] Reading position = scroll fraction, reported only after real user scrolling (wheel, keys,
+      touch), throttled to every 5 s and on leaving the tab → the item's progress
+- [x] Resume: opening, summoning, restoring a stash or a window carries the reading position;
+      the page asks for it once loaded and scrolls back (lazy tabs apply it when first loaded)
+- [x] Found in testing: naming a new window for a browser that hasn't sent its first snapshot hit
+      a foreign-key error after the window opened — now skipped (the next snapshot brings it)
 
-**Acceptance:** Plan page can include articles; reopening an article lands where you stopped.
+**Verification:** real Chrome on Wikipedia: restore to 50% → scrolled to 7,157 / 14,360 px, no
+progress reported for the automatic scroll; a real wheel scroll then reported 67%.
 
 ### 7.5 — Read unloaded tabs now · `planned`
 - [ ] User-triggered: load N at a time (default 3), wait for capture, unload again; progress
@@ -191,6 +198,7 @@ multi-GB reference stack, so `verify` does self-consistency checks instead.
 | Models: link or copy from an earlier project | **user to decide** in 7.0 |
 
 ## Change log
+- 2026-12-11 — 7.4 done: reading time, reading position, resume for articles.
 - 2026-12-11 — 7.3 done: hybrid search with reasons; meaning search works at `digest`.
 - 2026-12-11 — 7.6 done: local embeddings in the ingestion path, backfill, models check/verify.
 - 2026-12-10 — 7.1 verified on real pages; 7.2 core extraction done (captions, PDFs pending).

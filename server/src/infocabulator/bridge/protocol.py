@@ -104,6 +104,7 @@ class PageMeta(_Message):
     playback_rate: float | None = None
     paused: bool | None = None
     description: str | None = None  # M7: YouTube's own description from the open page
+    scroll_fraction: float | None = Field(default=None, ge=0, le=1)  # M7.4: reading position
 
 
 class PageCapture(_Message):
@@ -168,6 +169,9 @@ class Command(_Message):
     window_uid: str | None = None
     tab_uids: list[str] | None = None
     urls: list[str] | None = None
+    # M7.4: where to scroll pages once they load (open: one value; open_window: per url)
+    scroll_fraction: float | None = None
+    scroll_fractions: list[float | None] | None = None
     title: str | None = None
     color: str | None = None
 

@@ -1,6 +1,8 @@
 // Execute server → browser commands (docs/protocol.md). Each op is one primitive
 // browser action; all decisions about *why* are made by the server.
 
+import { setResume } from "./resume.js";
+
 export async function focusTab(tabId) {
   const tab = await browser.tabs.update(tabId, { active: true });
   await browser.windows.update(tab.windowId, { focused: true });
@@ -25,9 +27,11 @@ export function makeCommandHandler(identity) {
       case "activate":
         await focusTab(tabId(command.tab_uid));
         return;
-      case "open":
-        await browser.tabs.create({ url: command.url });
+      case "open": {
+        const tab = await browser.tabs.create({ url: command.url });
+        setResume(tab.id, command.scroll_fraction);
         return;
+      }
       case "set_window_title": {
         const windowId = identity.windows.idFor(command.window_uid);
         if (windowId === undefined) throw new Error(`unknown window ${command.window_uid}`);
@@ -61,11 +65,14 @@ export function makeCommandHandler(identity) {
       case "open_window": {
         // Open with lazy (unloaded) tabs except the first, so 40 videos don't all start at once.
         const [first, ...rest] = command.urls;
+        const scrolls = command.scroll_fractions ?? [];
         const win = await browser.windows.create({ url: first });
-        for (const url of rest) {
-          await browser.tabs.create({ windowId: win.id, url, active: false, discarded: true }).catch(
-            () => browser.tabs.create({ windowId: win.id, url, active: false }),
-          );
+        setResume(win.tabs?.[0]?.id, scrolls[0]);
+        for (const [i, url] of rest.entries()) {
+          const tab = await browser.tabs
+            .create({ windowId: win.id, url, active: false, discarded: true })
+            .catch(() => browser.tabs.create({ windowId: win.id, url, active: false }));
+          setResume(tab.id, scrolls[i + 1]); // applied whenever that tab is first loaded
         }
         if (command.title) await browser.windows.update(win.id, { titlePreface: `${command.title} — ` });
         return { window_uid: await identity.windows.uidFor(win.id) };
