@@ -93,8 +93,9 @@ resolution starts in the background.
 - **Page content (M7):** every page you open is read; *Content* sets what is kept afterwards
   (`full` text / `digest` description+headings+key phrases (default) / `vectors` / `skip`), per site
   if you like, and can forget a site's content. Each item's ✎ page shows what was captured.
-  At `digest`, search covers headings and key phrases; whole-page meaning search comes with
-  embeddings (M7.6). Use `full` for a site if you want exact search inside its pages now.
+  Search finds words inside pages (`full`) and anything by **meaning** at every level
+  except `skip`; each hit says why it matched. `mode:exact` / `mode:meaning` narrow it.
+  Bulk actions (stash/unload/gather) only ever use exact matches.
 - **Explore:** the same items as trees — by tag, domain, channel, date added, status, window.
 - **Organize:** ✎ next to any item; *Triage* for one-at-a-time inbox decisions (keys
   `q` queue, `w` watching, `d` done, `x` drop, `3` important, `s` skip, `t` type tags);

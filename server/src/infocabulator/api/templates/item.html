@@ -61,6 +61,17 @@
   {% endif %}
   {% endif %}
 
+  {% if similar %}
+  <h3>Similar to this <span class="muted small">by meaning</span></h3>
+  <ol class="plan">
+    {% for h, score in similar %}
+    <li><a href="{{ h.item.resume_url|href }}" target="_blank" rel="noopener noreferrer" {{ open_attrs(h.item.key) }}>{{ h.item.display_title }}</a>
+      <a class="edit" href="{{ query_url('/ui/item', key=h.item.key) }}">✎</a>
+      <span class="muted small">{{ h.item.channel or (h.item.url|site) }} · {{ '%.2f'|format(score) }}{% if h.is_open %} · open{% endif %}</span></li>
+    {% endfor %}
+  </ol>
+  {% endif %}
+
   <h3>Across machines</h3>
   {% set back = query_url('/ui/item', key=item.key) %}
   {% set open_views = hit.placements|selectattr('window_open')|list %}

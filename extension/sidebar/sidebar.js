@@ -69,6 +69,21 @@ function render() {
         .join(" · ");
 
       li.append(title, meta);
+      if (hit.match && hit.match.kind !== "title") {
+        const why = document.createElement("div");
+        why.className = "why";
+        if (hit.match.kind === "text") {
+          // \u0002 … \u0003 mark the matched words; render them as <mark> safely
+          for (const [i, part] of hit.match.snippet.split(/[\u0002\u0003]/).entries()) {
+            const node = i % 2 ? document.createElement("mark") : document.createTextNode(part);
+            if (i % 2) node.textContent = part;
+            why.append(node);
+          }
+        } else {
+          why.textContent = `by meaning${hit.match.label ? ` · “${hit.match.label}”` : ""} · ${hit.match.score.toFixed(2)}`;
+        }
+        li.append(why);
+      }
       li.addEventListener("click", (event) => choose(i, { move: event.shiftKey }));
       li.title = here ? "Click: focus · Shift+click: move here (close elsewhere)" : "Click: open here · Shift+click: move here (close elsewhere)";
       return li;

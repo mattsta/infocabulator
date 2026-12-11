@@ -290,3 +290,18 @@ def test_content_pages(client, container):
     assert "Zanzibar marmalade" in html  # full level keeps text
     r = client.post("/ui/content", data={"forget": "example.com"})
     assert "Forgot captured content for 1 item(s)" in r.text
+
+
+def test_snippets_are_readable_windows_with_every_term_marked():
+    from infocabulator.storage.content import make_snippet
+
+    body = (
+        ("Intro words. " * 30)
+        + "Here the Zanzibar marmalade recipe begins, with oranges. "
+        + ("Outro. " * 30)
+    )
+    snippet = make_snippet(body, ["zanzibar", "oranges"])
+    assert snippet.startswith("… ") and snippet.endswith(" …")
+    assert "\x02Zanzibar\x03" in snippet and "\x02oranges\x03" in snippet
+    assert 80 < len(snippet) < 200
+    assert make_snippet("short text", ["absent"]) == "short text"

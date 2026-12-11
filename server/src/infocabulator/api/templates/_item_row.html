@@ -19,6 +19,12 @@
     {% if item.resolution == 'unavailable' %}<span class="badge warn">gone</span>{% endif %}
     {% if item.resolution == 'pending' %}<span class="badge">resolving</span>{% endif %}
     {% if 'tags' not in columns %}{% for tag in item.tags %}<a class="tag" href="{{ query_url('/ui', q='#' ~ tag) }}">{{ tag }}</a>{% endfor %}{% endif %}
+    {% if hit.match and hit.match.kind != 'title' %}
+      <div class="why small">
+        {% if hit.match.kind == 'text' %}in the page: {{ hit.match.snippet|highlight }}
+        {% else %}by meaning{% if hit.match.label %} · “{{ hit.match.label }}”{% endif %} · {{ '%.2f'|format(hit.match.score) }}{% endif %}
+      </div>
+    {% endif %}
     {% if 'progress' not in columns and item.progress_ratio is not none %}
       <div class="progress" title="{{ item.progress_sec|duration }} watched"><span style="width: {{ (item.progress_ratio * 100)|round(1) }}%"></span></div>
     {% endif %}

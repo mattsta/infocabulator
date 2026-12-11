@@ -92,6 +92,14 @@ def format_ago_text(when: datetime | None) -> str:
 
 
 templates.env.filters["ago_text"] = format_ago_text
+
+
+def highlight(snippet: str) -> Markup:
+    """Escape a page snippet, then turn the \x02…\x03 match markers into <mark>."""
+    return Markup(str(escape(snippet)).replace("\x02", "<mark>").replace("\x03", "</mark>"))
+
+
+templates.env.filters["highlight"] = highlight
 templates.env.globals["query_url"] = query_url
 templates.env.globals["COLUMNS"] = COLUMNS
 
@@ -153,6 +161,17 @@ def _back(target: str, msg: str = "") -> RedirectResponse:
 def _default_columns(request: Request) -> tuple[str, ...]:
     stored = container_of(request).store.meta.get(META_KEY)
     return parse_columns(stored) or DEFAULT_COLUMNS
+
+
+def _similar(c, key: str) -> list[tuple[object, float]]:
+    """(hit, score) for items nearest in meaning, best first."""
+    if c.search.semantic is None:
+        return []
+    ranked = c.search.semantic.similar(key, 8)
+    found = c.store.items.get_many(k for k, _ in ranked)
+    scores = dict(ranked)
+    hits = c.search.hydrate([found[k] for k, _ in ranked if k in found])
+    return [(hit, scores[hit.item.key]) for hit in hits]
 
 
 def _tags(raw: str) -> tuple[str, ...]:
@@ -244,6 +263,7 @@ def item_page(request: Request, key: str) -> Response:
         item=hit.item,
         sightings=c.store.sessions.sightings(key),
         content=c.store.content.views(key),
+        similar=_similar(c, key),
         links_out=len(c.store.content.links_from(key)),
         links_in=c.search.hydrate(
             list(c.store.items.get_many(c.store.content.links_to(key)).values())

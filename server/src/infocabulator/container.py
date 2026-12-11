@@ -31,6 +31,7 @@ from .services.planner import PlannerService
 from .services.playback import PlaybackTracker
 from .services.review import ReviewService
 from .services.search import SearchService
+from .services.semantic import SemanticIndex
 from .services.session_sync import SessionSync
 from .storage import Store
 
@@ -99,7 +100,7 @@ class Container:
         )
         if embedder is None and llama is not None:
             embedder = LlamaEmbedder(llama)
-        search = SearchService(store)
+        search = SearchService(store, SemanticIndex(store, embedder))
         actions = BrowserActions(store, hub, clock, settings.command_ttl_hours)
         playback = PlaybackTracker(store, clock, on_jobs_queued=worker.wake)
         attention = AttentionMeter(store, clock)

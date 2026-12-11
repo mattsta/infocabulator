@@ -6,6 +6,7 @@ Owns: captures, content_text, content_meta, fingerprints, links, site_policies, 
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import dataclass
 from datetime import datetime
 
@@ -17,6 +18,8 @@ from .database import Database, dt_from_db, dt_to_db, placeholders
 from .meta import MetaRepository
 
 PIPELINE_VERSION = 1
+SNIPPETS = 300  # build snippets for the best matches only
+SNIPPET_CHARS = 160
 DEFAULT_KEY = "content.retention.default"
 
 
@@ -214,19 +217,24 @@ class ContentRepository:
         return [_view(r) for r in rows]
 
     def search(self, terms: list[str], limit: int) -> dict[str, str]:
-        """item key → snippet, for content matching all terms (trigram: ≥ 3 chars each)."""
+        """item key → snippet, for content matching all terms (trigram: ≥ 3 chars each).
+
+        Snippets are built here, not with FTS5's snippet(): with the trigram tokenizer
+        its "tokens" are 3-character fragments, which makes 16-character snippets.
+        """
         usable = [t for t in terms if len(t) >= 3]
         if not usable:
             return {}
         match = " AND ".join('"' + t.replace('"', '""') + '"' for t in usable)
         rows = self._db.query(
-            "SELECT item_key, snippet(content_fts, 2, '[', ']', ' … ', 14) AS snip "
-            "FROM content_fts WHERE content_fts MATCH ? ORDER BY bm25(content_fts) LIMIT ?",
+            "SELECT item_key, body FROM content_fts WHERE content_fts MATCH ? "
+            "ORDER BY bm25(content_fts) LIMIT ?",
             (match, limit),
         )
         found: dict[str, str] = {}
-        for r in rows:
-            found.setdefault(r["item_key"], r["snip"])
+        for n, r in enumerate(rows):
+            if r["item_key"] not in found:
+                found[r["item_key"]] = make_snippet(r["body"], usable) if n < SNIPPETS else ""
         return found
 
     def links_to(self, item_key: str) -> list[str]:
@@ -284,3 +292,28 @@ def _view(r) -> ContentView:
         phrases=tuple(json.loads(r["phrases"] or "[]")),
         schema_types=tuple(json.loads(r["schema_types"] or "[]")),
     )
+
+
+def make_snippet(body: str, terms: list[str], width: int = SNIPPET_CHARS) -> str:
+    """~``width`` characters around the first term, on word boundaries, with every
+    term marked \x02…\x03 (case-insensitive)."""
+    text = " ".join(body.split())
+    lowered = text.lower()
+    hits = [i for i in (lowered.find(t.lower()) for t in terms) if i >= 0]
+    if not hits:
+        return text[:width]
+    first = min(hits)
+    start = max(0, first - width // 3)
+    end = min(len(text), start + width)
+    if start > 0:
+        start = text.find(" ", start) + 1 or start
+    if end < len(text):
+        end = text.rfind(" ", start, end) if text.rfind(" ", start, end) > first else end
+    window = text[start:end]
+    marked = re.sub(
+        "|".join(re.escape(t) for t in sorted(terms, key=len, reverse=True)),
+        lambda m: f"\x02{m.group(0)}\x03",
+        window,
+        flags=re.IGNORECASE,
+    )
+    return ("… " if start > 0 else "") + marked + (" …" if end < len(text) else "")

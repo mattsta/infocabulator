@@ -85,10 +85,18 @@ class PlacementOut(BaseModel):
         )
 
 
+class MatchOut(BaseModel):
+    kind: str  # title | text | meaning
+    snippet: str = ""  # \x02 … \x03 mark the matched words
+    label: str = ""
+    score: float = 0.0
+
+
 class HitOut(BaseModel):
     item: ItemOut
     placements: list[PlacementOut]
     is_open: bool
+    match: MatchOut | None = None
 
     @classmethod
     def of(cls, hit: SearchHit) -> HitOut:
@@ -96,6 +104,14 @@ class HitOut(BaseModel):
             item=ItemOut.of(hit.item),
             placements=[PlacementOut.of(p) for p in hit.placements],
             is_open=hit.is_open,
+            match=MatchOut(
+                kind=hit.match.kind,
+                snippet=hit.match.snippet,
+                label=hit.match.label,
+                score=round(hit.match.score, 3),
+            )
+            if hit.match
+            else None,
         )
 
 

@@ -11,6 +11,8 @@ added:7d              date within the last 7 days; added:>90d = more than 90 day
                       Dates: added (first tracked), opened (tab opened — browser stamp),
                       viewed (last viewed in Firefox), published. Units d, w, mo, y.
 idle:30d              same as viewed:>30d (never viewed counts from when it was added)
+mode:exact            only exact (word) matches; mode:meaning — only matches by meaning.
+                      Default: exact matches first, then matches by meaning.
 on:studio             open on a machine whose name starts with this (spaces → "-"),
                       or a browser whose id starts with it; repeatable = any of
 p:2  (priority:2)     minimum priority
@@ -143,6 +145,7 @@ class ItemQuery:
     machines: tuple[str, ...] = ()
     is_stashed: bool | None = None
     dates: tuple[DateFilter, ...] = ()
+    mode: str = "both"  # both | exact | meaning
     is_open: bool | None = None
     min_priority: int | None = None
     sort: SortSpec | None = None  # None → relevance with terms, recent without
@@ -168,6 +171,7 @@ def parse_query(text: str) -> ItemQuery:
     machines: list[str] = []
     is_stashed: bool | None = None
     dates: list[DateFilter] = []
+    mode = "both"
     is_open: bool | None = None
     min_priority: int | None = None
     sort: SortSpec | None = None
@@ -205,6 +209,9 @@ def parse_query(text: str) -> ItemQuery:
             if key == "site" and "." in value and "/" not in value:
                 sites.append(value.removeprefix("www."))
                 continue
+            if key == "mode" and value in ("exact", "meaning", "both"):
+                mode = value
+                continue
             if key == "on":
                 machines.append(value)
                 continue
@@ -225,6 +232,7 @@ def parse_query(text: str) -> ItemQuery:
         machines=tuple(dict.fromkeys(machines)),
         is_stashed=is_stashed,
         dates=tuple(dates),
+        mode=mode,
         is_open=is_open,
         min_priority=min_priority,
         sort=sort,

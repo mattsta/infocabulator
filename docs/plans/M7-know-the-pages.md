@@ -116,13 +116,21 @@ serialize 180–930 KB pages (budget 50 ms); compressed ~5×. No raw HTML on dis
   ADR-0011 lists key phrases).
 - lxml turns the GIL back on (see 7.0 notes); extraction runs in a worker thread regardless.
 
-### 7.3 — Search inside pages · `planned`
-- [ ] FTS over `content_text` (full) and key phrases/headings (digest); snippets with highlights
-- [ ] Results say *why* they matched (title / text / transcript / key phrase / meaning)
-- [ ] Transcript hits deep-link to the moment in the video
+### 7.3 — Search inside pages · `verified (automated + real model)` (2026-12-11)
+- [x] Hybrid ranking: title/channel/tag matches → words inside captured content → meaning
+      matches (best chunk per item, cosine ≥ 0.35); `mode:exact` / `mode:meaning`
+- [x] Every hit says why: "in the page: …<mark>words</mark>…" or "by meaning · “section” · score";
+      same in the API (`match`) and the sidebar
+- [x] Snippets built in Python (~160 chars, word boundaries, all terms marked) — FTS5's snippet()
+      counts trigram fragments as tokens and produced 16-character snippets (found in testing)
+- [x] Similar to this (pooled vectors) on every item page
+- [x] **Bulk actions (stash/unload/gather/group) use exact matches only**, never meaning matches
+- [ ] Transcript hits deep-link to the moment in the video → with captions (7.2)
 
-**Acceptance:** a phrase that appears only in a page's body (full) or a transcript finds it,
-with a snippet, in under 200 ms at 5,000 items.
+**Verification:** real EmbeddingGemma, real pages at `digest` (no page text stored): "first fit
+decreasing" → Bin packing problem; "gather several coroutines concurrently" → Coroutines and tasks;
+"how to cook garlic noodles" → Spaghetti aglio e olio; "dynamic programming weight capacity" →
+Knapsack problem. **~12 ms per query**; 4 pages ingested + embedded in ~2 s incl. model start.
 
 ### 7.4 — Reading time & reading position · `planned`
 - [ ] Reading time = words ÷ 230 wpm → planner plans articles alongside videos
@@ -183,6 +191,7 @@ multi-GB reference stack, so `verify` does self-consistency checks instead.
 | Models: link or copy from an earlier project | **user to decide** in 7.0 |
 
 ## Change log
+- 2026-12-11 — 7.3 done: hybrid search with reasons; meaning search works at `digest`.
 - 2026-12-11 — 7.6 done: local embeddings in the ingestion path, backfill, models check/verify.
 - 2026-12-10 — 7.1 verified on real pages; 7.2 core extraction done (captions, PDFs pending).
 - 2026-12-10 — 7.0 done: models hard-linked, deps verified on 3.14t, default retention `digest`.

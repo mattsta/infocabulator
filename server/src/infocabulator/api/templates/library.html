@@ -36,7 +36,7 @@
 
 {% if q and connected and page.hits %}
 <section class="panel">
-  <h3>Act on the open tabs matching this search</h3>
+  <h3>Act on the open tabs matching this search <span class="muted small">exact matches only — never on meaning matches</span></h3>
   {% for agent_id in connected %}{% set a = (agents_all|selectattr('agent_id', 'equalto', agent_id)|first) %}
   <div class="row declutter">
     <strong>{{ a.display_name if a else agent_id[:8] }}</strong>

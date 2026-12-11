@@ -11,10 +11,21 @@ from ..storage import Store
 
 
 @dataclass(frozen=True, slots=True)
+class Match:
+    """Why a hit matched: in its title/tags, inside the page, or by meaning."""
+
+    kind: str  # title | text | meaning
+    snippet: str = ""  # page text around the words ("[" "]" mark them)
+    label: str = ""  # section heading of the matching chunk (meaning)
+    score: float = 0.0  # cosine similarity (meaning)
+
+
+@dataclass(frozen=True, slots=True)
 class SearchHit:
     item: Item
     placements: tuple[PlacementView, ...]
     stashes: tuple[tuple[int, str], ...] = ()  # (stash id, name) — M5
+    match: Match | None = None  # M7.3
 
     @property
     def is_open(self) -> bool:
@@ -39,8 +50,9 @@ class SearchPage:
 
 
 class SearchService:
-    def __init__(self, store: Store) -> None:
+    def __init__(self, store: Store, semantic=None) -> None:
         self._store = store
+        self.semantic = semantic  # SemanticIndex | None (M7.3)
 
     def search(
         self, text: str, limit: int = 50, *, sort: SortSpec | None = None
@@ -51,8 +63,31 @@ class SearchService:
     def run(self, query: ItemQuery, limit: int = 50) -> list[SearchHit]:
         return self.page(query, limit).hits
 
+    def ranked(self, query: ItemQuery) -> tuple[list[str] | None, dict[str, Match]]:
+        """Hybrid ranking: title matches, then words inside pages, then meaning matches."""
+        if not query.terms:
+            return None, {}
+        matches: dict[str, Match] = {}
+        keys: list[str] = []
+        if query.mode != "meaning":
+            for key in self._store.index.search(query.terms, 2000):
+                matches.setdefault(key, Match("title"))
+                keys.append(key)
+            for key, snippet in self._store.content.search(list(query.terms), 2000).items():
+                if key not in matches:
+                    matches[key] = Match("text", snippet=snippet)
+                    keys.append(key)
+                elif not matches[key].snippet:
+                    matches[key] = Match(matches[key].kind, snippet=snippet)
+        if query.mode != "exact" and self.semantic is not None:
+            for hit in self.semantic.search(" ".join(query.terms)):
+                if hit.key not in matches:
+                    matches[hit.key] = Match("meaning", label=hit.label, score=hit.score)
+                    keys.append(hit.key)
+        return keys, matches
+
     def page(self, query: ItemQuery, limit: int = 50, offset: int = 0) -> SearchPage:
-        ranked = self._store.finder.ranked_keys(query)
+        ranked, matches = self.ranked(query)
         # Open tabs float up only for the two "no explicit order" sorts.
         open_first = (
             offset == 0
@@ -61,7 +96,7 @@ class SearchService:
             and query.sort is None
         )
         fetch = limit * 3 if open_first else limit
-        hits = self.hydrate(self._store.finder.find(query, fetch, ranked, offset))
+        hits = self.hydrate(self._store.finder.find(query, fetch, ranked, offset), matches)
         if open_first:
             hits.sort(key=lambda h: not h.is_open)  # stable: keeps order within groups
         total = self._store.finder.count(query, ranked)
@@ -83,7 +118,9 @@ class SearchService:
         item = self._store.items.get(key)
         return self.hydrate([item])[0] if item else None
 
-    def hydrate(self, items: list[Item]) -> list[SearchHit]:
+    def hydrate(
+        self, items: list[Item], matches: dict[str, Match] | None = None
+    ) -> list[SearchHit]:
         keys = [i.key for i in items]
         placements = self._store.sessions.placements_for_items(keys)
         tags = self._store.tags.tags_for(keys)
@@ -93,6 +130,7 @@ class SearchService:
                 item=_with_tags(item, tags.get(item.key, ())),
                 placements=tuple(placements.get(item.key, ())),
                 stashes=tuple(stashes.get(item.key, ())),
+                match=(matches or {}).get(item.key),
             )
             for item in items
         ]
