@@ -130,7 +130,19 @@ class Transcript(_Message):
     text: str = Field(max_length=2_000_000)  # one "[m:ss] words" line per caption
 
 
-AnyClientMessage = Hello | Snapshot | CommandResult | PageMeta | PageCapture | Transcript
+class ReadProgress(_Message):
+    """Progress of a read_tabs job (M7.5)."""
+
+    type: Literal["read_progress"]
+    done: int
+    total: int
+    failed: int = 0
+    finished: bool = False
+
+
+AnyClientMessage = (
+    Hello | Snapshot | CommandResult | PageMeta | PageCapture | Transcript | ReadProgress
+)
 ClientMessage = Annotated[AnyClientMessage, Field(discriminator="type")]
 client_message: TypeAdapter[AnyClientMessage] = TypeAdapter(ClientMessage)
 
@@ -155,6 +167,8 @@ CommandOp = Literal[
     "discard",
     "open_window",
     "move_tabs",
+    "read_tabs",
+    "read_tabs_cancel",
 ]
 
 
@@ -170,6 +184,9 @@ class Command(_Message):
     discard           tab_uids — unload from memory, keep the tab  (M4)
     open_window       urls, title → result data {"window_uid"}     (M4)
     move_tabs         tab_uids, window_uid (absent = new window) → data {"window_uid"}  (M5)
+    read_tabs         tab_uids, concurrency — load unloaded tabs a few at a time, let them be
+                      captured, unload again; progress arrives as `read_progress` (M7.5)
+    read_tabs_cancel  stop the current read job
     """
 
     type: Literal["command"] = "command"
@@ -183,6 +200,7 @@ class Command(_Message):
     # M7.4: where to scroll pages once they load (open: one value; open_window: per url)
     scroll_fraction: float | None = None
     scroll_fractions: list[float | None] | None = None
+    concurrency: int | None = None
     title: str | None = None
     color: str | None = None
 

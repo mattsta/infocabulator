@@ -43,6 +43,15 @@ _EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
 
 
 @dataclass(frozen=True, slots=True)
+class ReadJob:
+    total: int
+    started_at: datetime
+    done: int = 0
+    failed: int = 0
+    finished: bool = False
+
+
+@dataclass(frozen=True, slots=True)
 class OpenResult:
     action: str  # "focused" | "opened" | "none"
     ok: bool
@@ -71,6 +80,7 @@ class BrowserActions:
         self._hub = hub
         self._clock = clock
         self._ttl = timedelta(hours=command_ttl_hours)
+        self.reading: dict[str, ReadJob] = {}  # agent → last/current read_tabs job
 
     # -- dispatch -------------------------------------------------------------------
     async def _send(self, agent_id: str, command: Command, *, hold: bool = False) -> Outcome:
@@ -139,6 +149,38 @@ class BrowserActions:
         return await self._send(
             agent_id,
             Command(op="group_tabs", tab_uids=[t.tab_uid for t in tabs], title=title, color=color),
+        )
+
+    # -- read unloaded tabs (M7.5) --------------------------------------------------------
+    def unread_tabs(self, agent_id: str) -> list:
+        """Unloaded tabs whose content has never been captured."""
+        tabs = self._store.sessions.unloaded_tabs(agent_id)
+        captured = self._store.content.captured_keys([t.item_key for t in tabs])
+        return [t for t in tabs if t.item_key not in captured]
+
+    async def read_tabs(self, agent_id: str, limit: int = 0, concurrency: int = 3) -> Outcome:
+        tabs = self.unread_tabs(agent_id)
+        if limit > 0:
+            tabs = tabs[:limit]
+        if not tabs:
+            return Outcome(delivered=False, ok=False, error="nothing left to read")
+        self.reading[agent_id] = ReadJob(total=len(tabs), started_at=self._clock())
+        return await self._send(
+            agent_id,
+            Command(
+                op="read_tabs",
+                tab_uids=[t.tab_uid for t in tabs],
+                concurrency=max(1, min(concurrency, 6)),
+            ),
+        )
+
+    async def cancel_reading(self, agent_id: str) -> Outcome:
+        return await self._send(agent_id, Command(op="read_tabs_cancel"))
+
+    def note_read_progress(self, agent_id: str, done: int, total: int, failed: int, finished: bool):
+        job = self.reading.get(agent_id) or ReadJob(total=total, started_at=self._clock())
+        self.reading[agent_id] = ReadJob(
+            total=total, started_at=job.started_at, done=done, failed=failed, finished=finished
         )
 
     # -- "open" without making copies (M8) ----------------------------------------------

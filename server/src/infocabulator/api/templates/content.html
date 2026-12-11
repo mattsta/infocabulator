@@ -15,6 +15,40 @@
   </tbody>
 </table>
 
+{% set running = readers|selectattr('job')|map(attribute='job')|rejectattr('finished')|list %}
+{% if running %}<meta http-equiv="refresh" content="3">{% endif %}
+
+<section class="panel">
+  <h3>Read unloaded tabs <span class="muted small">loads a few at a time in the background, reads them, unloads them again</span></h3>
+  {% for r in readers %}
+  <form class="row" method="post" action="/ui/content/read">
+    <input type="hidden" name="agent_id" value="{{ r.agent.agent_id }}">
+    <strong>{{ r.agent.display_name }}</strong>
+    <span class="muted">{{ r.unread }} unloaded tab{{ '' if r.unread == 1 else 's' }} never read</span>
+    {% if r.job and not r.job.finished %}
+      <span>reading {{ r.job.done }} / {{ r.job.total }}{% if r.job.failed %} ({{ r.job.failed }} failed){% endif %}</span>
+      <button type="submit" name="cancel" value="1" class="danger">Stop</button>
+    {% else %}
+      {% if r.job and r.job.finished %}<span class="muted small">last run: {{ r.job.done }} read{% if r.job.failed %}, {{ r.job.failed }} failed{% endif %}</span>{% endif %}
+      {% if r.unread %}<input name="limit" placeholder="all" size="4"><button type="submit">Read now</button>{% endif %}
+    {% endif %}
+  </form>
+  {% else %}
+  <p class="muted small">No browser connected.</p>
+  {% endfor %}
+</section>
+
+<section class="panel">
+  <h3>Meaning search <span class="muted small">local embeddings</span></h3>
+  {% if profile %}
+  <p class="small">Model: <strong>{{ profile }}</strong> · {{ vectors.get('item', 0) }} items have vectors
+    ({{ vectors.values()|sum - vectors.get('item', 0) }} chunks)
+    {% if embed_error %}· <span class="warn">unavailable: {{ embed_error }}</span>{% endif %}</p>
+  {% else %}
+  <p class="muted small">Disabled (INFOCAB_EMBED_PROFILE is empty).</p>
+  {% endif %}
+</section>
+
 <section class="panel">
   <h3>Default level</h3>
   <form class="row" method="post" action="/ui/content">

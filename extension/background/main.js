@@ -4,6 +4,7 @@ import { ServerBridge } from "./bridge.js";
 import { focusTab, makeCommandHandler } from "./commands.js";
 import { forgetCreated } from "./created.js";
 import { forgetResume, takeResume } from "./resume.js";
+import { Reader } from "./reader.js";
 import { listenForTranscripts } from "./transcripts.js";
 import { IdentityRegistry } from "./identity.js";
 import { installTabMenu } from "./menus.js";
@@ -13,9 +14,10 @@ const DEBOUNCE_MS = 750;
 const MAX_WAIT_MS = 5_000;
 
 const identity = new IdentityRegistry();
+const reader = new Reader({ report: (p) => bridge.send({ type: "read_progress", ...p }) });
 const bridge = new ServerBridge({
   onConnected: () => scheduleSnapshot({ immediate: true }),
-  onCommand: makeCommandHandler(identity),
+  onCommand: makeCommandHandler(identity, reader),
 });
 
 // --- debounced snapshot scheduling -------------------------------------------
@@ -112,6 +114,7 @@ browser.runtime.onMessage.addListener(async (message, sender) => {
     case "page-capture": {
       // From content/capture.js: gzip the rendered HTML and forward it (M7).
       if (sender?.tab?.id === undefined || sender.tab.incognito) return;
+      reader.captured(sender.tab.id);
       const { type: _ignored, html, ...rest } = message;
       bridge.send({
         type: "page_capture",
@@ -133,6 +136,7 @@ browser.runtime.onMessage.addListener(async (message, sender) => {
       bridge.send({ type: "page_meta", url: message.url, scroll_fraction: message.fraction });
       return;
     case "page-meta": {
+      if (sender?.tab?.id !== undefined) reader.captured(sender.tab.id); // YouTube pages
       // From the YouTube content script; attach this tab's stable uid and forward.
       if (sender?.tab?.id === undefined) return;
       const { type: _ignored, ...meta } = message;

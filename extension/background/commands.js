@@ -15,7 +15,7 @@ export function capabilities() {
   return caps;
 }
 
-export function makeCommandHandler(identity) {
+export function makeCommandHandler(identity, reader) {
   const tabId = (uid) => {
     const id = identity.tabs.idFor(uid);
     if (id === undefined) throw new Error(`unknown tab ${uid}`);
@@ -89,6 +89,15 @@ export function makeCommandHandler(identity) {
         if (command.title) await browser.windows.update(windowId, { titlePreface: `${command.title} — ` });
         return { window_uid: await identity.windows.uidFor(windowId) };
       }
+      case "read_tabs": {
+        const tabIds = command.tab_uids.map((uid) => identity.tabs.idFor(uid)).filter((id) => id !== undefined);
+        if (!tabIds.length) throw new Error("none of the tabs are open");
+        reader.start(tabIds, command.concurrency ?? 3); // runs in the background; progress follows
+        return { started: String(tabIds.length) };
+      }
+      case "read_tabs_cancel":
+        reader.cancel();
+        return;
       case "ungroup_tabs": {
         const tabIds = command.tab_uids.map((uid) => identity.tabs.idFor(uid)).filter((id) => id !== undefined);
         if (tabIds.length) await browser.tabs.ungroup(tabIds);

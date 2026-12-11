@@ -263,6 +263,16 @@ class SessionRepository:
         )
         return {r["tab_uid"]: r["item_key"] for r in rows}
 
+    def unloaded_tabs(self, agent_id: str) -> list[Placement]:
+        """This browser's unloaded (discarded) tabs in open windows, in window/tab order."""
+        rows = self._db.query(
+            "SELECT p.* FROM placements p JOIN windows w USING (agent_id, window_uid) "
+            "WHERE p.agent_id = ? AND w.is_open = 1 AND p.discarded = 1 "
+            "AND p.url LIKE 'http%' ORDER BY w.last_seen_at, p.idx",
+            (agent_id,),
+        )
+        return [_placement_from_row(r) for r in rows]
+
     def placements_by_uids(self, agent_id: str, tab_uids: Iterable[str]) -> list[Placement]:
         uids = list(tab_uids)
         if not uids:

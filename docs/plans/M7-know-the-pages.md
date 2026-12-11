@@ -154,11 +154,15 @@ Knapsack problem. **~12 ms per query**; 4 pages ingested + embedded in ~2 s incl
 **Verification:** real Chrome on Wikipedia: restore to 50% → scrolled to 7,157 / 14,360 px, no
 progress reported for the automatic scroll; a real wheel scroll then reported 67%.
 
-### 7.5 — Read unloaded tabs now · `planned`
-- [ ] User-triggered: load N at a time (default 3), wait for capture, unload again; progress
-      and cancel in the UI
-
-**Acceptance:** 100 unloaded tabs captured without more than N loaded at once; all re-unloaded.
+### 7.5 — Read unloaded tabs now · `verified (automated)` (2026-12-11)
+- [x] Content page: per connected browser, how many unloaded tabs were never read, "Read now"
+      (optionally only N), live progress (auto-refresh while running), Stop
+- [x] `read_tabs` / `read_tabs_cancel` commands; `read_progress` messages
+- [x] Extension reader: ≤ N loaded at once (default 3), never activates tabs, waits for the page's
+      capture (or 25 s), then unloads it again; tabs loaded meanwhile are left to their own capture
+- [x] Tests: server selection/commands/progress; extension reader against a fake browser API
+      (max concurrency held, every tab unloaded again, final progress correct)
+- [ ] Real Firefox run on a large session (needs the user's browser)
 
 ### 7.6 — Embeddings · `verified (automated + real model)` (2026-12-11)
 - [x] Copied + adapted (ADR-0012): profiles with published prompts (EmbeddingGemma's
@@ -207,6 +211,7 @@ multi-GB reference stack, so `verify` does self-consistency checks instead.
 | Models: link or copy from an earlier project | **user to decide** in 7.0 |
 
 ## Change log
+- 2026-12-11 — 7.5 done: read unloaded tabs a few at a time.
 - 2026-12-11 — 7.2 finished: PDFs; transcripts via passive capture (YouTube blocks direct downloads).
 - 2026-12-11 — 7.4 done: reading time, reading position, resume for articles.
 - 2026-12-11 — 7.3 done: hybrid search with reasons; meaning search works at `digest`.

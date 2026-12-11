@@ -17,6 +17,7 @@ from ..bridge.protocol import (
     Hello,
     PageCapture,
     PageMeta,
+    ReadProgress,
     Snapshot,
     Transcript,
     Welcome,
@@ -155,6 +156,14 @@ async def agent_socket(websocket: WebSocket, token: str = "") -> None:
                             text=message.text,
                             language=message.language,
                         )
+                    )
+                case ReadProgress():
+                    container.actions.note_read_progress(
+                        hello.agent_id,
+                        message.done,
+                        message.total,
+                        message.failed,
+                        message.finished,
                     )
                 case CommandResult():
                     connection.resolve(message)

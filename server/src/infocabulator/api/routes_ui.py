@@ -885,6 +885,19 @@ def content_settings(request: Request) -> Response:
         content_stats=c.store.content.stats(),
         pending=c.ingest.pending,
         dropped=c.ingest.dropped,
+        readers=[
+            {
+                "agent": a,
+                "unread": len(c.actions.unread_tabs(a.agent_id)),
+                "job": c.actions.reading.get(a.agent_id),
+            }
+            for a in c.store.sessions.agents()
+            if c.hub.is_connected(a.agent_id)
+        ],
+        embed_error=c.ingest.embed_error
+        or (c.search.semantic.unavailable if c.search.semantic else None),
+        vectors=c.store.vectors.counts(c.embedder.profile_name) if c.embedder else {},
+        profile=c.embedder.profile_name if c.embedder else None,
     )
 
 
@@ -910,3 +923,19 @@ def content_settings_save(
         content.set_site_policy(site, rule)
         return _back("/ui/content", f"{site.strip()}: {level or 'default'}")
     return _back("/ui/content")
+
+
+@router.post("/content/read")
+async def read_unloaded(
+    request: Request, agent_id: str = Form(...), limit: str = Form(""), cancel: str = Form("")
+) -> Response:
+    if not is_authorized(request):
+        return _locked(request)
+    actions = container_of(request).actions
+    if cancel:
+        await actions.cancel_reading(agent_id)
+        return _back("/ui/content", "Stopping after the tabs already loading")
+    outcome = await actions.read_tabs(agent_id, int(limit) if limit.isdigit() else 0)
+    if outcome.ok:
+        return _back("/ui/content", "Reading unloaded tabs — a few at a time")
+    return _back("/ui/content", f"Not started: {outcome.error}")
