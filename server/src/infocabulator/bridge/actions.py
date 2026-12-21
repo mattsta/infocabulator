@@ -286,6 +286,16 @@ class BrowserActions:
         self._name_new_window(agent_id, opened, name, purpose)
         return opened
 
+    async def reopen(
+        self, agent_id: str, window_uid: str, urls: list[str], indexes: list[int]
+    ) -> Outcome:
+        """Put closed tabs back (undo, M9.2); a new window if ``window_uid`` is gone."""
+        return await self._send(
+            agent_id,
+            Command(op="reopen", urls=urls, indexes=indexes, window_uid=window_uid),
+            hold=True,
+        )
+
     async def gather(self, agent_id: str, tab_uids: list[str], name: str = "") -> Outcome:
         """Move tabs of one browser into a single new window."""
         moved = await self._send(

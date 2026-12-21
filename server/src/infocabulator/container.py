@@ -29,6 +29,7 @@ from .services.embedding import Backfill, Embedder, LlamaEmbedder
 from .services.explore import ExploreService
 from .services.housekeeping import Housekeeper
 from .services.ingest import Ingestor
+from .services.journal import ActionJournal
 from .services.llm import LocalLLM
 from .services.meaning import MeaningService
 from .services.overview import SessionOverview
@@ -70,6 +71,7 @@ class Container:
     topics: TopicService
     meaning: MeaningService
     backups: BackupStore
+    journal: ActionJournal
     llm: LocalLLM | None
     curation: CurationService
     triage: TriageService
@@ -127,6 +129,7 @@ class Container:
         search = SearchService(store, SemanticIndex(store, embedder))
         topics = TopicService(store, embedder.profile_name if embedder else None, clock)
         actions = BrowserActions(store, hub, clock, settings.command_ttl_hours)
+        journal = ActionJournal(store, actions, clock)
         playback = PlaybackTracker(store, clock, on_jobs_queued=worker.wake)
         attention = AttentionMeter(store, clock)
         curation = CurationService(store, clock)
@@ -159,7 +162,8 @@ class Container:
             llm=LocalLLM(settings.llm_url, settings.llm_model) if settings.llm_url else None,
             triage=TriageService(store),
             actions=actions,
-            declutter=Declutter(store, actions, clock),
+            declutter=Declutter(store, actions, clock, journal),
+            journal=journal,
             housekeeper=Housekeeper(
                 store, clock, settings.stale_agent_hours, settings.history_days, backups
             ),

@@ -25,7 +25,7 @@ from ..bridge.actions import TAB_GROUPS
 from ..content.policy import Retention
 from ..domain.models import ItemStatus
 from ..domain.query import SortField, SortSpec, parse_query
-from ..domain.tags import InvalidTagPath
+from ..domain.tags import InvalidTagPath, normalize_tag_path
 from ..services.curation import ItemEdit, NotFound
 from ..services.discovery import SCOPES
 from ..services.explore import DIMENSION_LABELS, Dimension
@@ -173,6 +173,8 @@ def _page(request: Request, template: str, **context: Any) -> Response:
             "group_agents": [a for a in connected if TAB_GROUPS in c.hub.capabilities(a)],
             "views": c.store.views.all(),
             "msg": request.query_params.get("msg", ""),
+            "undo_id": request.query_params.get("undo", ""),
+            "here": _without(request, "msg", "undo"),
             "statuses": STATUSES,
             "sorts": SORTS,
             "columns": _default_columns(request),
@@ -184,11 +186,53 @@ def _page(request: Request, template: str, **context: Any) -> Response:
     )
 
 
-def _back(target: str, msg: str = "") -> RedirectResponse:
+def _back(target: str, msg: str = "", undo: int | None = None) -> RedirectResponse:
+    """Redirect with a message; ``undo`` (a journal id) puts an Undo button beside it."""
     target = target if target.startswith("/ui") else "/ui"
-    if msg:
-        target += ("&" if "?" in target else "?") + urlencode({"msg": msg})
+    params = {"msg": msg} if msg else {}
+    if undo is not None:
+        params["undo"] = str(undo)
+    if params:
+        target += ("&" if "?" in target else "?") + urlencode(params)
     return RedirectResponse(target, status_code=303)
+
+
+def _without(request: Request, *names: str) -> str:
+    """This page's URL without some query parameters (to come back to after an Undo)."""
+    params = [(k, v) for k, v in request.query_params.multi_items() if k not in names]
+    return request.url.path + (f"?{urlencode(params)}" if params else "")
+
+
+@router.post("/undo")
+async def undo(request: Request, id: int = Form(...), back: str = Form("/ui")) -> Response:
+    if not is_authorized(request):
+        return _locked(request)
+    result = await container_of(request).journal.undo(id)
+    return _back(back, result.message)
+
+
+@router.get("/activity", response_class=HTMLResponse)
+def activity(request: Request) -> Response:
+    if not is_authorized(request):
+        return _locked(request)
+    journal = container_of(request).journal
+    actions = journal.recent()
+    return _page(
+        request,
+        "activity.html",
+        actions=actions,
+        undoable={a.id for a in actions if journal.can_undo(a)},
+    )
+
+
+def _tag_all(c, keys: list[str], name: str) -> tuple[int, list[tuple[str, str]]]:
+    """Add tag ``name`` to every item; returns (count, the (key, tag) pairs that are new —
+    what an Undo should remove; tags the items already had are left alone)."""
+    tag = normalize_tag_path(name)
+    had = c.store.tags.tags_for(keys)
+    for key in keys:
+        c.curation.edit_item(key, ItemEdit(add_tags=(name,)))
+    return len(keys), [(k, tag) for k in keys if tag not in had.get(k, ())]
 
 
 def _default_columns(request: Request) -> tuple[str, ...]:
@@ -543,17 +587,22 @@ async def tabs_action(
 ) -> Response:
     if not is_authorized(request):
         return _locked(request)
-    actions = container_of(request).actions
+    c = container_of(request)
+    actions = c.actions
+    undo = None
     if op == "close":
+        closing = c.store.sessions.placements_by_uids(agent_id, [tab_uid])
         outcome = await actions.close_tabs(agent_id, [tab_uid])
+        if outcome.ok or outcome.queued:
+            undo = c.journal.record("close-tab", "Closed a tab", closed=closing)
     elif op == "discard":
         outcome = await actions.discard_tabs(agent_id, [tab_uid])
     else:
         return _back(back, f"Unknown action {op}")
     verb = "Closed" if op == "close" else "Unloaded"
     if outcome.queued:
-        return _back(back, f"{verb}: queued until that browser reconnects")
-    return _back(back, verb if outcome.ok else f"Not done: {outcome.error}")
+        return _back(back, f"{verb}: queued until that browser reconnects", undo)
+    return _back(back, verb if outcome.ok else f"Not done: {outcome.error}", undo)
 
 
 @router.post("/windows/send")
@@ -664,7 +713,7 @@ async def stash_tabs(
     if not is_authorized(request):
         return _locked(request)
     report = await container_of(request).declutter.stash_tabs(agent_id, [tab_uid], into=into)
-    return _back(back, _stash_msg(report))
+    return _back(back, _stash_msg(report), report.action_id)
 
 
 @router.post("/stash/window")
@@ -674,7 +723,7 @@ async def stash_window(
     if not is_authorized(request):
         return _locked(request)
     report = await container_of(request).declutter.stash_window(agent_id, window_uid)
-    return _back("/ui/sessions", _stash_msg(report))
+    return _back("/ui/sessions", _stash_msg(report), report.action_id)
 
 
 @router.post("/stash/matching")
@@ -690,7 +739,7 @@ async def stash_matching(
     report = await container_of(request).declutter.stash_matching(
         agent_id, parse_query(query), into
     )
-    return _back(back, _stash_msg(report))
+    return _back(back, _stash_msg(report), report.action_id)
 
 
 @router.post("/stash/restore")
@@ -870,7 +919,8 @@ async def open_item(
 async def close_duplicates(request: Request, key: str = Form("")) -> Response:
     if not is_authorized(request):
         return _locked(request)
-    closed, outcomes = await container_of(request).declutter.close_duplicates(key or None)
+    declutter = container_of(request).declutter
+    closed, outcomes = await declutter.close_duplicates(key or None)
     queued = sum(1 for o in outcomes if o.queued)
     failed = [o.error for o in outcomes if not (o.ok or o.queued)]
     msg = f"Closed {closed} duplicate tab(s)" if closed else "No duplicate tabs to close"
@@ -878,7 +928,7 @@ async def close_duplicates(request: Request, key: str = Form("")) -> Response:
         msg += f" ({queued} browser(s) offline — they close on reconnect)"
     if failed:
         msg += f"; not done: {failed[0]}"
-    return _back("/ui/cleanup", msg)
+    return _back("/ui/cleanup", msg, declutter.last_action if closed else None)
 
 
 # --- page content settings (M7) ------------------------------------------------------
@@ -1056,16 +1106,18 @@ async def discover_act(
         return _back(back, "That suggestion is gone (already decided or changed)")
     keys = list(suggestion.keys)
     name = label.strip() or suggestion.name
+    decision = (suggestion.kind, tuple(suggestion.keys))
     if action == "dismiss":
         c.discovery.decide(suggestion, "dismissed")
-        return _back(back, "Dismissed — it won't be suggested again for these items")
+        undo = c.journal.add_decision(None, "Dismissed a suggestion", decision)
+        return _back(back, "Dismissed — it won't be suggested again for these items", undo)
     if action == "tag":
         if not name:
             return _back(back, "Give the tag a name")
-        for key in keys:
-            c.curation.edit_item(key, ItemEdit(add_tags=(name,)))
+        n, added = _tag_all(c, keys, name)
+        undo = c.journal.record("tag", f"Tagged {n} items #{name}", tags=added, decision=decision)
         c.discovery.decide(suggestion, "accepted", name)
-        return _back(back, f"Tagged {len(keys)} items #{name}")
+        return _back(back, f"Tagged {n} items #{name}", undo)
     if action == "group":
         outcome = await c.actions.group_items(agent_id, keys, name or "group")
         if outcome.ok:
@@ -1075,11 +1127,13 @@ async def discover_act(
     if action == "stash":
         n = await c.declutter.stash_items(keys, name or "Discovered")
         c.discovery.decide(suggestion, "accepted", name)
-        return _back(back, f"Stashed {n} open tab(s) in “{name or 'Discovered'}”")
+        undo = c.journal.add_decision(c.declutter.last_action, "Accepted a suggestion", decision)
+        return _back(back, f"Stashed {n} open tab(s) in “{name or 'Discovered'}”", undo)
     if action == "keep-one":
         closed, _ = await c.declutter.keep_one_of(keys)
         c.discovery.decide(suggestion, "accepted")
-        return _back(back, f"Kept one; closed {closed} duplicate tab(s)")
+        undo = c.journal.add_decision(c.declutter.last_action, "Accepted a suggestion", decision)
+        return _back(back, f"Kept one; closed {closed} duplicate tab(s)", undo)
     if action == "name-llm" and c.llm is not None and suggestion.ref is not None:
         run = c.store.topics.latest()
         items = c.store.items.get_many(keys[:8])

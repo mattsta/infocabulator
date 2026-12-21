@@ -36,16 +36,18 @@ work to a misclick, tells you when something is wrong, and updates the screen as
   exactly the documented set; a migration on an old database leaves a "before-migration"
   snapshot behind.
 
-#### 9.2 — Undo for actions on tabs and suggestions · `planned`
-- [ ] Action log (migration): one row per bulk action — kind, when, what it touched (tabs
+#### 9.2 — Undo for actions on tabs and suggestions · `done` (2026-12-21)
+- [x] Action log (migration): one row per bulk action — kind, when, what it touched (tabs
       with window/index/URL, item keys, tags, decisions), and whether it was undone
-- [ ] Logged: close duplicates / keep one, stash & close (window, matching, map, discover),
+- [x] Logged: close duplicates / keep one, stash & close (window, matching, map, discover),
       unload, tag all, dismiss/accept suggestion, close tab
-- [ ] Undo per kind: reopen closed tabs (in their window if it still exists, otherwise a new
+- [x] Undo per kind: reopen closed tabs (in their window if it still exists, otherwise a new
       one) and take them out of the stash they went to; re-load unloaded tabs is not needed
       (unload loses nothing) — not undoable, say so; remove added tags; forget the decision
-- [ ] UI: every action result is a toast with **Undo** (30 s), plus an *Activity* list of
-      recent actions with Undo (24 h)
+- [x] UI: every action result carries **Undo** (the banner now; a toast in 9.10), plus an
+      *Activity* page of the last 24 h with Undo; `u` presses Undo
+- Verified in real Firefox (`devtools firefox --only undo`): close a duplicate → Undo → the
+  tab is back in its window. New browser primitive `reopen` (protocol.md).
 - **Accept:** each logged kind round-trips (do → undo → same state) in tests; real Firefox:
   keep-one then undo reopens the closed tab.
 
@@ -155,6 +157,8 @@ work to a misclick, tells you when something is wrong, and updates the screen as
    `infocab service install`, load the extension, `infocab doctor`
 
 ## Change log
+
+- 2026-12-21 — 9.1 backups, 9.2 undo done. `devtools` refuses to launch Firefox while an update is staged (its updater asks for a password).
 
 - 2026-12-21 — Plan created from the pre-production review; islands-first and dev-loaded
   extension decided; network items moved to the backlog.

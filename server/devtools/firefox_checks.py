@@ -281,6 +281,43 @@ def youtube_transcript(server: LiveServer, ff: Firefox) -> Report:
     return report
 
 
+def undo_reopens_closed_tab(server: LiveServer, ff: Firefox) -> Report:
+    report = Report("firefox: undo reopens a closed tab")
+    url = W + "Neapolitan_pizza"
+    ff.open_tab(url)
+    ff.open_tab(url)
+    wait_until(
+        lambda: len([t for t in ff.tabs() if t["url"].startswith(url)]) == 2, 30, "two copies"
+    )
+    wait_until(
+        lambda: (
+            len(
+                server.container.store.sessions.placements_for_items([f"url:{url}"]).get(
+                    f"url:{url}", []
+                )
+            )
+            == 2
+        ),
+        30,
+        "both copies to sync",
+    )
+    client = server.dashboard()
+    client.post("/ui/duplicates/close", data={"key": f"url:{url}"})
+    wait_until(
+        lambda: len([t for t in ff.tabs() if t["url"].startswith(url)]) == 1, 15, "one copy closed"
+    )
+    action = server.container.journal.recent()[0]
+    report.note(f"closed a duplicate; journal: {action.summary!r}")
+    client.post("/ui/undo", data={"id": action.id, "back": "/ui/activity"})
+    wait_until(
+        lambda: len([t for t in ff.tabs() if t["url"].startswith(url)]) == 2,
+        20,
+        "the tab to come back",
+    )
+    report.note("undo reopened it in the same window")
+    return report
+
+
 CHECKS = {
     "connect": connect_and_sync,
     "pages": pages_are_read,
@@ -290,6 +327,7 @@ CHECKS = {
     "group": tab_group_from_server,
     "read-unloaded": unloaded_tabs_are_read,
     "transcript": youtube_transcript,
+    "undo": undo_reopens_closed_tab,
 }
 
 

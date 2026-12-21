@@ -166,6 +166,7 @@ CommandOp = Literal[
     "close",
     "discard",
     "open_window",
+    "reopen",
     "move_tabs",
     "read_tabs",
     "read_tabs_cancel",
@@ -184,6 +185,8 @@ class Command(_Message):
     discard           tab_uids — unload from memory, keep the tab  (M4)
     open_window       urls, title → result data {"window_uid"}     (M4)
     move_tabs         tab_uids, window_uid (absent = new window) → data {"window_uid"}  (M5)
+    reopen            urls, indexes, window_uid — undo of a close: tabs back at their
+                      positions, unloaded; a new window if that one is gone (M9.2)
     read_tabs         tab_uids, concurrency — load unloaded tabs a few at a time, let them be
                       captured, unload again; progress arrives as `read_progress` (M7.5)
     read_tabs_cancel  stop the current read job
@@ -200,6 +203,7 @@ class Command(_Message):
     # M7.4: where to scroll pages once they load (open: one value; open_window: per url)
     scroll_fraction: float | None = None
     scroll_fractions: list[float | None] | None = None
+    indexes: list[int] | None = None  # reopen: tab positions
     concurrency: int | None = None
     title: str | None = None
     color: str | None = None

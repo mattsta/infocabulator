@@ -125,6 +125,9 @@ kind:video site:youtube.com p:2 sort:-added`. `sort:` takes any column (`added`,
   Search finds words inside pages (`full`) and anything by **meaning** at every level
   except `skip`; each hit says why it matched. `mode:exact` / `mode:meaning` narrow it.
   Bulk actions (stash/unload/gather) only ever use exact matches.
+- **Undo:** stashing, closing duplicates, keep-one-copy, closing a tab, tagging in bulk and
+  deciding suggestions can be undone — the Undo button beside the result (or `u`), or
+  *Activity* (last 24 h). Closed tabs come back where they were, unloaded.
 - **Themes:** the dashboard uses the eva-ui kit; pick one of six themes in the strip under the
   navigation (remembered per browser).
 - **Meaning:** your open tabs laid out by meaning. Pages keep their place (closing a tab moves
@@ -284,7 +287,8 @@ make e2e-firefox # the real extension in a real headless Firefox (throwaway prof
 
 The tooling lives in `server/devtools/` (`uv run python -m devtools --help`): a live
 in-process server, a simulated browser speaking the wire protocol, and headless Chrome.
-The Firefox check runs its own Firefox with a throwaway profile and
+The Firefox check refuses to start while a Firefox update is staged (restart your Firefox
+first). It runs its own Firefox with a throwaway profile and
 `app.update.disabledForTesting` (as Mozilla's harnesses do). If Firefox has an update
 waiting, restart your Firefox first — a pending update can still ask for your password.
 

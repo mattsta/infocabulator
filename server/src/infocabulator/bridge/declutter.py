@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from typing import TYPE_CHECKING
 
 from ..domain.models import Placement, StashEntry
 from ..domain.query import ItemQuery
@@ -17,6 +18,9 @@ from ..storage import Store
 from ..storage.events import Event, EventKind
 from .actions import BrowserActions, reading_position
 from .hub import Outcome
+
+if TYPE_CHECKING:
+    from ..services.journal import ActionJournal
 
 LOOSE = "Loose tabs"
 _EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
@@ -28,6 +32,7 @@ class StashReport:
     name: str
     stashed: int
     closed: Outcome | None
+    action_id: int | None = None  # journal entry, for Undo (M9.2)
 
     @property
     def ok(self) -> bool:
@@ -35,10 +40,23 @@ class StashReport:
 
 
 class Declutter:
-    def __init__(self, store: Store, actions: BrowserActions, clock: Clock = utcnow) -> None:
+    def __init__(
+        self,
+        store: Store,
+        actions: BrowserActions,
+        clock: Clock = utcnow,
+        journal: ActionJournal | None = None,
+    ) -> None:
         self._store = store
         self._actions = actions
         self._clock = clock
+        self._journal = journal
+        # id of the journal entry the last call recorded (one event loop: no races)
+        self.last_action: int | None = None
+
+    def _record(self, *args, **kwargs) -> int | None:
+        self.last_action = self._journal.record(*args, **kwargs) if self._journal else None
+        return self.last_action
 
     # -- stash -------------------------------------------------------------------------------
     async def stash_tabs(
@@ -77,6 +95,7 @@ class Declutter:
         purpose: str,
         *,
         close: bool = True,
+        record: bool = True,
     ) -> StashReport:
         if not placements:
             return StashReport(None, name, 0, None)
@@ -108,7 +127,16 @@ class Declutter:
             else None
         )
         stashed = added or len(placements)  # re-stashing already-stashed items still counts
-        return StashReport(stash_id, name, stashed, closed)
+        action_id = None
+        if record:
+            action_id = self._record(
+                "stash",
+                f"Stashed {stashed} tab{'' if stashed == 1 else 's'} in “{name}”",
+                closed=placements if close else (),
+                stash_id=stash_id,
+                stashed_keys=[p.item_key for p in placements],
+            )
+        return StashReport(stash_id, name, stashed, closed, action_id)
 
     def _describe_source(self, agent_id: str, placements: list[Placement]) -> str:
         agent = self._store.sessions.agent(agent_id)
@@ -188,6 +216,7 @@ class Declutter:
         """
         keys = [item_key] if item_key else self._store.sessions.duplicated_item_keys(5000)
         by_agent: dict[str, list[str]] = {}
+        closing: list[Placement] = []
         for views in self._store.sessions.placements_for_items(keys).values():
             per_agent: dict[str, list[Placement]] = {}
             for v in views:
@@ -197,13 +226,17 @@ class Declutter:
                 if len(tabs) < 2:
                     continue
                 keep = max(tabs, key=lambda p: (p.active, p.last_accessed or _EPOCH, -p.index))
-                by_agent.setdefault(agent_id, []).extend(
-                    p.tab_uid for p in tabs if p.tab_uid != keep.tab_uid
-                )
+                extra = [p for p in tabs if p.tab_uid != keep.tab_uid]
+                by_agent.setdefault(agent_id, []).extend(p.tab_uid for p in extra)
+                closing.extend(extra)
         outcomes = [
             await self._actions.close_tabs(agent_id, uids) for agent_id, uids in by_agent.items()
         ]
-        return sum(len(u) for u in by_agent.values()), outcomes
+        n = len(closing)
+        self._record(
+            "close-duplicates", f"Closed {n} duplicate tab{'' if n == 1 else 's'}", closed=closing
+        )
+        return n, outcomes
 
     async def keep_one_of(self, keys: list[str]) -> tuple[int, list[Outcome]]:
         """Same content at different URLs: keep the most recently viewed item's tabs,
@@ -213,14 +246,17 @@ class Declutter:
             return 0, []
         keep = max(items.values(), key=lambda i: (i.last_viewed_at or _EPOCH, i.added_at))
         by_agent: dict[str, list[str]] = {}
+        closing: list[Placement] = []
         for views in self._store.sessions.placements_for_items(
             [k for k in keys if k != keep.key]
         ).values():
             for v in views:
                 if v.window_open:
                     by_agent.setdefault(v.placement.agent_id, []).append(v.placement.tab_uid)
+                    closing.append(v.placement)
         outcomes = [await self._actions.close_tabs(a, uids) for a, uids in by_agent.items()]
-        return sum(len(u) for u in by_agent.values()), outcomes
+        self._record("keep-one", f"Kept one copy, closed {len(closing)}", closed=closing)
+        return len(closing), outcomes
 
     async def stash_items(self, keys: list[str], into: str) -> int:
         """Stash every open tab showing any of ``keys``, in every browser."""
@@ -230,8 +266,21 @@ class Declutter:
                 if v.window_open:
                     by_agent.setdefault(v.placement.agent_id, []).append(v.placement.tab_uid)
         total = 0
+        closed: list[Placement] = []
+        stash_id = None
         for agent_id, uids in by_agent.items():
-            total += (await self.stash_tabs(agent_id, uids, into=into)).stashed
+            placements = self._store.sessions.placements_by_uids(agent_id, uids)
+            report = await self._stash(agent_id, placements, into or LOOSE, "", record=False)
+            total += report.stashed
+            stash_id = report.stash_id or stash_id
+            closed.extend(placements)
+        self._record(
+            "stash",
+            f"Stashed {total} tab{'' if total == 1 else 's'} in “{into or LOOSE}”",
+            closed=closed,
+            stash_id=stash_id,
+            stashed_keys=[p.item_key for p in closed],
+        )
         return total
 
     # -- housekeeping ------------------------------------------------------------------------------

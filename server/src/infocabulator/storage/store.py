@@ -6,6 +6,7 @@ import uuid
 from datetime import datetime
 from pathlib import Path
 
+from .action_log import ActionLog
 from .active import ActiveItems
 from .content import ContentRepository
 from .database import Database
@@ -47,6 +48,7 @@ class Store:
         self.content = ContentRepository(db, self.meta)
         self.finder = ItemFinder(db, self.index, self.content)
         self.positions = MapPositions(db)
+        self.action_log = ActionLog(db)
         self.active = ActiveItems(db)  # the one definition of "open now"
 
     def forget_history(self, seen_before: datetime, batch: int = 500) -> int:

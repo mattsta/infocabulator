@@ -48,10 +48,13 @@
           {% else %}<span class="eva-badge" data-variant="emergency">no browser</span>{% endif %}
         </div>
         {% endif %}
+        <div class="cluster">
+        <a class="eva-btn" data-variant="secondary" data-size="sm" href="/ui/activity" title="Recent actions, with Undo">Activity</a>
         <select id="theme" class="eva-input app-theme" aria-label="Theme">
           {% for t, label in [('original', 'Original'), ('red', 'Red'), ('episode-bw', 'Episode B/W'), ('sound-only', 'Sound only'), ('modern', 'Modern'), ('mono', 'Mono')] %}
           <option value="{{ t }}" {{ 'selected' if t == theme }}>{{ label }}</option>{% endfor %}
         </select>
+        </div>
     </div>
   </div>
   <main class="app-main">
@@ -64,7 +67,15 @@
     {% if msg %}
     <div class="eva-alert flash" data-variant="nominal" role="status">
       <div class="eva-alert-rail" aria-hidden="true"></div>
-      <div class="eva-alert-body"><p class="eva-alert-desc">{{ msg }}</p></div>
+      <div class="eva-alert-body split">
+        <p class="eva-alert-desc">{{ msg }}</p>
+        {% if undo_id %}
+        <form method="post" action="/ui/undo">
+          <input type="hidden" name="id" value="{{ undo_id }}"><input type="hidden" name="back" value="{{ here }}">
+          <button class="eva-btn" data-size="sm" type="submit" data-key="u" title="Undo (u)">Undo</button>
+        </form>
+        {% endif %}
+      </div>
     </div>
     {% endif %}
     {% block content %}{% endblock %}

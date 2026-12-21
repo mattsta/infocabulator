@@ -14,10 +14,9 @@ from fastapi import APIRouter, Form, Request
 from fastapi.responses import HTMLResponse, JSONResponse, Response
 
 from ..bridge.actions import TAB_GROUPS
-from ..services.curation import ItemEdit
 from ..services.topics import Params
 from .deps import container_of, is_authorized
-from .routes_ui import _back, _background_jobs, _locked, _page, templates
+from .routes_ui import _back, _background_jobs, _locked, _page, _tag_all, templates
 
 router = APIRouter(prefix="/ui/meaning")
 
@@ -145,9 +144,9 @@ async def meaning_act(
     if action == "tag":
         if not name:
             return _back("/ui/meaning", "Give the tag a name")
-        for key in keys:
-            c.curation.edit_item(key, ItemEdit(add_tags=(name,)))
-        return _back("/ui/meaning", f"Tagged {len(keys)} pages #{name}")
+        n, added = _tag_all(c, keys, name)
+        undo = c.journal.record("tag", f"Tagged {n} pages #{name}", tags=added)
+        return _back("/ui/meaning", f"Tagged {n} pages #{name}", undo)
     if action == "group":
         outcome = await c.actions.group_items(agent_id, keys, name or "group")
         return _back(
@@ -156,7 +155,11 @@ async def meaning_act(
         )
     if action == "stash":
         n = await c.declutter.stash_items(keys, name or "From the map")
-        return _back("/ui/meaning", f"Stashed {n} open tab(s) in “{name or 'From the map'}”")
+        return _back(
+            "/ui/meaning",
+            f"Stashed {n} open tab(s) in “{name or 'From the map'}”",
+            c.declutter.last_action,
+        )
     return _back("/ui/meaning", f"Unknown action {action}")
 
 

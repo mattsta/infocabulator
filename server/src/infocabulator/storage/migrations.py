@@ -353,4 +353,16 @@ MIGRATIONS: list[str] = [
     );
     ALTER TABLE topics ADD COLUMN stable_id INTEGER;
     """,
+    # 15 — the action journal: what each user action did, so it can be undone (M9.2)
+    """
+    CREATE TABLE action_log (
+        id        INTEGER PRIMARY KEY,
+        at        TEXT NOT NULL,
+        kind      TEXT NOT NULL,          -- stash | keep-one | close-tab | tag | decide …
+        summary   TEXT NOT NULL,
+        payload   TEXT NOT NULL,          -- JSON: closed tabs, stash, tags, decision
+        undone_at TEXT
+    );
+    CREATE INDEX action_log_at ON action_log(at);
+    """,
 ]

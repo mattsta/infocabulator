@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% from "_ui.html" import page_head %}
+{% block title %}Activity · Infocabulator{% endblock %}
+{% block content %}
+{{ page_head('Activity', kicker='Last 24 hours', desc='What you did to tabs, stashes, tags and suggestions — and Undo for each. Undo reopens closed tabs where they were (a new window if that one is gone), takes items back out of stashes, removes the tags it added and brings dismissed suggestions back.') }}
+<div class="grid">
+  <section class="panel span-12">
+    {% if actions %}
+    <div class="eva-table-wrap"><table class="eva-table">
+      <thead><tr><th>When</th><th>What</th><th class="num">Tabs</th><th></th></tr></thead>
+      <tbody>
+      {% for a in actions %}
+        <tr>
+          <td class="num"><time datetime="{{ a.at.isoformat() }}" title="{{ a.at.strftime('%Y-%m-%d %H:%M') }} UTC">{{ a.at|ago_text }}</time></td>
+          <td>{{ a.summary }}{% if a.payload.decision %} <span class="meta">· suggestion</span>{% endif %}{% if a.payload.tags %} <span class="meta">· {{ a.payload.tags|length }} new tag(s)</span>{% endif %}</td>
+          <td class="num">{{ a.payload.closed|length or '' }}</td>
+          <td>{% if a.undone %}<span class="eva-badge">undone</span>
+            {% elif a.id in undoable %}<form method="post" action="/ui/undo"><input type="hidden" name="id" value="{{ a.id }}"><input type="hidden" name="back" value="/ui/activity">
+              <button class="eva-btn" data-variant="secondary" data-size="sm" type="submit">Undo</button></form>{% endif %}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table></div>
+    {% else %}<p class="empty">Nothing in the last 24 hours.</p>{% endif %}
+  </section>
+</div>
+{% endblock %}

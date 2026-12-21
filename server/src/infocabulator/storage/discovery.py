@@ -40,6 +40,12 @@ class DiscoveryRepository:
             (kind, members_hash(keys), status, label, dt_to_db(now)),
         )
 
+    def undecide(self, kind: str, keys) -> None:
+        """Forget a decision, so the suggestion is offered again (undo, M9.2)."""
+        self._db.execute(
+            "DELETE FROM decisions WHERE kind = ? AND members_hash = ?", (kind, members_hash(keys))
+        )
+
     def decisions(self, kind: str) -> dict[str, Decision]:
         rows = self._db.query("SELECT * FROM decisions WHERE kind = ?", (kind,))
         return {

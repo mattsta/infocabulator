@@ -244,10 +244,28 @@ class Firefox:
         raise MarionetteError(f"no tab at {url_prefix}")
 
 
+UPDATES = Path.home() / "Library/Caches/Mozilla/updates"
+
+
+def staged_update() -> str | None:
+    """A Firefox update waiting to be applied, if any. Launching Firefox then starts its
+    updater, which asks for the user's password — so we refuse to launch instead."""
+    for status in UPDATES.glob("**/update.status") if UPDATES.exists() else ():
+        state = status.read_text().strip()
+        if state and not state.startswith("failed"):
+            return f"{state} ({status.parent})"
+    return None
+
+
 @contextlib.contextmanager
 def headless_firefox(start_timeout: float = 45) -> Iterator[Firefox]:
     if not FIREFOX.exists():
         raise SystemExit(f"Firefox not found at {FIREFOX}")
+    if (pending := staged_update()) is not None:
+        raise SystemExit(
+            f"A Firefox update is staged: {pending}. Restart your Firefox to apply it first — "
+            "launching Firefox now would start its updater and ask for your password."
+        )
     port = free_port()
     with tempfile.TemporaryDirectory(prefix="infocab-firefox-") as profile:
         prefs = {**PREFS, "marionette.port": port}

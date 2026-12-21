@@ -62,6 +62,28 @@ export function makeCommandHandler(identity, reader) {
         await browser.tabs.discard(tabIds);
         return;
       }
+      case "reopen": {
+        // Undo of a close (M9.2): put tabs back where they were, unloaded (nothing starts
+        // playing); into a new window when the original one is gone.
+        let windowId = command.window_uid ? identity.windows.idFor(command.window_uid) : undefined;
+        const urls = command.urls ?? [];
+        const indexes = command.indexes ?? [];
+        if (windowId === undefined) {
+          const win = await browser.windows.create({ url: urls[0], focused: false });
+          windowId = win.id;
+          for (const url of urls.slice(1)) {
+            await browser.tabs.create({ windowId, url, active: false, discarded: true })
+              .catch(() => browser.tabs.create({ windowId, url, active: false }));
+          }
+        } else {
+          for (const [i, url] of urls.entries()) {
+            const at = indexes[i] ?? undefined;
+            await browser.tabs.create({ windowId, url, index: at, active: false, discarded: true })
+              .catch(() => browser.tabs.create({ windowId, url, index: at, active: false }));
+          }
+        }
+        return { window_uid: await identity.windows.uidFor(windowId) };
+      }
       case "open_window": {
         // Open with lazy (unloaded) tabs except the first, so 40 videos don't all start at once.
         const [first, ...rest] = command.urls;
