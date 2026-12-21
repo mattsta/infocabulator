@@ -52,7 +52,10 @@ def meaning_map(request: Request) -> Response:
             }
             for p in m.points
         ],
-        "groups": {mode: [{"id": g.id, "n": g.count} for g in gs] for mode, gs in m.groups.items()},
+        "groups": {
+            mode: [{"id": g.id, "label": g.label, "n": g.count} for g in gs]
+            for mode, gs in m.groups.items()
+        },
         "labels": [{"name": t.name, "x": t.x, "y": t.y, "n": t.size} for t in m.labels],
     }
     return _page(
@@ -147,6 +150,14 @@ async def meaning_act(
         n = await c.declutter.stash_items(keys, name or "From the map")
         return _back("/ui/meaning", f"Stashed {n} open tab(s) in “{name or 'From the map'}”")
     return _back("/ui/meaning", f"Unknown action {action}")
+
+
+@router.post("/rearrange")
+async def meaning_rearrange(request: Request) -> Response:
+    if not is_authorized(request):
+        return _locked(request)
+    n = await asyncio.to_thread(container_of(request).meaning.rearrange)
+    return _back("/ui/meaning", f"Re-arranged {n} pages (aligned to the previous map)")
 
 
 @router.get("/structure", response_class=HTMLResponse)

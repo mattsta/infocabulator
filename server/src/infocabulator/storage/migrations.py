@@ -339,4 +339,18 @@ MIGRATIONS: list[str] = [
     CREATE INDEX topic_members_cluster ON topic_members(run_id, cluster);
     CREATE INDEX topic_members_item ON topic_members(run_id, item_key);
     """,
+    # 14 — a map that stays put: positions are kept per page (closing a tab moves nothing);
+    # topics keep a stable identity across runs (matched by shared pages)
+    """
+    CREATE TABLE map_positions (
+        profile   TEXT NOT NULL,
+        item_key  TEXT NOT NULL REFERENCES items(key) ON DELETE CASCADE,
+        x         REAL NOT NULL,          -- [0, 1]
+        y         REAL NOT NULL,
+        how       TEXT NOT NULL,          -- layout | placed (among its neighbours)
+        placed_at TEXT NOT NULL,
+        PRIMARY KEY (profile, item_key)
+    );
+    ALTER TABLE topics ADD COLUMN stable_id INTEGER;
+    """,
 ]

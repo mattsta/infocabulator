@@ -251,3 +251,117 @@ def test_crosstab_against_age_runs_left_to_right(meaning, topical, clock):  # no
         for c in table.columns
     )
     assert sum(table.counts.values()) == 30
+
+
+# --- a map that stays put (user feedback 2026-12-21: "closed a tab … everything shifted") --------
+
+
+def _positions(meaning):
+    return {p.key: (p.x, p.y) for p in meaning.map().points}
+
+
+def _open(store, clock, indices, extra=()):
+    _, truth = blobs(n_per=10)
+    tabs = [
+        tab(f"t{i}", key(i, truth).removeprefix("url:"), index=n) for n, i in enumerate(indices)
+    ]
+    tabs += [tab(f"x{n}", url, index=len(tabs) + n) for n, url in enumerate(extra)]
+    SessionSync(store, clock).apply_snapshot(agent(clock), [window("w", *tabs)])
+
+
+def test_closing_a_tab_moves_nothing_else(meaning, topical, clock):  # noqa: F811
+    before = _positions(meaning)
+    _open(topical, clock, [i for i in range(30) if i != 7])
+    after = _positions(meaning)
+    assert len(after) == 29
+    assert all(after[k] == before[k] for k in after), "every remaining page kept its exact place"
+
+
+def test_a_new_tab_is_placed_among_its_kind_and_nothing_moves(meaning, topical, clock):  # noqa: F811
+    points, truth = blobs(n_per=10)
+    before = _positions(meaning)
+    url = "https://new.example/pasta"
+    near_pasta = (points[truth == 1].mean(0) + 0.02).astype(np.float32)
+    near_pasta /= np.linalg.norm(near_pasta)
+    _open(topical, clock, range(30), extra=[url])
+    topical.vectors.replace(f"url:{url}", "title", "fake", 1, [ChunkVector("title", 0, near_pasta)])
+    after = _positions(meaning)
+    assert all(after[k] == before[k] for k in before)
+    pasta = np.array([before[key(i, truth)] for i in range(30) if truth[i] == 1])
+    others = np.array([before[key(i, truth)] for i in range(30) if truth[i] != 1])
+    new = np.array(after[f"url:{url}"])
+    assert np.linalg.norm(pasta - new, axis=1).min() < np.linalg.norm(others - new, axis=1).min()
+    assert meaning.map().placed == 1
+
+
+def test_a_reopened_tab_returns_to_its_place(meaning, topical, clock):  # noqa: F811
+    before = _positions(meaning)
+    _open(topical, clock, range(29))
+    meaning.map()
+    _open(topical, clock, range(30))
+    assert _positions(meaning) == before
+
+
+def test_rearranging_without_changes_barely_moves_anything(meaning):
+    before = _positions(meaning)
+    meaning.rearrange()
+    after = _positions(meaning)
+    moved = np.mean(
+        [np.hypot(after[k][0] - before[k][0], after[k][1] - before[k][1]) for k in before]
+    )
+    assert moved < 0.05, f"mean move {moved:.3f}: the new layout wasn't aligned to the old one"
+    assert meaning.map().placed == 0
+
+
+def test_align_undoes_rotation_reflection_and_scale():
+    from infocabulator.services.meaning import _align
+
+    rng = np.random.default_rng(1)
+    target = rng.random((20, 2))
+    theta = 1.1
+    rot = np.array([[np.cos(theta), -np.sin(theta)], [np.sin(theta), np.cos(theta)]])
+    moved = (target @ rot) * 3.0 + 5.0
+    moved[:, 0] *= -1  # and a mirror flip
+    assert np.allclose(_align(moved, list(range(20)), target), target, atol=1e-9)
+
+
+# --- topics keep their identity across runs ------------------------------------------------------
+
+
+def test_match_topics_by_shared_pages():
+    from infocabulator.services.topics import match_topics
+
+    previous = [(1, frozenset("abcd")), (2, frozenset("wxyz"))]
+    new = [(0, frozenset("wxy")), (1, frozenset("abce")), (2, frozenset("mnop"))]
+    assert match_topics(previous, new) == {0: 2, 1: 1}  # mnop is new
+
+
+def test_topics_keep_ids_and_names_across_runs(meaning, topical, clock):  # noqa: F811
+    topics = TopicService(topical, "fake", clock)
+    first = topical.topics.latest()
+    ids = {t.stable_id for t in first.topics}
+    assert len(ids) == 3 and None not in ids
+    rust = next(t for t in first.topics if "rust" in t.name)
+    topical.topics.set_label(first.id, rust.cluster, "My Rust reading")
+    _open(topical, clock, [i for i in range(30) if i != 0])  # a page closes; topics re-run
+    second = topics.compute(Params(reducer="pca"))
+    assert {t.stable_id for t in second.topics} == ids
+    assert (
+        next(t for t in second.topics if t.stable_id == rust.stable_id).label == "My Rust reading"
+    )
+    groups = {g.id: g.label for g in meaning.map().groups["topic"]}
+    assert groups[f"t{rust.stable_id}"] == "My Rust reading"
+
+
+def test_existing_topics_survive_a_lower_stability_bar(monkeypatch):
+    """Hysteresis: new topics need 50% stability, continuing ones 35% — no flicker."""
+    from infocabulator.services import topics as t
+
+    labels = np.array([0, 0, 0, 1, 1, 1, -1])
+    monkeypatch.setattr(t, "cluster_labels", lambda v, p: labels.copy())
+    monkeypatch.setattr(t, "cluster_stability", lambda v, lab, p: {0: 0.40, 1: 0.60})
+    vectors = np.zeros((7, 4))
+    fresh, kept = t.stable_labels(vectors, t.Params())
+    assert set(fresh.tolist()) == {1, -1} and kept == {1: 0.60}  # 0.40 is too weak to appear
+    held, kept = t.stable_labels(vectors, t.Params(), existing=lambda c, rows: c == 0)
+    assert set(held.tolist()) == {0, 1, -1} and kept == {0: 0.40, 1: 0.60}  # … but not to stay

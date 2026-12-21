@@ -81,7 +81,19 @@ dimming at 15% lost the map (→ 35%); the query marker was pulled by weak match
 matches near the best); heat-table wording assumed light mode; Compare said little for unread
 pages (→ neighbourhoods).
 
+### 8.2f Consistency over time (0.10.1)
+User: "I closed a tab and reloaded … everything shifted, all the colours shifted." Measured:
+a fresh layout after closing one page moved pages 68% of the map width on average; seeding
+UMAP with old positions still 17–33%; fresh + Procrustes alignment 9%. Built: kept positions
+(new pages placed by nearest neighbours; nothing moves until *Re-arrange*), fresh-and-aligned
+re-arrangement with aspect-preserving normalisation (so alignment is exact for unchanged
+pages), fixed colour slots remembered in the browser, topic identity by member overlap, and
+stability hysteresis (35% to stay, 50% to appear). Verified: close a tab + reload → 0 of 86
+pages moved, colours unchanged; topics re-run after the change → all continued.
+
 ## Change log
+
+- 2026-12-21 — 8.2f: the map stays put (0.10.1).
 
 - 2026-12-21 — 8.2 shipped (0.10.0): Map, Structure, Compare, Model.
 

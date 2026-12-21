@@ -12,6 +12,11 @@
   · {{ coverage.with_sections }} read (have sections){% if coverage.with_sections < meaning_map.points|length %} — <a href="/ui/content">Read now</a> adds sections, which find neighbours and topics inside pages{% endif %}
   · topics {% if run %}found {{ run.created_at|ago_text }}{% else %}not found yet — <a href="/ui/discover">Find topics</a>{% endif %}
 </p>
+<form class="row small" method="post" action="/ui/meaning/rearrange">
+  <span class="muted">Pages keep their place; new ones are placed among their nearest neighbours{% if meaning_map.placed %} ({{ meaning_map.placed }} so far){% endif %}.</span>
+  {% if meaning_map.points and meaning_map.placed / meaning_map.points|length > 0.3 %}<span class="warn">Many pages were placed rather than laid out —</span>{% endif %}
+  <button type="submit" title="Lay out again from the current positions, aligned to them">Re-arrange</button>
+</form>
 
 <div class="meaning">
   <div class="meaning-main">

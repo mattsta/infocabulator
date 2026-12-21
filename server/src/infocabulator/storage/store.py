@@ -15,6 +15,7 @@ from .events import EventRepository
 from .item_query import ItemFinder
 from .items import ItemRepository
 from .jobs import JobRepository
+from .map_positions import MapPositions
 from .meta import MetaRepository
 from .outbox import OutboxRepository
 from .search_index import SearchIndex
@@ -45,6 +46,7 @@ class Store:
         self.topics = TopicRepository(db)
         self.content = ContentRepository(db, self.meta)
         self.finder = ItemFinder(db, self.index, self.content)
+        self.positions = MapPositions(db)
         self.active = ActiveItems(db)  # the one definition of "open now"
 
     def forget_history(self, seen_before: datetime, batch: int = 500) -> int:

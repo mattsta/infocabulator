@@ -396,6 +396,29 @@ def meaning(server: LiveServer, chrome: Chrome, out: Path) -> Report:
         width=1400,
         height=1600,
     )
+    # The user's scenario: close a tab, reload — nothing else may move or change colour.
+    chrome.open(server.url + "/ui/meaning", settle=1.5)
+    before = {k: (x, y) for k, x, y in chrome.evaluate(MAP_GEOMETRY)["points"]}
+    focus_before = chrome.evaluate("localStorage.getItem('infocab.meaning')")
+    closed = next(iter(before))
+    container.store.db.execute("DELETE FROM placements WHERE item_key = ?", (closed,))  # the copy
+    chrome.open(server.url + "/ui/meaning", settle=1.5)
+    after = {k: (x, y) for k, x, y in chrome.evaluate(MAP_GEOMETRY)["points"]}
+    moved = [k for k in after if after[k] != before.get(k)]
+    report.expect(closed not in after, "the closed tab is still on the map")
+    report.expect(not moved, f"{len(moved)} pages moved after closing one tab")
+    report.expect(
+        chrome.evaluate("localStorage.getItem('infocab.meaning')") == focus_before,
+        "colour choices changed after reload",
+    )
+    report.note(f"closed a tab and reloaded: {len(after)} pages, 0 moved, colours unchanged")
+    ids_before = {t.stable_id for t in container.store.topics.latest().topics}
+    run_after = container.topics.compute()
+    kept = ids_before & {t.stable_id for t in run_after.topics}
+    report.note(
+        f"topics re-run: {len(kept)} of {len(ids_before)} kept their identity "
+        f"({len(run_after.topics)} now)"
+    )
     chrome.call(
         "Emulation.setEmulatedMedia", features=[{"name": "prefers-color-scheme", "value": "light"}]
     )

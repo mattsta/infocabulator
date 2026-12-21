@@ -20,6 +20,7 @@ class Topic:
     stability: float | None
     members: tuple[tuple[str, float], ...]  # core: (item key, typicality), most typical first
     also: tuple[tuple[str, float, str], ...] = ()  # also fits: (key, similarity, section)
+    stable_id: int | None = None  # the same topic across runs (matched by shared pages)
 
     @property
     def title(self) -> str:
@@ -63,9 +64,9 @@ class TopicRepository:
             ).lastrowid
             for t in topics:
                 self._db.execute(
-                    "INSERT INTO topics (run_id, cluster, name, label, cohesion, stability) "
-                    "VALUES (?, ?, ?, ?, ?, ?)",
-                    (run_id, t.cluster, t.name, t.label, t.cohesion, t.stability),
+                    "INSERT INTO topics (run_id, cluster, name, label, cohesion, stability, "
+                    "stable_id) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                    (run_id, t.cluster, t.name, t.label, t.cohesion, t.stability, t.stable_id),
                 )
                 self._db.executemany(
                     "INSERT INTO topic_members (run_id, cluster, item_key, typicality) "
@@ -115,6 +116,7 @@ class TopicRepository:
                 stability=t["stability"],
                 members=tuple(members.get(t["cluster"], ())),
                 also=tuple(also.get(t["cluster"], ())),
+                stable_id=t["stable_id"],
             )
             for t in self._db.query(
                 "SELECT * FROM topics WHERE run_id = ? ORDER BY cluster", (row["id"],)

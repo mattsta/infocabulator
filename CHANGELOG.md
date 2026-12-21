@@ -2,6 +2,24 @@
 
 Versions are shared by the server and the extension. Milestones: `docs/roadmap.md`.
 
+## 0.10.1 — 2026-12-21 · a map that stays put
+
+Closing a tab used to reshuffle the whole map and its colours (measured: pages moved 68% of
+the map's width on average). Now:
+
+- **Positions are kept.** Each page keeps its place; closing a tab removes only its dot; a new
+  page is placed among its nearest neighbours; a reopened tab returns to its old spot.
+  **Re-arrange** lays out afresh (deterministic: same pages → same map) and aligns the result
+  onto the old map (rotation/flip/scale), so pages move only as much as their relationships
+  changed (9% after closing one page, vs 68% unaligned).
+- **Colours follow groups, not ranks.** Three fixed colour slots, remembered across reloads;
+  removing one group never repaints the others.
+- **Topics keep their identity across runs:** matched to the previous topic sharing most pages
+  (≥ 25%), keeping its id and any name you gave it; existing topics survive down to 35%
+  stability (new ones need 50%), so topics near the edge don't flicker in and out.
+- Migration 14 (map positions; topic stable ids). `devtools meaning` now closes a tab, reloads
+  and requires that nothing else moved or changed colour.
+
 ## 0.10.0 — 2026-12-21 · Meaning workbench (M8.2)
 
 One model, one page for everything meaning-based, over open tabs:

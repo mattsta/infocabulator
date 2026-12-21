@@ -51,6 +51,8 @@ UNTAGGED = "(untagged)"
 FOCUS_SLOTS = 3  # a scatter can only keep 3 colours apart for everyone (dataviz validator)
 NEIGHBOURS = 12
 QUERY_ANCHORS = 5  # a meaning query sits at the weighted centre of its top matches …
+PLACE_NEIGHBOURS = 5  # a new page is placed among this many nearest placed pages
+REARRANGE_HINT = 0.3  # suggest re-arranging once this share of the map was placed, not laid out
 QUERY_SPREAD = 0.10  # … that are within this of the best one (weak matches don't pull it)
 
 
@@ -70,7 +72,7 @@ class MapPoint:
 
 @dataclass(frozen=True, slots=True)
 class Group:
-    id: str
+    id: str  # stable: topic "t<stable id>", tag/site name — colours follow this
     label: str
     count: int
 
@@ -91,6 +93,7 @@ class MeaningMap:
     labels: tuple[TopicLabel, ...]
     run_id: int | None
     open_pages: int  # all open pages (some may have no vector yet)
+    placed: int = 0  # pages placed among neighbours since the map was last arranged
 
 
 @dataclass(frozen=True, slots=True)
@@ -203,8 +206,8 @@ class MeaningService:
         self._semantic = semantic
         self._topics = topics
         self._clock = clock
-        self._lock = threading.Lock()
-        self._layout_cache: tuple[str, dict[str, tuple[float, float]]] | None = None
+        self._lock = threading.RLock()
+        self._how: dict[str, str] = {}  # how each position came about: layout | placed
 
     @property
     def enabled(self) -> bool:
@@ -246,6 +249,16 @@ class MeaningService:
         run = self._store.topics.latest()
         topics_of = self._store.topics.topics_of(run.id) if run else {}
         names = {t.cluster: t.title for t in run.topics} if run else {}
+        # colours and focus follow a topic's stable id, which survives re-runs
+        topic_id = (
+            {
+                t.cluster: f"t{t.stable_id if t.stable_id is not None else 'c' + str(t.cluster)}"
+                for t in run.topics
+            }
+            if run
+            else {}
+        )
+        labels = {topic_id[c]: names[c] for c in topic_id}
         items = self._store.items.get_many(vectors.keys)
         tags = self._store.tags.tags_for(vectors.keys)
         now = self._clock()
@@ -269,7 +282,8 @@ class MeaningService:
                     age_days=_days(now, first),
                     sections=len(vectors.section_rows.get(key, ())),
                     groups={
-                        "topic": tuple(names.get(c, f"topic {c}") for c in clusters) or (NO_TOPIC,),
+                        "topic": tuple(topic_id[c] for c in clusters if c in topic_id)
+                        or (NO_TOPIC,),
                         "tag": tuple(dict.fromkeys(t.split("/")[0] for t in tags.get(key, ())))
                         or (UNTAGGED,),
                         "site": (site_of(item.url) or "(other)",),
@@ -278,29 +292,87 @@ class MeaningService:
             )
         return MeaningMap(
             points=tuple(points),
-            groups={mode: _groups(p.groups[mode] for p in points) for mode in MODES},
+            groups={
+                mode: _groups((p.groups[mode] for p in points), labels if mode == "topic" else {})
+                for mode in MODES
+            },
             labels=_topic_labels(points, names),
             run_id=run.id if run else None,
             open_pages=self._store.active.count(),
+            placed=sum(1 for k in vectors.keys if self._how.get(k) == "placed"),
         )
 
     def _layout(self, vectors: _Vectors) -> dict[str, tuple[float, float]]:
-        """2-D positions in [0, 1]² from the same vectors (UMAP; PCA for small sets)."""
-        if not vectors.keys:
+        """Positions in [0, 1]² that stay put: saved per page; a page without one is placed
+        among its nearest placed neighbours; closing a tab moves nothing else. Only
+        :meth:`rearrange` (or an empty map) computes a fresh layout."""
+        if not vectors.keys or self._profile is None:
             return {}
-        signature = hashlib.sha1(
-            "\n".join(vectors.keys).encode() + vectors.pooled.tobytes()
-        ).hexdigest()
         with self._lock:
-            if self._layout_cache and self._layout_cache[0] == signature:
-                return self._layout_cache[1]
+            stored = self._store.positions.all(self._profile)
+            self._how = {k: how for k, (_, _, how) in stored.items()}
+            anchors = [k for k in vectors.keys if k in stored]
+            if not anchors:
+                return self._arrange(vectors, previous={})
+            missing = [k for k in vectors.keys if k not in stored]
+            if missing:
+                placed = self._place(vectors, missing, {k: stored[k][:2] for k in anchors})
+                self._store.positions.put(
+                    self._profile,
+                    [(k, x, y, "placed") for k, (x, y) in placed.items()],
+                    self._clock(),
+                )
+                stored.update({k: (x, y, "placed") for k, (x, y) in placed.items()})
+                self._how.update({k: "placed" for k in placed})
+            return {k: stored[k][:2] for k in vectors.keys}
+
+    def rearrange(self) -> int:
+        """Lay the map out afresh and align it back onto the current positions, so pages
+        only move as much as their relationships changed."""
+        vectors = self._vectors()
+        if not vectors.keys or self._profile is None:
+            return 0
+        with self._lock:
+            stored = self._store.positions.all(self._profile)
+            previous = {k: stored[k][:2] for k in vectors.keys if k in stored}
+            self._arrange(vectors, previous)
+        return len(vectors.keys)
+
+    def _place(
+        self, vectors: _Vectors, keys: list[str], anchors: dict[str, tuple[float, float]]
+    ) -> dict[str, tuple[float, float]]:
+        index = {k: i for i, k in enumerate(vectors.keys)}
+        anchor_keys = list(anchors)
+        anchor_xy = np.array([anchors[k] for k in anchor_keys])
+        anchor_vecs = vectors.pooled[[index[k] for k in anchor_keys]]
+        out = {}
+        for key in keys:
+            sims = anchor_vecs @ vectors.pooled[index[key]]
+            top = np.argsort(-sims)[:PLACE_NEIGHBOURS]
+            weights = np.clip(sims[top], 1e-3, None) ** 4  # the nearest dominate
+            x, y = (weights @ anchor_xy[top]) / weights.sum()
+            jx, jy = _jitter(key)  # never exactly on top of a neighbour
+            out[key] = (float(np.clip(x + jx, 0.02, 0.98)), float(np.clip(y + jy, 0.02, 0.98)))
+        return out
+
+    def _arrange(
+        self, vectors: _Vectors, previous: dict[str, tuple[float, float]]
+    ) -> dict[str, tuple[float, float]]:
+        # A fresh, deterministic layout (same pages → identical map), then rotated/scaled back
+        # onto the previous one. Seeding UMAP with the old positions moved pages *more*
+        # (measured: 17–33% of the map vs 9% for fresh + aligned after closing one page).
         xy = _project_2d(vectors.pooled)
-        lo, hi = xy.min(axis=0), xy.max(axis=0)
-        span = np.where(hi - lo > 0, hi - lo, 1.0)
-        xy = 0.04 + 0.92 * (xy - lo) / span
+        keep = [i for i, k in enumerate(vectors.keys) if k in previous]
+        if len(keep) >= 3:
+            xy = _align(xy, keep, np.array([previous[vectors.keys[i]] for i in keep]))
+            xy = _fit_inside(xy)
+        else:
+            xy = _normalize(xy)
         coords = {k: (float(x), float(y)) for k, (x, y) in zip(vectors.keys, xy, strict=True)}
-        with self._lock:
-            self._layout_cache = (signature, coords)
+        self._store.positions.put(
+            self._profile, [(k, x, y, "layout") for k, (x, y) in coords.items()], self._clock()
+        )
+        self._how = {k: "layout" for k in coords}
         return coords
 
     # -- layer 2: neighbours -----------------------------------------------------------------
@@ -516,6 +588,42 @@ def _project_2d(vectors: np.ndarray, seed: int = 42) -> np.ndarray:
         ).fit_transform(vectors)
 
 
+def _align(xy: np.ndarray, rows: list[int], target: np.ndarray) -> np.ndarray:
+    """Rotate/reflect, scale and shift ``xy`` so ``xy[rows]`` best matches ``target``
+    (orthogonal Procrustes). Applied to every point, so new pages come along."""
+    source = xy[rows]
+    mu_s, mu_t = source.mean(axis=0), target.mean(axis=0)
+    a, b = source - mu_s, target - mu_t
+    u, sigma, vt = np.linalg.svd(a.T @ b)
+    rotation = u @ vt
+    scale = sigma.sum() / max(float((a**2).sum()), 1e-12)
+    return (xy - mu_s) @ rotation * scale + mu_t
+
+
+def _normalize(xy: np.ndarray, margin: float = 0.04) -> np.ndarray:
+    """Fit into the map with ONE scale for both axes (shape kept, centred), so a later
+    layout can be aligned back onto it exactly by rotation, scale and shift."""
+    lo, hi = xy.min(axis=0), xy.max(axis=0)
+    span = float((hi - lo).max()) or 1.0
+    centred = (xy - (lo + hi) / 2) / span  # longest side spans 1
+    return 0.5 + centred * (1 - 2 * margin)
+
+
+def _fit_inside(xy: np.ndarray, lo: float = 0.02, hi: float = 0.98) -> np.ndarray:
+    """Shrink uniformly towards the centre only if something falls outside the map."""
+    if xy.min() >= lo and xy.max() <= hi:
+        return xy
+    centre = np.array([0.5, 0.5])
+    reach = np.abs(xy - centre).max()
+    return centre + (xy - centre) * ((hi - lo) / 2 / reach)
+
+
+def _jitter(key: str, radius: float = 0.008) -> tuple[float, float]:
+    digest = hashlib.sha1(key.encode()).digest()
+    angle = digest[0] / 255 * 2 * np.pi
+    return radius * float(np.cos(angle)), radius * float(np.sin(angle))
+
+
 def _best_sections(vectors: _Vectors, a: str, b: str) -> tuple[str, str, float]:
     rows_a, rows_b = vectors.section_rows.get(a), vectors.section_rows.get(b)
     if not rows_a or not rows_b or vectors.chunks is None:
@@ -529,12 +637,15 @@ def _best_sections(vectors: _Vectors, a: str, b: str) -> tuple[str, str, float]:
     )
 
 
-def _groups(memberships) -> tuple[Group, ...]:
+def _groups(memberships, labels: dict[str, str]) -> tuple[Group, ...]:
     counts: Counter = Counter()
     for groups in memberships:
         for g in set(groups):
             counts[g] += 1
-    return tuple(Group(g, g, n) for g, n in sorted(counts.items(), key=lambda kv: (-kv[1], kv[0])))
+    return tuple(
+        Group(g, labels.get(g, g), n)
+        for g, n in sorted(counts.items(), key=lambda kv: (-kv[1], labels.get(kv[0], kv[0])))
+    )
 
 
 def _topic_labels(points: list[MapPoint], names: dict[int, str]) -> tuple[TopicLabel, ...]:

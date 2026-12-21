@@ -12,6 +12,7 @@ import logging
 import threading
 import warnings
 from collections import Counter
+from collections.abc import Callable
 from dataclasses import asdict, dataclass, replace
 
 import numpy as np
@@ -144,20 +145,35 @@ def cluster_stability(
     return {c: float(np.mean(v)) if v else 0.0 for c, v in scores.items()}
 
 
+KEEP_STABILITY = 0.35  # hysteresis: a topic that already exists survives down to this
+
+
 def stable_labels(
-    vectors: np.ndarray, params: Params, min_stability: float = MIN_STABILITY
+    vectors: np.ndarray,
+    params: Params,
+    min_stability: float = MIN_STABILITY,
+    existing: Callable[[int, np.ndarray], bool] | None = None,
 ) -> tuple[np.ndarray, dict[int, float]]:
-    """Cluster, then demote clusters below ``min_stability`` to "no clear topic" (-1).
+    """Cluster, then demote clusters below their stability bar to "no clear topic" (-1).
 
     HDBSCAN with min_samples=1 finds small clumps even in random data; requiring a
     cluster to reappear across resamples removes those (tested on pure noise).
+    ``existing(cluster, rows)`` says whether a cluster continues a topic from the previous
+    run; those keep their place down to ``KEEP_STABILITY`` instead of ``min_stability``, so
+    topics near the edge don't flicker in and out when one page changes.
     """
     labels = cluster_labels(vectors, params)
     stability = cluster_stability(vectors, labels, params)
+    kept = {}
     for cluster, score in stability.items():
-        if score < min_stability:
+        bar = min_stability
+        if existing is not None and existing(cluster, np.flatnonzero(labels == cluster)):
+            bar = min(min_stability, KEEP_STABILITY)
+        if score < bar:
             labels[labels == cluster] = -1
-    return labels, {c: s for c, s in stability.items() if s >= min_stability}
+        else:
+            kept[cluster] = score
+    return labels, kept
 
 
 ALSO_FLOOR_PERCENTILE = 25  # "as close as the topic's typical core member" (its lower quartile)
@@ -203,6 +219,33 @@ def overlapping_members(
         if joined:
             out[c] = sorted(joined, key=lambda m: -m[1])
     return out
+
+
+SAME_TOPIC_JACCARD = 0.25  # a new topic is "the same" as an old one sharing this much
+
+
+def match_topics(
+    previous: list[tuple[int, frozenset[str]]], new: list[tuple[int, frozenset[str]]]
+) -> dict[int, int]:
+    """Carry topic identity across runs: new cluster → previous stable id.
+
+    Greedy on Jaccard of core members, best pairs first, each side used once; pairs under
+    ``SAME_TOPIC_JACCARD`` don't match (a new topic gets a new id).
+    """
+    pairs = []
+    for stable_id, old in previous:
+        for cluster, members in new:
+            union = len(old | members)
+            score = len(old & members) / union if union else 0.0
+            if score >= SAME_TOPIC_JACCARD:
+                pairs.append((score, stable_id, cluster))
+    matched: dict[int, int] = {}
+    used: set[int] = set()
+    for _, stable_id, cluster in sorted(pairs, reverse=True):
+        if cluster not in matched and stable_id not in used:
+            matched[cluster] = stable_id
+            used.add(stable_id)
+    return matched
 
 
 def topic_terms(
@@ -295,7 +338,18 @@ class TopicService:
                 self.last_error = "need at least 6 items with vectors"
                 return None
             vectors = matrix.vectors[rows_in]
-            labels, stability = stable_labels(vectors, params)
+            previous = self._store.topics.latest()
+            before = (
+                [frozenset(k for k, _ in t.members) for t in previous.topics] if previous else []
+            )
+
+            def continues(cluster: int, rows: np.ndarray) -> bool:
+                members = frozenset(keys[r] for r in rows)
+                return any(
+                    len(members & old) / len(members | old) >= SAME_TOPIC_JACCARD for old in before
+                )
+
+            labels, stability = stable_labels(vectors, params, existing=continues)
             texts, titles = self._naming_texts(keys)
             names = topic_terms(texts, labels, titles=titles)
             topics = []
@@ -325,6 +379,7 @@ class TopicService:
                 )
             also = overlapping_members(centroids, core, self._candidates(keys, vectors, set(keys)))
             topics = [replace(t, also=tuple(also.get(t.cluster, ()))) for t in topics]
+            topics = self._carry_identity(topics)
             noise = [keys[i] for i in np.flatnonzero(labels == -1)]
             resolved = {
                 **asdict(params),
@@ -337,6 +392,29 @@ class TopicService:
             return self._store.topics.latest()
         finally:
             self.running = False
+
+    def _carry_identity(self, topics: list[Topic]) -> list[Topic]:
+        """Give each topic the stable id (and any custom label) of the previous run's topic
+        it shares most pages with; new topics get new ids. Keeps colours and names steady."""
+        previous = self._store.topics.latest()
+        before = {
+            t.stable_id: t for t in (previous.topics if previous else ()) if t.stable_id is not None
+        }
+        matched = match_topics(
+            [(sid, frozenset(k for k, _ in t.members)) for sid, t in before.items()],
+            [(t.cluster, frozenset(k for k, _ in t.members)) for t in topics],
+        )
+        next_id = int(self._store.meta.get("topic_stable_next") or 1)
+        out = []
+        for t in topics:
+            if t.cluster in matched:
+                old = before[matched[t.cluster]]
+                out.append(replace(t, stable_id=old.stable_id, label=old.label or t.label))
+            else:
+                out.append(replace(t, stable_id=next_id))
+                next_id += 1
+        self._store.meta.set("topic_stable_next", str(next_id))
+        return out
 
     def _title_of(self, key: str, fallback: str) -> str:
         item = self._store.items.get(key)

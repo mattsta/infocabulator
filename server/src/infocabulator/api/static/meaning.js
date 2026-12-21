@@ -20,9 +20,11 @@
   const AGE_BINS = [[1, "today"], [3, "≤ 3 days"], [7, "≤ a week"], [30, "≤ a month"], [Infinity, "older"]];
   const R = 4.5; // dot radius: ≥ 8px markers
 
+  const STORE = "infocab.meaning";
+  const saved = (() => { try { return JSON.parse(localStorage.getItem(STORE)) || {}; } catch { return {}; } })();
   const state = {
-    mode: "topic",
-    focus: {},
+    mode: saved.mode && data.groups[saved.mode] ? saved.mode : "topic",
+    focus: {}, // mode → [id | null, id | null, id | null]: slot i is always colour i
     scale: 1, tx: 0, ty: 0,
     hover: null,
     selected: new Set(),
@@ -30,9 +32,22 @@
     threshold: Number(slider.value),
     drag: null, // {kind: "pan"|"lasso", x, y, moved, path}
   };
+  // Colours follow groups, not ranks: each slot keeps its group across reloads and re-runs
+  // (topic ids are stable). A group that disappeared frees its slot; only empty slots are
+  // filled, with the largest groups not yet coloured.
   for (const [mode, groups] of Object.entries(data.groups)) {
-    state.focus[mode] = groups.filter((g) => !NOT_A_GROUP.has(g.id)).slice(0, 3).map((g) => g.id);
+    const present = new Set(groups.map((g) => g.id));
+    const slots = (saved.focus?.[mode] || [null, null, null]).slice(0, 3).map((id) => (present.has(id) ? id : null));
+    while (slots.length < 3) slots.push(null);
+    const spare = groups.filter((g) => !NOT_A_GROUP.has(g.id) && !slots.includes(g.id));
+    for (let i = 0; i < 3; i++) if (slots[i] == null && spare.length) slots[i] = spare.shift().id;
+    state.focus[mode] = slots;
   }
+  const remember = () => {
+    try { localStorage.setItem(STORE, JSON.stringify({ mode: state.mode, focus: state.focus })); } catch {}
+  };
+  remember();
+  modeSelect.value = state.mode;
   const byKey = new Map(data.points.map((p) => [p.k, p]));
 
   let palette = readPalette();
@@ -81,7 +96,7 @@
       return i < 0 ? palette.other : palette.ramp[i];
     }
     const groups = p.g[state.mode] || [];
-    const slot = state.focus[state.mode].findIndex((g) => groups.includes(g));
+    const slot = state.focus[state.mode].findIndex((g) => g != null && groups.includes(g));
     return slot < 0 ? palette.other : palette.series[slot];
   }
   const focused = (p) => state.mode === "age" || colourOf(p) !== palette.other;
@@ -171,13 +186,16 @@
     const focus = state.focus[state.mode];
     for (const g of data.groups[state.mode]) {
       const slot = focus.indexOf(g.id);
-      const button = chip(`${g.id} (${g.n})`, slot < 0 ? palette.other : palette.series[slot], slot >= 0);
-      button.title = slot < 0 ? "Colour this group (replaces the oldest of three)" : "Stop colouring this group";
+      const button = chip(`${g.label} (${g.n})`, slot < 0 ? palette.other : palette.series[slot], slot >= 0);
+      button.title = slot < 0 ? "Colour this group (takes a free colour, or the third one)" : "Stop colouring this group";
       button.addEventListener("click", () => {
         const i = focus.indexOf(g.id);
-        if (i >= 0) focus.splice(i, 1);
-        else { focus.push(g.id); if (focus.length > 3) focus.shift(); }
-        renderLegend(); draw();
+        if (i >= 0) focus[i] = null; // free the slot; the other colours stay put
+        else {
+          const free = focus.indexOf(null);
+          focus[free >= 0 ? free : 2] = g.id;
+        }
+        remember(); renderLegend(); draw();
       });
       legend.append(button);
     }
@@ -301,7 +319,7 @@
     return inside;
   }
 
-  modeSelect.addEventListener("change", () => { state.mode = modeSelect.value; renderLegend(); draw(); });
+  modeSelect.addEventListener("change", () => { state.mode = modeSelect.value; remember(); renderLegend(); draw(); });
   queryForm.addEventListener("submit", (e) => {
     e.preventDefault();
     const text = document.getElementById("query").value.trim();
