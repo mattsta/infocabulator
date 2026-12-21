@@ -70,6 +70,7 @@ Snapshots are **complete state**, not deltas (ADR-0004). The server diffs.
 { "type": "command", "command_id": "…", "op": "discard", "tab_uids": ["uuid", "…"] }
 { "type": "command", "command_id": "…", "op": "open_window", "urls": ["https://…", "…"], "title": "Music" }
 { "type": "command", "command_id": "…", "op": "reopen", "urls": ["https://…"], "indexes": [3], "window_uid": "uuid" }   // M9.2: undo of a close — tabs back at their positions, unloaded; a new window if that one is gone
+{ "type": "idle", "state": "idle" }   // M9.6, browser → server: Firefox idle state (active | idle | locked, 60 s); sent after each snapshot and on change
 // M5 — move tabs into an existing window, or a new one when window_uid is absent
 { "type": "command", "command_id": "…", "op": "move_tabs", "tab_uids": ["uuid", "…"], "title": "rust" }
 { "type": "error", "message": "…" }

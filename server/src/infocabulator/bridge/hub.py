@@ -46,6 +46,8 @@ class AgentConnection:
     sender: Sender
     capabilities: frozenset[str] = frozenset()
     version: str = ""  # extension version from its hello (M9.4)
+    idle: str = "active"  # active | idle | locked (M9.6)
+    idle_reported: bool = False  # the extension has sent its idle state at least once
     focused_at: datetime | None = None  # last snapshot that had a focused window
     _pending: dict[str, asyncio.Future[CommandResult]] = field(default_factory=dict)
 
@@ -110,6 +112,15 @@ class AgentHub:
         if focused:
             return max(focused, key=lambda c: c.focused_at).agent_id
         return connections[0].agent_id if len(connections) == 1 else None
+
+    def set_idle(self, agent_id: str, state: str) -> None:
+        if (connection := self._connections.get(agent_id)) is not None:
+            connection.idle = state
+            connection.idle_reported = True
+
+    def is_idle(self, agent_id: str) -> bool:
+        connection = self._connections.get(agent_id)
+        return connection is not None and connection.idle != "active"
 
     def version(self, agent_id: str) -> str:
         connection = self._connections.get(agent_id)

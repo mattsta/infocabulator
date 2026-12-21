@@ -81,11 +81,13 @@ work to a misclick, tells you when something is wrong, and updates the screen as
 - [x] Stable ids/labels carry over (already), so refreshes don't reshuffle colours or names
 - **Accept:** closing 30% of tabs triggers one refresh; closing one tab doesn't.
 
-#### 9.6 — Read unloaded tabs gradually · `planned`
-- [ ] Background trickle: a few unloaded, never-read tabs per interval, one at a time, only
+#### 9.6 — Read unloaded tabs gradually · `done` (2026-12-21)
+- [x] Background trickle: a few unloaded, never-read tabs per interval, one at a time, only
       while a browser is connected and **idle** (no tab activity for a minute), pausing on
       failures; on by default, switch on the Content page
-- [ ] Coverage shown as progress ("612 of 800 open pages read")
+- [x] Coverage shown as progress ("612 of 800 open pages read")
+- Idle comes from the extension (Firefox `idle` permission, new `idle` message).
+  Verified in real Firefox: idle reported; a lazy tab read by the trickle.
 - **Accept:** fake-browser test: reads proceed while idle, pause on activity, stop on errors;
   real Firefox: a lazy tab gets read by the trickle.
 

@@ -142,8 +142,23 @@ class ReadProgress(_Message):
     finished: bool = False
 
 
+class IdleState(_Message):
+    """Is anyone at this computer? (Firefox idle API, 60 s.) Unloaded tabs are read in the
+    background only while idle (M9.6)."""
+
+    type: Literal["idle"]
+    state: Literal["active", "idle", "locked"]
+
+
 AnyClientMessage = (
-    Hello | Snapshot | CommandResult | PageMeta | PageCapture | Transcript | ReadProgress
+    Hello
+    | Snapshot
+    | CommandResult
+    | PageMeta
+    | PageCapture
+    | Transcript
+    | ReadProgress
+    | IdleState
 )
 ClientMessage = Annotated[AnyClientMessage, Field(discriminator="type")]
 client_message: TypeAdapter[AnyClientMessage] = TypeAdapter(ClientMessage)

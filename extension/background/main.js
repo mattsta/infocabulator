@@ -33,11 +33,21 @@ function scheduleSnapshot({ immediate = false } = {}) {
   debounceTimer = setTimeout(sendSnapshot, delay);
 }
 
+// Idle state (M9.6): the server reads unloaded tabs in the background only while nobody is
+// using this computer (no input for a minute, or locked).
+const IDLE_SECONDS = 60;
+browser.idle.setDetectionInterval(IDLE_SECONDS);
+function sendIdle(state) {
+  if (bridge.status.state === "connected") bridge.send({ type: "idle", state });
+}
+browser.idle.onStateChanged.addListener(sendIdle);
+
 async function sendSnapshot() {
   firstPendingAt = null;
   if (bridge.status.state !== "connected") return; // a fresh one is sent on (re)connect
   try {
     bridge.send(await collectSnapshot(identity));
+    sendIdle(await browser.idle.queryState(IDLE_SECONDS));
   } catch (err) {
     console.error("infocabulator: snapshot failed", err);
   }

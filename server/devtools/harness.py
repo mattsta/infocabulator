@@ -7,6 +7,7 @@ stores) instead of sleeping and hoping.
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import contextlib
 import gzip
@@ -69,6 +70,12 @@ class LiveServer:
     token: str
     errors: ErrorLog
     _app: Any = field(repr=False)
+    loop: asyncio.AbstractEventLoop | None = field(default=None, repr=False)
+
+    def run(self, coroutine, timeout: float = 60):
+        """Run a coroutine on the server's own event loop (where its browser connections
+        live) and wait for the result."""
+        return asyncio.run_coroutine_threadsafe(coroutine, self.loop).result(timeout)
 
     @property
     def url(self) -> str:
@@ -143,13 +150,19 @@ def live_server(
                 ws_max_size=64 * 1024 * 1024,
             )
         )
-        thread = threading.Thread(target=server.run, name="infocab-server", daemon=True)
+        loop = asyncio.new_event_loop()  # ours, so checks can run coroutines on it
+        thread = threading.Thread(
+            target=loop.run_until_complete,
+            args=(server.serve(),),
+            name="infocab-server",
+            daemon=True,
+        )
         thread.start()
         stack.callback(thread.join, 30)
         stack.callback(setattr, server, "should_exit", True)
         wait_until(lambda: server.started, 60, "server start")
         log.info("server up at %s (data %s)", settings.base_url, data_dir)
-        yield LiveServer(settings, token, errors, app)
+        yield LiveServer(settings, token, errors, app, loop)
 
 
 @dataclass

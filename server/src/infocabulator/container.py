@@ -12,6 +12,7 @@ from .auth import Authenticator, OwnerToken
 from .bridge.actions import BrowserActions
 from .bridge.declutter import Declutter
 from .bridge.hub import AgentHub
+from .bridge.trickle import ReadingTrickle
 from .config import DEFAULT_PORT, Settings
 from .domain.identity import is_own_server, set_own_ports
 from .domain.time import Clock, utcnow
@@ -74,6 +75,7 @@ class Container:
     backups: BackupStore
     journal: ActionJournal
     health: Health
+    trickle: ReadingTrickle
     llm: LocalLLM | None
     curation: CurationService
     triage: TriageService
@@ -177,6 +179,7 @@ class Container:
             actions=actions,
             declutter=Declutter(store, actions, clock, journal),
             journal=journal,
+            trickle=ReadingTrickle(store, actions, hub, clock),
             housekeeper=Housekeeper(
                 store, clock, settings.stale_agent_hours, settings.history_days, backups
             ),

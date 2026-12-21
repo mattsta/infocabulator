@@ -16,6 +16,17 @@
 
   <section class="panel span-7">
     <h2>Read unloaded tabs <span class="muted">a few at a time in the background: load, read, unload again</span></h2>
+    {% set read, total = coverage %}
+    <eva-progress label="Open pages read" value="{{ ((read / total * 100) if total else 100)|round|int }}" show-value></eva-progress>
+    <div class="split">
+      <span class="meta">{{ read }} of {{ total }} open pages read — search inside pages, sections and topics need them read</span>
+      <form class="cluster" method="post" action="/ui/content/trickle">
+        <input type="hidden" name="on" value="{{ '' if trickle_on else 'on' }}">
+        <span class="meta">Background reading: {{ 'on — 3 tabs every 2 min while you\'re away' if trickle_on else 'off' }}</span>
+        <button class="eva-btn" data-variant="secondary" data-size="sm" type="submit">{{ 'Turn off' if trickle_on else 'Turn on' }}</button>
+      </form>
+    </div>
+    {% for agent_id, what in trickle_last.items() %}<div class="meta">{{ agent_id[:8] }}: {{ what }}</div>{% endfor %}
     {% for r in readers %}
     <form class="split" method="post" action="/ui/content/read">
       <input type="hidden" name="agent_id" value="{{ r.agent.agent_id }}">

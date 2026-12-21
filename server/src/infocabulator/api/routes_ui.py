@@ -982,7 +982,24 @@ def content_settings(request: Request) -> Response:
         or (c.search.semantic.unavailable if c.search.semantic else None),
         vectors=c.store.vectors.counts(c.embedder.profile_name) if c.embedder else {},
         profile=c.embedder.profile_name if c.embedder else None,
+        trickle_on=c.trickle.enabled,
+        trickle_last=c.trickle.last,
+        coverage=_read_coverage(c),
     )
+
+
+def _read_coverage(c) -> tuple[int, int]:
+    """(open pages that have been read, open pages)."""
+    open_keys = list(c.store.active.keys())
+    return len(c.store.content.captured_keys(open_keys)), len(open_keys)
+
+
+@router.post("/content/trickle")
+async def content_trickle(request: Request, on: str = Form("")) -> Response:
+    if not is_authorized(request):
+        return _locked(request)
+    container_of(request).trickle.set_enabled(on == "on")
+    return _back("/ui/content", "Background reading " + ("on" if on == "on" else "off"))
 
 
 @router.post("/content")

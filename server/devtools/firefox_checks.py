@@ -318,6 +318,28 @@ def undo_reopens_closed_tab(server: LiveServer, ff: Firefox) -> Report:
     return report
 
 
+def background_reading(server: LiveServer, ff: Firefox) -> Report:
+    report = Report("firefox: background reading while idle")
+    hub = server.container.hub
+    agent = _agent(server)
+    connection = hub._connections[agent]
+    wait_until(lambda: connection.idle_reported, 30, "the extension to report its idle state")
+    report.note(f"extension reports idle state: {connection.idle}")
+    lazy = W + "Galaxy_rotation_curve"
+    ff.chrome(
+        """gBrowser.addTab(arguments[0], {createLazyBrowser: true,
+             triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal()});""",
+        lazy,
+    )
+    wait_until(lambda: _placement(server, lazy) is not None, 30, "the unloaded tab to sync")
+    hub.set_idle(agent, "idle")  # stand in for walking away from the computer
+    done = server.run(server.container.trickle.tick())
+    report.note(f"trickle: {done.get(agent)}")
+    wait_until(lambda: bool(_views(server, f"url:{lazy}")), 90, "the trickle to read it")
+    report.note(f"read {lazy} in the background")
+    return report
+
+
 CHECKS = {
     "connect": connect_and_sync,
     "pages": pages_are_read,
@@ -328,6 +350,7 @@ CHECKS = {
     "read-unloaded": unloaded_tabs_are_read,
     "transcript": youtube_transcript,
     "undo": undo_reopens_closed_tab,
+    "trickle": background_reading,
 }
 
 

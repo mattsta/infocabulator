@@ -15,6 +15,7 @@ from ..bridge.protocol import (
     CommandResult,
     ErrorMessage,
     Hello,
+    IdleState,
     PageCapture,
     PageMeta,
     ReadProgress,
@@ -167,6 +168,8 @@ async def agent_socket(websocket: WebSocket, token: str = "") -> None:
                         message.failed,
                         message.finished,
                     )
+                case IdleState():
+                    container.hub.set_idle(hello.agent_id, message.state)
                 case CommandResult():
                     connection.resolve(message)
                     if not message.ok:
