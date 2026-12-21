@@ -66,7 +66,7 @@ def test_read_only_unloaded_never_captured_tabs(client, container):
         ws.send_text(json.dumps({"type": "read_progress", "done": 0, "total": 1}))
         barrier(ws)
         html = client.get("/ui/content").text
-        assert "reading 0 / 1" in html and 'http-equiv="refresh"' in html
+        assert "<eva-progress" in html and "0 / 1" in html and 'http-equiv="refresh"' in html
 
         command, _ = call_while_browser_answers(
             ws, lambda: client.post("/ui/content/read", data={"agent_id": "agent-1", "cancel": "1"})

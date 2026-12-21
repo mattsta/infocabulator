@@ -149,6 +149,15 @@ def _locked(request: Request) -> Response:
     return templates.TemplateResponse(request, "locked.html", status_code=401)
 
 
+THEMES = ("original", "red", "episode-bw", "sound-only", "modern", "mono")
+
+
+def _theme(request: Request) -> str:
+    """The eva-ui theme you picked (cookie), so pages render in it without a flash."""
+    theme = request.cookies.get("infocab_theme", "original")
+    return theme if theme in THEMES else "original"
+
+
 def _page(request: Request, template: str, **context: Any) -> Response:
     c = container_of(request)
     connected = c.hub.connected_agents()
@@ -158,6 +167,7 @@ def _page(request: Request, template: str, **context: Any) -> Response:
         template,
         {
             "stats": c.overview.stats(),
+            "theme": _theme(request),
             "history_days": c.settings.history_days,
             "connected": set(connected),
             "group_agents": [a for a in connected if TAB_GROUPS in c.hub.capabilities(a)],

@@ -1,134 +1,131 @@
 {% extends "base.html" %}
+{% from "_ui.html" import page_head %}
 {% block title %}{{ item.display_title }} · Infocabulator{% endblock %}
 {% block content %}
-<article class="item-page">
-  <header>
-    {% if item.thumbnail_url %}<img class="hero" src="{{ item.thumbnail_url|href }}" alt="" referrerpolicy="no-referrer">{% endif %}
-    <div>
-      <h1><a href="{{ item.resume_url|href }}" target="_blank" rel="noopener noreferrer" {{ open_attrs(item.key) }}>{{ item.display_title }}</a></h1>
-      <p class="muted">
-        {{ item.channel or (item.url|site) }}
-        {% if item.duration_sec %}· {{ item.duration_sec|duration }}{% endif %}
-        {% if item.progress_sec %}· {{ item.progress_sec|duration }} watched{% endif %}
-        {% if item.published_at %}· published {{ item.published_at.strftime('%Y-%m-%d') }}{% endif %}
-        · added {{ item.added_at.strftime('%Y-%m-%d') }}
-        {% if item.title_source %}· title from {{ item.title_source }}{% endif %}
-      </p>
-      <p>{% include "_where.html" %}</p>
-    </div>
-  </header>
+{% set meta_line %}{{ item.channel or (item.url|site) }}{% if item.duration_sec %} · {{ item.duration_sec|duration }}{% endif %}{% if item.progress_sec %} · {{ item.progress_sec|duration }} watched{% endif %}{% if item.published_at %} · published {{ item.published_at.strftime('%Y-%m-%d') }}{% endif %} · added {{ item.added_at.strftime('%Y-%m-%d') }}{% if item.title_source %} · title from {{ item.title_source }}{% endif %}{% endset %}
+<header class="page-head">
+  <div class="stack" style="gap: var(--space-2)">
+    <div class="page-kicker">{{ item.kind }} · {{ item.status }}{% if item.priority %} · p{{ item.priority }}{% endif %}</div>
+    <h1 class="page-title" style="text-transform: none; letter-spacing: 0.02em"><a href="{{ item.resume_url|href }}" target="_blank" rel="noopener noreferrer" {{ open_attrs(item.key) }}>{{ item.display_title }}</a></h1>
+    <div class="meta">{{ meta_line }}</div>
+    <div class="cluster">{% include "_where.html" %}</div>
+  </div>
+  {% if item.thumbnail_url %}<img src="{{ item.thumbnail_url|href }}" alt="" referrerpolicy="no-referrer" style="width: 240px; border: 1px solid var(--eva-border-soft)">{% endif %}
+</header>
 
-  <form class="edit-form" method="post" action="/ui/item">
-    <input type="hidden" name="key" value="{{ item.key }}">
-    <label>Status
-      <select name="status">{% for s in statuses %}<option value="{{ s }}" {{ 'selected' if s == item.status }}>{{ s }}</option>{% endfor %}</select>
-    </label>
-    <label>Priority
-      <select name="priority">{% for p in range(4) %}<option value="{{ p }}" {{ 'selected' if p == item.priority }}>{{ p }}{{ ' (none)' if p == 0 }}</option>{% endfor %}</select>
-    </label>
-    <label class="wide">Your title <small class="muted">(leave empty to use the automatic one)</small>
-      <input name="title" value="{{ item.title if item.title_source == 'user' else '' }}" placeholder="{{ item.display_title }}">
-    </label>
-    <label class="wide">Notes
-      <textarea name="notes" rows="3">{{ item.notes }}</textarea>
-    </label>
-    <label class="wide">Add tags <small class="muted">(comma-separated; / for hierarchy)</small>
-      <input name="add_tags">
-    </label>
-    <button type="submit" data-key="s">Save <kbd>s</kbd></button>
-  </form>
+<div class="grid">
+  <section class="panel span-5">
+    <h2>Organize</h2>
+    <form class="stack" method="post" action="/ui/item">
+      <input type="hidden" name="key" value="{{ item.key }}">
+      <div class="cluster" style="align-items: flex-end">
+        <div class="eva-field"><label class="eva-field-label" for="status">Status</label>
+          <select id="status" class="eva-input" name="status">{% for s in statuses %}<option value="{{ s }}" {{ 'selected' if s == item.status }}>{{ s }}</option>{% endfor %}</select></div>
+        <div class="eva-field"><label class="eva-field-label" for="priority">Priority</label>
+          <select id="priority" class="eva-input" name="priority">{% for p in range(4) %}<option value="{{ p }}" {{ 'selected' if p == item.priority }}>{{ p }}{{ ' (none)' if p == 0 }}</option>{% endfor %}</select></div>
+      </div>
+      <div class="eva-field"><label class="eva-field-label" for="title">Your title — empty uses the automatic one</label>
+        <input id="title" class="eva-input" name="title" value="{{ item.title if item.title_source == 'user' else '' }}" placeholder="{{ item.display_title }}"></div>
+      <div class="eva-field"><label class="eva-field-label" for="notes">Notes</label>
+        <textarea id="notes" class="eva-textarea" name="notes" rows="3">{{ item.notes }}</textarea></div>
+      <div class="eva-field"><label class="eva-field-label" for="add_tags">Add tags — comma-separated, / for hierarchy</label>
+        <input id="add_tags" class="eva-input" name="add_tags"></div>
+      <div class="cluster"><button class="eva-btn" data-variant="primary" type="submit" data-key="s">Save · s</button></div>
+    </form>
+    {% if item.tags %}
+    <div class="cluster panel-rule">
+      {% for tag in item.tags %}
+      <form class="cluster" method="post" action="/ui/item" style="gap: 0">
+        <input type="hidden" name="key" value="{{ item.key }}">
+        <input type="hidden" name="remove_tag" value="{{ tag }}">
+        <a class="tag" href="{{ query_url('/ui', q='#' ~ tag) }}">{{ tag }}</a><button class="eva-btn" data-variant="secondary" data-size="sm" type="submit" title="Remove tag {{ tag }}" aria-label="Remove tag {{ tag }}">×</button>
+      </form>
+      {% endfor %}
+    </div>
+    {% endif %}
+  </section>
+
+  <section class="panel span-7">
+    <h2>Across machines</h2>
+    {% set back = query_url('/ui/item', key=item.key) %}
+    {% set open_views = hit.placements|selectattr('window_open')|list %}
+    {% if open_views %}
+    <div class="eva-table-wrap"><table class="eva-table">
+      <tbody>
+      {% for view in open_views %}{% set p = view.placement %}
+      <tr>
+        <td>{{ view.where }} #{{ p.index + 1 }}{% if p.discarded %} <span class="meta">(unloaded)</span>{% endif %}
+          {% if p.agent_id not in connected %}<div class="meta">offline — actions wait for it</div>{% endif %}</td>
+        <td><div class="cluster">
+          <form method="post" action="/ui/stash/tabs">
+            <input type="hidden" name="agent_id" value="{{ p.agent_id }}"><input type="hidden" name="tab_uid" value="{{ p.tab_uid }}">
+            <input type="hidden" name="back" value="{{ back }}">
+            <button class="eva-btn" data-size="sm" type="submit" title="Keep it in the stash “Loose tabs”, then close the tab">Stash</button>
+          </form>
+          {% for op, label in [('discard', 'Unload'), ('close', 'Close')] %}
+          <form method="post" action="/ui/tabs">
+            <input type="hidden" name="agent_id" value="{{ p.agent_id }}"><input type="hidden" name="tab_uid" value="{{ p.tab_uid }}">
+            <input type="hidden" name="op" value="{{ op }}"><input type="hidden" name="back" value="{{ back }}">
+            <button class="eva-btn" data-variant="{{ 'emergency' if op == 'close' else 'secondary' }}" data-size="sm" type="submit">{{ label }}</button>
+          </form>
+          {% endfor %}
+        </div></td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table></div>
+    {% else %}<p class="empty">Not open anywhere.</p>{% endif %}
+    {% if agents_all %}
+    <form class="toolbar panel-rule" method="post" action="/ui/summon">
+      <input type="hidden" name="key" value="{{ item.key }}"><input type="hidden" name="back" value="{{ back }}">
+      <div class="eva-field"><label class="eva-field-label" for="to_agent">Open in</label>
+        <select id="to_agent" class="eva-input" name="to_agent">
+          {% for a in agents_all %}<option value="{{ a.agent_id }}">{{ a.display_name }}{{ '' if a.agent_id in connected else ' (offline — queued)' }}</option>{% endfor %}
+        </select></div>
+      <label class="cluster small"><input type="checkbox" name="close_elsewhere" value="true"> and close it everywhere else (move)</label>
+      <button class="eva-btn" type="submit">Send{% if item.progress_sec %} (resumes at {{ item.progress_sec|duration }}){% endif %}</button>
+    </form>
+    {% endif %}
+    {% if sightings %}
+    <p class="meta">Seen on: {% for s in sightings %}{{ s.agent.display_name }} ({{ s.first_seen_at.strftime('%Y-%m-%d') }} → {{ s.last_seen_at|ago_text }}){{ ', ' if not loop.last }}{% endfor %}</p>
+    {% endif %}
+  </section>
 
   {% if content %}
-  <h3>What the page says <span class="muted small">captured from the open page</span></h3>
-  {% for v in content %}
-    <div class="panel">
-      <p class="muted small">{{ v.capture.source }} · captured {{ v.capture.captured_at|ago_text }}
-        ({{ v.capture.captures }}×) · kept: <strong>{{ v.capture.retention.value }}</strong>
-        {% if v.capture.word_count %}· {{ v.capture.word_count }} words · ~{{ ((v.capture.word_count / 230)|round(0, 'ceil'))|int }} min read{% endif %}
-        {% if v.capture.language %}· {{ v.capture.language }}{% endif %}
-        {% if v.author %}· by {{ v.author }}{% endif %}
-        {% if v.published %}· published {{ v.published.strftime('%Y-%m-%d') }}{% endif %}
-        {% if v.schema_types %}· {{ v.schema_types|join(', ') }}{% endif %}</p>
-      {% if v.description %}<p>{{ v.description }}</p>{% endif %}
-      {% if v.summary %}<p class="summary"><span class="muted small">Summary (the page's own sentences):</span> {{ v.summary }}</p>{% endif %}
-      {% if v.phrases %}<p>{% for ph in v.phrases %}<a class="tag" href="{{ query_url('/ui', q=ph) }}">{{ ph }}</a> {% endfor %}</p>{% endif %}
-      {% if v.headings %}<details><summary class="muted small">{{ v.headings|length }} headings</summary><ul>{% for h in v.headings %}<li>{{ h }}</li>{% endfor %}</ul></details>{% endif %}
-      {% if v.text %}<details><summary class="muted small">Text ({{ v.capture.word_count }} words)</summary><div class="captured-text">{{ v.text }}</div></details>{% endif %}
-    </div>
-  {% endfor %}
-  {% if links_out or links_in %}
-  <p class="muted small">Links out: {{ links_out }}{% if links_in %} · Linked from:
-    {% for h in links_in %}<a href="{{ h.item.url|href }}" {{ open_attrs(h.item.key) }}>{{ h.item.display_title }}</a>{{ ', ' if not loop.last }}{% endfor %}{% endif %}</p>
-  {% endif %}
+  <section class="panel span-8">
+    <h2>What the page says <span class="muted">captured from the open page</span></h2>
+    {% for v in content %}
+      <div class="stack{{ ' panel-rule' if not loop.first }}">
+        <div class="meta">{{ v.capture.source }} · captured {{ v.capture.captured_at|ago_text }} ({{ v.capture.captures }}×) · kept: {{ v.capture.retention.value }}
+          {% if v.capture.word_count %}· {{ v.capture.word_count }} words · ~{{ ((v.capture.word_count / 230)|round(0, 'ceil'))|int }} min read{% endif %}
+          {% if v.capture.language %}· {{ v.capture.language }}{% endif %}{% if v.author %} · by {{ v.author }}{% endif %}
+          {% if v.published %}· published {{ v.published.strftime('%Y-%m-%d') }}{% endif %}{% if v.schema_types %} · {{ v.schema_types|join(', ') }}{% endif %}</div>
+        {% if v.description %}<p class="prose" style="color: var(--eva-ink)">{{ v.description }}</p>{% endif %}
+        {% if v.summary %}<p class="prose"><span class="page-kicker">Summary · the page's own sentences</span><br>{{ v.summary }}</p>{% endif %}
+        {% if v.phrases %}<div class="cluster">{% for ph in v.phrases %}<a class="tag" href="{{ query_url('/ui', q=ph) }}">{{ ph }}</a>{% endfor %}</div>{% endif %}
+        {% if v.headings %}<details class="eva-collapsible"><summary class="panel-summary">{{ v.headings|length }} headings</summary><ul class="list">{% for h in v.headings %}<li>{{ h }}</li>{% endfor %}</ul></details>{% endif %}
+        {% if v.text %}<details class="eva-collapsible"><summary class="panel-summary">Text ({{ v.capture.word_count }} words)</summary><div class="prose" style="white-space: pre-wrap; color: var(--eva-ink)">{{ v.text }}</div></details>{% endif %}
+      </div>
+    {% endfor %}
+    {% if links_out or links_in %}
+    <p class="meta panel-rule">Links out: {{ links_out }}{% if links_in %} · Linked from:
+      {% for h in links_in %}<a href="{{ h.item.url|href }}" {{ open_attrs(h.item.key) }}>{{ h.item.display_title }}</a>{{ ', ' if not loop.last }}{% endfor %}{% endif %}</p>
+    {% endif %}
+  </section>
   {% endif %}
 
   {% if similar %}
-  <h3>Similar to this <span class="muted small">by meaning</span></h3>
-  <ol class="plan">
-    {% for h, score in similar %}
-    <li><a href="{{ h.item.resume_url|href }}" target="_blank" rel="noopener noreferrer" {{ open_attrs(h.item.key) }}>{{ h.item.display_title }}</a>
-      <a class="edit" href="{{ query_url('/ui/item', key=h.item.key) }}">✎</a>
-      <span class="muted small">{{ h.item.channel or (h.item.url|site) }} · {{ '%.2f'|format(score) }}{% if h.is_open %} · open{% endif %}</span></li>
-    {% endfor %}
-  </ol>
+  <section class="panel span-4">
+    <div class="panel-head"><h2>Similar <span class="muted">by meaning</span></h2>
+      <a class="eva-btn" data-variant="secondary" data-size="sm" href="/ui/meaning#{{ item.key|urlencode }}">On the map</a></div>
+    <ol class="plan">
+      {% for h, score in similar %}
+      <li><a href="{{ h.item.resume_url|href }}" target="_blank" rel="noopener noreferrer" {{ open_attrs(h.item.key) }}>{{ h.item.display_title }}</a>
+        <a class="edit" href="{{ query_url('/ui/item', key=h.item.key) }}">✎</a>
+        <div class="meta">{{ h.item.channel or (h.item.url|site) }} · {{ '%.2f'|format(score) }}{% if h.is_open %} · open{% endif %}</div></li>
+      {% endfor %}
+    </ol>
+  </section>
   {% endif %}
-
-  <h3>Across machines</h3>
-  {% set back = query_url('/ui/item', key=item.key) %}
-  {% set open_views = hit.placements|selectattr('window_open')|list %}
-  {% if open_views %}
-  <table class="mini">
-    {% for view in open_views %}{% set p = view.placement %}
-    <tr>
-      <td>{{ view.where }} #{{ p.index + 1 }}{% if p.discarded %} <span class="muted small">(unloaded)</span>{% endif %}
-        {% if p.agent_id not in connected %}<span class="muted small">· offline — actions wait for it</span>{% endif %}</td>
-      <td>
-        <form class="inline" method="post" action="/ui/stash/tabs">
-          <input type="hidden" name="agent_id" value="{{ p.agent_id }}"><input type="hidden" name="tab_uid" value="{{ p.tab_uid }}">
-          <input type="hidden" name="back" value="{{ back }}">
-          <button type="submit" title="Keep it in the stash “Loose tabs”, then close the tab">Stash</button>
-        </form>
-        {% for op, label in [('discard', 'Unload'), ('close', 'Close')] %}
-        <form class="inline" method="post" action="/ui/tabs">
-          <input type="hidden" name="agent_id" value="{{ p.agent_id }}"><input type="hidden" name="tab_uid" value="{{ p.tab_uid }}">
-          <input type="hidden" name="op" value="{{ op }}"><input type="hidden" name="back" value="{{ back }}">
-          <button type="submit">{{ label }}</button>
-        </form>
-        {% endfor %}
-      </td>
-    </tr>
-    {% endfor %}
-  </table>
-  {% endif %}
-  {% if agents_all %}
-  <form class="row" method="post" action="/ui/summon">
-    <input type="hidden" name="key" value="{{ item.key }}"><input type="hidden" name="back" value="{{ back }}">
-    <label>Open in
-      <select name="to_agent">
-        {% for a in agents_all %}<option value="{{ a.agent_id }}">{{ a.display_name }}{{ '' if a.agent_id in connected else ' (offline — queued)' }}</option>{% endfor %}
-      </select>
-    </label>
-    <label class="check"><input type="checkbox" name="close_elsewhere" value="true"> and close it everywhere else (move)</label>
-    <button type="submit">Send{% if item.progress_sec %} (resumes at {{ item.progress_sec|duration }}){% endif %}</button>
-  </form>
-  {% endif %}
-  {% if sightings %}
-  <p class="muted small">Seen on:
-    {% for s in sightings %}{{ s.agent.display_name }} ({{ s.first_seen_at.strftime('%Y-%m-%d') }} → {{ s.last_seen_at|ago_text }}){{ ', ' if not loop.last }}{% endfor %}
-  </p>
-  {% endif %}
-
-  {% if item.tags %}
-  <h3>Tags</h3>
-  <p>
-    {% for tag in item.tags %}
-    <form class="inline" method="post" action="/ui/item">
-      <input type="hidden" name="key" value="{{ item.key }}">
-      <input type="hidden" name="remove_tag" value="{{ tag }}">
-      <a class="tag" href="{{ query_url('/ui', q='#' ~ tag) }}">{{ tag }}</a><button type="submit" class="x" title="Remove tag">×</button>
-    </form>
-    {% endfor %}
-  </p>
-  {% endif %}
-</article>
+</div>
 {% endblock %}

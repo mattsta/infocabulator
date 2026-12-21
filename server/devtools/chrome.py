@@ -96,6 +96,27 @@ class Chrome:
             self.mouse("mouseMoved", x, y, shift=shift)
         self.mouse("mouseReleased", *rest[-1], shift=shift)
 
+    def screenshot_full(self, url: str, path: Path, width: int = 1400, limit: int = 7000) -> Path:
+        """The whole page, top to bottom (up to ``limit`` px tall)."""
+        self.call(
+            "Emulation.setDeviceMetricsOverride",
+            width=width,
+            height=900,
+            deviceScaleFactor=1,
+            mobile=False,
+        )
+        self.open(url, settle=1.0)
+        height = min(limit, int(self.evaluate("document.documentElement.scrollHeight") or 900))
+        self.call(
+            "Emulation.setDeviceMetricsOverride",
+            width=width,
+            height=height,
+            deviceScaleFactor=1,
+            mobile=False,
+        )
+        time.sleep(0.3)
+        return self.capture(path)
+
     def capture(self, path: Path) -> Path:
         """Screenshot of the current page as it is now (no navigation)."""
         data = self.call("Page.captureScreenshot", format="png")["data"]

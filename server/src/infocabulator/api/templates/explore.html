@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_ui.html" import page_head %}
 {% block title %}Explore · Infocabulator{% endblock %}
 {% macro node_view(node, depth, size) %}
   {% set kids = node.sorted_children %}
@@ -6,21 +7,21 @@
   {% for child in kids %}
   <details class="node" {{ 'open' if depth == 0 and kids|length <= 12 }}>
     <summary>
-      <span class="bar"><span style="width: {{ ((child.size(size) / biggest * 100) if biggest else 0)|round(1) }}%"></span></span>
-      <span class="name">{{ child.name }}</span>
-      <span class="muted small">{{ child.count }} item{{ '' if child.count == 1 else 's' }}{% if child.total_duration %} · {{ child.total_duration|duration }}{% endif %}{% if child.open_count %} · {{ child.open_count }} open{% endif %}</span>
+      <span class="node-bar"><span style="width: {{ ((child.size(size) / biggest * 100) if biggest else 0)|round(1) }}%"></span></span>
+      <span class="node-name">{{ child.name }}</span>
+      <span class="meta">{{ child.count }} item{{ '' if child.count == 1 else 's' }}{% if child.total_duration %} · {{ child.total_duration|duration }}{% endif %}{% if child.open_count %} · {{ child.open_count }} open{% endif %}</span>
       {% if by == 'tag' and child.name != '(untagged)' %}<a class="small" href="{{ query_url('/ui', q=(q ~ ' #' ~ child.path|join('/'))|trim) }}">list</a>{% endif %}
       {% if by == 'site' and depth == 0 and child.name.count('.') %}<a class="small" href="{{ query_url('/ui', q=(q ~ ' site:' ~ child.name)|trim) }}">list</a>{% endif %}
     </summary>
-    <div class="children">
+    <div class="node-children">
       {{ node_view(child, depth + 1, size) }}
       {% if child.hits %}
-      <ul class="leaf">
+      <ul class="plain leaf">
         {% for hit in child.hits %}
-          <li class="{{ 'open' if hit.is_open else 'closed' }}">
+          <li>
             <a href="{{ hit.item.resume_url|href }}" target="_blank" rel="noopener noreferrer" {{ open_attrs(hit.item.key) }}>{{ hit.item.display_title }}</a>
             <a class="edit" href="{{ query_url('/ui/item', key=hit.item.key) }}">✎</a>
-            <span class="muted small">{{ hit.item.duration_sec|duration }}{% if hit.item.status != 'inbox' %} · {{ hit.item.status }}{% endif %}</span>
+            <span class="meta">{{ hit.item.duration_sec|duration }}{% if hit.item.status != 'inbox' %} · {{ hit.item.status }}{% endif %}</span>
           </li>
         {% endfor %}
       </ul>
@@ -30,23 +31,40 @@
   {% endfor %}
 {% endmacro %}
 {% block content %}
-<form class="search" method="get" action="/ui/explore" data-live="#tree-region">
-  <input type="search" name="q" value="{{ q }}" placeholder="Filter (optional)" data-focus-key="/">
-  <select name="by" title="Arrange by">
-    {% for key, label in dimensions.items() %}<option value="{{ key.value }}" {{ 'selected' if key.value == by }}>{{ label }}</option>{% endfor %}
-  </select>
-  <select name="size" title="Bar size">
-    <option value="count" {{ 'selected' if size == 'count' }}>bars: item count</option>
-    <option value="length" {{ 'selected' if size == 'length' }}>bars: total length</option>
-  </select>
-  <button type="submit" data-live-hide>Explore</button>
-</form>
-<div id="tree-region">
-<p class="muted">{{ tree.root.count }} items{% if tree.root.total_duration %} · {{ tree.root.total_duration|duration }} known length{% endif %} · {{ tree.root.open_count }} open{% if tree.truncated %} · <span class="warn">showing the first 5000 — narrow the filter</span>{% endif %}</p>
-{% if tree.root.children %}
-  <div class="tree">{{ node_view(tree.root, 0, size) }}</div>
-{% else %}
-  <p class="empty">Nothing to arrange.</p>
-{% endif %}
+{{ page_head('Explore', kicker='Arrange', desc='Your open items as a tree — by tag, site, channel, status, when opened, or topic. Bars compare branch sizes.') }}
+<div class="grid">
+  <section class="panel span-12">
+    <form class="toolbar" method="get" action="/ui/explore" data-live="#tree-region">
+      <div class="eva-field grow">
+        <label class="eva-field-label" for="q">Filter</label>
+        <input id="q" class="eva-input" type="search" name="q" value="{{ q }}" placeholder="Optional search" data-focus-key="/">
+      </div>
+      <div class="eva-field">
+        <label class="eva-field-label" for="by">Arrange by</label>
+        <select id="by" class="eva-input" name="by">
+          {% for key, label in dimensions.items() %}<option value="{{ key.value }}" {{ 'selected' if key.value == by }}>{{ label }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="eva-field">
+        <label class="eva-field-label" for="size">Bar size</label>
+        <select id="size" class="eva-input" name="size">
+          <option value="count" {{ 'selected' if size == 'count' }}>item count</option>
+          <option value="length" {{ 'selected' if size == 'length' }}>total length</option>
+        </select>
+      </div>
+      <button class="eva-btn" data-variant="primary" type="submit" data-live-hide>Explore</button>
+    </form>
+  </section>
+  <section class="panel span-12" id="tree-region">
+    <div class="panel-head">
+      <h2>{{ tree.root.count }} items <span class="muted">{% if tree.root.total_duration %}{{ tree.root.total_duration|duration }} known length · {% endif %}{{ tree.root.open_count }} open</span></h2>
+      {% if tree.truncated %}<span class="eva-badge" data-variant="amber">first 5000 — narrow the filter</span>{% endif %}
+    </div>
+    {% if tree.root.children %}
+      <div class="tree">{{ node_view(tree.root, 0, size) }}</div>
+    {% else %}
+      <p class="empty">Nothing to arrange.</p>
+    {% endif %}
+  </section>
 </div>
 {% endblock %}

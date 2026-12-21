@@ -4,68 +4,85 @@
 {% block content %}
 {% include "_meaning_nav.html" %}
 {% if not enabled %}
-  <p class="warn">Meaning is off: no embedding model is configured (see the runbook, “Embedding model”).</p>
+  <section class="panel"><p class="warn">Meaning is off: no embedding model is configured (see the runbook, “Embedding model”).</p></section>
 {% else %}
-<p class="muted small">
-  {{ meaning_map.points|length }} of {{ coverage.open_pages }} open pages on the map
-  {% if coverage.waiting %}· {{ coverage.waiting }} still waiting for a vector{% endif %}
-  · {{ coverage.with_sections }} read (have sections){% if coverage.with_sections < meaning_map.points|length %} — <a href="/ui/content">Read now</a> adds sections, which find neighbours and topics inside pages{% endif %}
-  · topics {% if run %}found {{ run.created_at|ago_text }}{% else %}not found yet — <a href="/ui/discover">Find topics</a>{% endif %}
-</p>
-<form class="row small" method="post" action="/ui/meaning/rearrange">
-  <span class="muted">Pages keep their place; new ones are placed among their nearest neighbours{% if meaning_map.placed %} ({{ meaning_map.placed }} so far){% endif %}.</span>
-  {% if meaning_map.points and meaning_map.placed / meaning_map.points|length > 0.3 %}<span class="warn">Many pages were placed rather than laid out —</span>{% endif %}
-  <button type="submit" title="Lay out again from the current positions, aligned to them">Re-arrange</button>
-</form>
+<section class="panel" aria-label="Coverage">
+  <div class="split">
+    <div class="meta">
+      {{ meaning_map.points|length }} of {{ coverage.open_pages }} open pages on the map
+      {% if coverage.waiting %}· {{ coverage.waiting }} waiting for a vector{% endif %}
+      · {{ coverage.with_sections }} read{% if coverage.with_sections < meaning_map.points|length %} — <a href="/ui/content">read the rest</a> to match inside pages{% endif %}
+      · topics {% if run %}found {{ run.created_at|ago_text }}{% else %}not found yet — <a href="/ui/discover">find topics</a>{% endif %}
+      · pages keep their place{% if meaning_map.placed %}; {{ meaning_map.placed }} placed among neighbours since the last arrangement{% endif %}
+    </div>
+    <form method="post" action="/ui/meaning/rearrange" class="cluster">
+      {% if meaning_map.points and meaning_map.placed / meaning_map.points|length > 0.3 %}<span class="eva-badge" data-variant="amber">many pages placed, not laid out</span>{% endif %}
+      <button class="eva-btn" data-variant="secondary" data-size="sm" type="submit" title="Lay out again, aligned to the current map">Re-arrange</button>
+    </form>
+  </div>
+</section>
+
+<section class="panel" aria-label="Map controls">
+  <div class="map-controls">
+    <div class="eva-field">
+      <span class="eva-field-label" id="mode-label">Colour by</span>
+      <div class="eva-seg" role="radiogroup" aria-labelledby="mode-label" id="mode">
+        {% for value, label in [('topic', 'Topic'), ('tag', 'Tag'), ('site', 'Site'), ('age', 'Age')] %}
+        <label class="eva-seg-item"><input type="radio" name="mode" value="{{ value }}" {{ 'checked' if value == 'topic' }}>{{ label }}</label>
+        {% endfor %}
+      </div>
+    </div>
+    <form id="query-form" class="eva-field">
+      <label class="eva-field-label" for="query">Search by meaning</label>
+      <div class="cluster" style="flex-wrap: nowrap">
+        <input id="query" class="eva-input" name="q" placeholder="Words or a question" autocomplete="off" style="flex: 1">
+        <button class="eva-btn" data-variant="primary" type="submit">Place</button>
+      </div>
+    </form>
+    <div class="eva-field">
+      <span class="eva-field-label">Related above</span>
+      <div class="cluster" style="flex-wrap: nowrap">
+        <div class="eva-ctrl-row" style="flex: 1">
+          <input id="threshold" type="range" class="eva-slider" min="0.30" max="0.90" step="0.01" value="0.50" disabled aria-label="Related above" aria-describedby="related-count">
+          <output id="threshold-out" class="eva-ctrl-val">0.50</output>
+        </div>
+        <button class="eva-btn" data-variant="secondary" data-size="sm" type="button" id="clear">Clear</button>
+      </div>
+      <span id="related-count" class="meta related-count" aria-live="polite">Click a page or place a search, then slide to see what's related</span>
+    </div>
+  </div>
+</section>
 
 <div class="meaning">
-  <div class="meaning-main">
-    <div class="row meaning-controls">
-      <label>Colour by
-        <select id="mode">
-          <option value="topic">topic (derived)</option>
-          <option value="tag">tag (yours)</option>
-          <option value="site">site</option>
-          <option value="age">age</option>
-        </select>
-      </label>
-      <form id="query-form" class="row">
-        <input id="query" name="q" placeholder="Search by meaning" size="28" autocomplete="off">
-        <button type="submit">Place</button>
-        <label class="small" id="threshold-label">related above <output id="threshold-out">0.50</output>
-          <input id="threshold" type="range" min="0.30" max="0.90" step="0.01" value="0.50" disabled
-                 aria-describedby="related-count"></label>
-        <span id="related-count" class="small muted" aria-live="polite">Click a page or place a search, then slide to see what's related</span>
-        <button type="button" id="clear">Clear</button>
-      </form>
-    </div>
+  <div class="stack">
     <div class="map-wrap">
       <canvas id="map" aria-label="Map of open pages by meaning" role="img"></canvas>
       <div id="tooltip" class="map-tooltip" hidden></div>
     </div>
-    <p class="muted small">Drag to pan · scroll to zoom · click a page · <strong>Shift-drag</strong> to draw around pages and act on them · Esc clears.
-      Filled dots have been read (sections); rings are title-only. A second ring marks a page in more than one topic.
-      With a page or search in focus, lines join it to every page above the “related” threshold.</p>
     <div id="legend" class="legend" aria-label="Legend: click a group to colour it (up to 3)"></div>
+    <p class="meta">Drag to pan · scroll to zoom · click a page · Shift-drag to draw around pages and act on them · Esc clears.
+      Filled marks have been read; outlines are title-only; an outer ring marks a page in more than one topic. Coloured groups also differ in shape.</p>
   </div>
-  <aside id="panel" class="meaning-panel">
-    <p class="muted">Click a page on the map, draw around a few, or place a search.</p>
+  <aside id="panel" class="panel meaning-panel" aria-live="polite">
+    <p class="empty">Click a page on the map, draw around a few, or place a search.</p>
   </aside>
 </div>
 
-<details class="panel">
-  <summary>All {{ meaning_map.points|length }} pages on the map (table)</summary>
-  <table class="items">
-    <thead><tr><th>Page</th><th>Site</th><th>Topics</th><th>Tags</th><th>Read</th></tr></thead>
-    <tbody>
-    {% for p in meaning_map.points %}{% set h = hits.get(p.key) %}
-      <tr><td>{% if h %}{{ link(h) }}{% else %}{{ p.title }}{% endif %} <a class="small" href="#" data-show-key="{{ p.key }}">show</a></td>
-        <td>{{ p.site }}</td><td>{% for t in p.groups['topic'] %}{{ topic_names.get(t, t) }}{{ ', ' if not loop.last }}{% endfor %}</td><td>{{ p.groups['tag']|join(', ') }}</td>
-        <td>{{ p.sections or '—' }}</td></tr>
-    {% endfor %}
-    </tbody>
-  </table>
-</details>
+<section class="panel">
+  <details class="eva-collapsible">
+    <summary class="panel-summary">All {{ meaning_map.points|length }} pages on the map (table)</summary>
+    <div class="eva-table-wrap" style="padding-top: var(--space-3)"><table class="eva-table">
+      <thead><tr><th>Page</th><th>Site</th><th>Topics</th><th>Tags</th><th class="num">Sections</th></tr></thead>
+      <tbody>
+      {% for p in meaning_map.points %}{% set h = hits.get(p.key) %}
+        <tr><td>{% if h %}{{ link(h) }}{% else %}{{ p.title }}{% endif %} <a class="small" href="#" data-show-key="{{ p.key }}">show</a></td>
+          <td>{{ p.site }}</td><td>{% for t in p.groups['topic'] %}{{ topic_names.get(t, t) }}{{ ', ' if not loop.last }}{% endfor %}</td><td>{{ p.groups['tag']|join(', ') }}</td>
+          <td class="num">{{ p.sections or '—' }}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table></div>
+  </details>
+</section>
 <script id="meaning-data" type="application/json">{{ data_json|safe }}</script>
 <script src="/static/meaning.js" defer></script>
 {% endif %}

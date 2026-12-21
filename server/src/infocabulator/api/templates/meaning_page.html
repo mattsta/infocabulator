@@ -1,23 +1,29 @@
 {% from "_meaning_item.html" import link %}
 {% set h = hits.get(key) %}
 {% if not detail or not h %}
-  <p class="muted">This page has no vector yet.</p>
+  <p class="empty">This page has no vector yet.</p>
 {% else %}
-  <h3>{{ link(h) }}</h3>
-  <p class="muted small">{{ h.item.channel or (h.item.url|site) }}{% for t in h.item.tags %} · #{{ t }}{% endfor %}
-    · {{ detail.sections|length or 'no' }} section{{ '' if detail.sections|length == 1 else 's' }} read</p>
-  <h4>Topics</h4>
-  {% if detail.topics %}<ul class="plain">
-    {% for m in detail.topics %}<li><strong>{{ m.name }}</strong> <span class="muted small">{{ 'core member' if m.via == 'core' else 'also fits' }}{% if m.section %} via “{{ m.section }}”{% endif %} · {{ '%.2f'|format(m.score) }}</span></li>{% endfor %}
-  </ul>{% else %}<p class="muted small">No clear topic.</p>{% endif %}
-  <h4>Nearest open pages <span class="muted small" data-above></span></h4>
-  <ol class="plan">
-  {% for n in detail.neighbours %}{% set nh = hits.get(n.key) %}{% if nh %}
-    <li data-score="{{ n.score }}">{{ link(nh) }} <span class="muted small">{{ '%.2f'|format(n.score) }}{% if n.mine %} · “{{ n.mine }}” ↔ “{{ n.theirs }}” {{ '%.2f'|format(n.section_score) }}{% endif %}</span>
-      <a class="small" href="/ui/meaning/compare?a={{ key|urlencode }}&b={{ n.key|urlencode }}">compare</a>
-      <a class="small" href="#" data-show-key="{{ n.key }}">show</a></li>
-  {% endif %}{% endfor %}
-  </ol>
-  {% if detail.phrases %}<h4>Key phrases</h4><p class="small">{{ detail.phrases|join(' · ') }}</p>{% endif %}
-  {% if detail.sections %}<details><summary class="small">Sections ({{ detail.sections|length }})</summary><ol class="small">{% for s in detail.sections %}<li>{{ s }}</li>{% endfor %}</ol></details>{% endif %}
+  <div class="stack">
+    <div class="page-kicker">Page</div>
+    <h3 style="text-transform: none; letter-spacing: 0.02em; font-size: 16px">{{ link(h) }}</h3>
+    <div class="meta">{{ h.item.channel or (h.item.url|site) }}{% for t in h.item.tags %} · #{{ t }}{% endfor %} · {{ detail.sections|length or 'no' }} section{{ '' if detail.sections|length == 1 else 's' }} read</div>
+  </div>
+  <div class="stack panel-rule">
+    <h4>Topics</h4>
+    {% if detail.topics %}<ul class="plain">
+      {% for m in detail.topics %}<li><strong>{{ m.name }}</strong> <span class="meta">{{ 'core' if m.via == 'core' else 'also fits' }}{% if m.section %} via “{{ m.section }}”{% endif %} · {{ '%.2f'|format(m.score) }}</span></li>{% endfor %}
+    </ul>{% else %}<p class="empty">No clear topic.</p>{% endif %}
+  </div>
+  <div class="stack panel-rule">
+    <h4>Nearest open pages <span class="muted" data-above></span></h4>
+    <ol class="plan">
+    {% for n in detail.neighbours %}{% set nh = hits.get(n.key) %}{% if nh %}
+      <li data-score="{{ n.score }}">{{ link(nh) }}
+        <div class="meta">{{ '%.2f'|format(n.score) }}{% if n.mine %} · “{{ n.mine }}” ↔ “{{ n.theirs }}” {{ '%.2f'|format(n.section_score) }}{% endif %}
+          · <a href="/ui/meaning/compare?a={{ key|urlencode }}&b={{ n.key|urlencode }}">compare</a> · <a href="#" data-show-key="{{ n.key }}">show</a></div></li>
+    {% endif %}{% endfor %}
+    </ol>
+  </div>
+  {% if detail.phrases %}<div class="stack panel-rule"><h4>Key phrases</h4><div class="cluster">{% for ph in detail.phrases %}<span class="tag">{{ ph }}</span>{% endfor %}</div></div>{% endif %}
+  {% if detail.sections %}<details class="eva-collapsible panel-rule"><summary class="panel-summary">Sections ({{ detail.sections|length }})</summary><ol class="list">{% for s in detail.sections %}<li class="small">{{ s }}</li>{% endfor %}</ol></details>{% endif %}
 {% endif %}

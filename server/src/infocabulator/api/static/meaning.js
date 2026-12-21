@@ -2,8 +2,9 @@
 // fragments the server renders. No grouping, scoring or layout happens here.
 //
 // Colour: three groups at a time (the most a scatter can keep apart for every reader —
-// validated palette in style.css); everything else is neutral. Identity never relies on
-// colour alone: topics are labelled on the map, and every list names its pages.
+// palette validated per theme, app.css --map-*); each slot also has its own shape, so
+// identity never relies on colour alone (and grayscale themes still work). Everything
+// else is neutral; topics are labelled on the map, and every list names its pages.
 (() => {
   const data = JSON.parse(document.getElementById("meaning-data").textContent);
   const canvas = document.getElementById("map");
@@ -11,7 +12,7 @@
   const tooltip = document.getElementById("tooltip");
   const panel = document.getElementById("panel");
   const legend = document.getElementById("legend");
-  const modeSelect = document.getElementById("mode");
+  const modeGroup = document.getElementById("mode"); // eva segmented control (radios)
   const queryForm = document.getElementById("query-form");
   const slider = document.getElementById("threshold");
   const sliderOut = document.getElementById("threshold-out");
@@ -50,22 +51,30 @@
     try { localStorage.setItem(STORE, JSON.stringify({ mode: state.mode, focus: state.focus })); } catch {}
   };
   remember();
-  modeSelect.value = state.mode;
+  for (const radio of modeGroup.querySelectorAll("input")) radio.checked = radio.value === state.mode;
   const byKey = new Map(data.points.map((p) => [p.k, p]));
   const topicName = new Map((data.groups.topic || []).map((g) => [g.id, g.label])); // stable id → name
 
   let palette = readPalette();
-  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { palette = readPalette(); draw(); });
+  window.addEventListener("infocab-theme", () => requestAnimationFrame(() => { palette = readPalette(); renderLegend(); draw(); }));
 
   function readPalette() {
-    const css = getComputedStyle(document.documentElement);
+    const css = getComputedStyle(document.querySelector(".eva-shell"));
     const v = (name) => css.getPropertyValue(name).trim();
     return {
-      series: [v("--series-1"), v("--series-2"), v("--series-3")],
-      other: v("--dot-other"),
-      ramp: [0, 1, 2, 3, 4].map((i) => v(`--ramp-${i}`)),
-      bg: v("--bg"), fg: v("--fg"), muted: v("--muted"),
+      series: [v("--map-1"), v("--map-2"), v("--map-3")],
+      other: v("--map-other"),
+      ramp: [0, 1, 2, 3, 4].map((i) => v(`--map-ramp-${i}`)),
+      bg: v("--eva-surface"), fg: v("--eva-ink"), muted: v("--eva-muted"),
     };
+  }
+
+  // circle, square, triangle: one shape per colour slot (-1 = not in focus: small circle)
+  function mark(x, y, r, shape) {
+    ctx.beginPath();
+    if (shape === 1) ctx.rect(x - r * 0.9, y - r * 0.9, r * 1.8, r * 1.8);
+    else if (shape === 2) { ctx.moveTo(x, y - r * 1.15); ctx.lineTo(x + r * 1.05, y + r * 0.8); ctx.lineTo(x - r * 1.05, y + r * 0.8); ctx.closePath(); }
+    else ctx.arc(x, y, shape < 0 ? r * 0.8 : r, 0, Math.PI * 2);
   }
 
   // --- geometry -------------------------------------------------------------------------
@@ -94,16 +103,20 @@
     if (days == null) return -1;
     return AGE_BINS.findIndex(([limit]) => days <= limit);
   }
+  function slotOf(p) {
+    if (state.mode === "age") return -1;
+    const groups = p.g[state.mode] || [];
+    return state.focus[state.mode].findIndex((g) => g != null && groups.includes(g));
+  }
   function colourOf(p) {
     if (state.mode === "age") {
       const i = ageBin(p.a);
       return i < 0 ? palette.other : palette.ramp[i];
     }
-    const groups = p.g[state.mode] || [];
-    const slot = state.focus[state.mode].findIndex((g) => g != null && groups.includes(g));
+    const slot = slotOf(p);
     return slot < 0 ? palette.other : palette.series[slot];
   }
-  const focused = (p) => state.mode === "age" || colourOf(p) !== palette.other;
+  const focused = (p) => state.mode === "age" || slotOf(p) >= 0;
 
   // --- drawing --------------------------------------------------------------------------
   function draw() {
@@ -118,7 +131,7 @@
       const below = rel && p.k !== rel.key && !(rel.scores.get(p.k) >= state.threshold);
       ctx.globalAlpha = below ? 0.3 : 1;
       const colour = colourOf(p);
-      ctx.beginPath(); ctx.arc(x, y, R, 0, Math.PI * 2);
+      mark(x, y, R, state.mode === "age" ? 0 : slotOf(p));
       if (p.n > 0) { // read: filled, with a 2px surface ring so overlaps stay distinct
         ctx.fillStyle = colour; ctx.fill();
         ctx.lineWidth = 2; ctx.strokeStyle = palette.bg; ctx.stroke();
@@ -209,13 +222,13 @@
   function renderLegend() {
     legend.replaceChildren();
     if (state.mode === "age") {
-      AGE_BINS.forEach(([, label], i) => legend.append(chip(label, palette.ramp[i], false)));
+      AGE_BINS.forEach(([, label], i) => legend.append(chip(label, palette.ramp[i], false, 0)));
       return;
     }
     const focus = state.focus[state.mode];
     for (const g of data.groups[state.mode]) {
       const slot = focus.indexOf(g.id);
-      const button = chip(`${g.label} (${g.n})`, slot < 0 ? palette.other : palette.series[slot], slot >= 0);
+      const button = chip(`${g.label} (${g.n})`, slot < 0 ? palette.other : palette.series[slot], slot >= 0, slot);
       button.title = slot < 0 ? "Colour this group (takes a free colour, or the third one)" : "Stop colouring this group";
       button.addEventListener("click", () => {
         const i = focus.indexOf(g.id);
@@ -229,12 +242,13 @@
       legend.append(button);
     }
   }
-  function chip(text, colour, pressed) {
+  function chip(text, colour, pressed, shape) {
     const button = document.createElement("button");
     button.type = "button";
     button.setAttribute("aria-pressed", String(pressed));
     const swatch = document.createElement("span");
     swatch.className = "swatch"; swatch.style.background = colour;
+    swatch.dataset.shape = String(shape ?? -1);
     button.append(swatch, document.createTextNode(text));
     return button;
   }
@@ -366,7 +380,7 @@
     return inside;
   }
 
-  modeSelect.addEventListener("change", () => { state.mode = modeSelect.value; remember(); renderLegend(); draw(); });
+  modeGroup.addEventListener("change", (e) => { state.mode = e.target.value; remember(); renderLegend(); draw(); });
   queryForm.addEventListener("submit", (e) => {
     e.preventDefault();
     const text = document.getElementById("query").value.trim();

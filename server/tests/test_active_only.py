@@ -73,7 +73,8 @@ def test_history_only_when_asked(client, seeded):
 def test_counts_are_active_with_history_as_a_number(client, seeded):
     status = client.get("/api/status", headers=auth(seeded)).json()
     assert status["items"] == 1 and status["history"] == 1
-    assert "1 open items" in client.get("/ui").text and "1 in history" in client.get("/ui").text
+    header = client.get("/ui").text.split('class="app-status"')[1].split("</div>")[0]
+    assert "1 open" in header and "1 history" in header
     assert seeded.store.content.stats() == {"full": 1}
 
 
@@ -144,3 +145,15 @@ def test_only_storage_active_defines_what_is_open():
         if re.search(r"\bis_open\s*=\s*1\b", path.read_text()):
             offenders.append(rel)
     assert offenders == [], f"re-derive 'open' via storage/active.py instead: {offenders}"
+
+
+def test_content_page_counts_vectors_of_open_items_only(seeded):
+    import numpy as np
+
+    from infocabulator.storage.vectors import ChunkVector
+
+    store = seeded.store
+    vec = np.ones(4, dtype=np.float32) / 2
+    for url in (OPEN, GONE):
+        store.vectors.replace(f"url:{url}", "title", "p", 1, [ChunkVector("title", 0, vec)])
+    assert store.vectors.counts("p") == {"title": 1, "item": 1}  # the closed page is not counted

@@ -3,48 +3,53 @@
 {% from "_meaning_item.html" import link %}
 {% block content %}
 {% include "_meaning_nav.html" %}
-{% if not enabled %}<p class="warn">Meaning is off: no embedding model is configured.</p>{% else %}
+{% if not enabled %}<section class="panel"><p class="warn">Meaning is off: no embedding model is configured.</p></section>{% else %}
+{% set against = {'tag': ('your tags', 'what you named'), 'site': ('sites', 'where pages come from'), 'age': ('when they were opened', 'what you are piling up now and what has gone cold')}[table.by] %}
+<div class="grid">
+  <section class="panel span-12">
+    <div class="panel-head">
+      <h2>Topics against {{ against[0] }} <span class="muted">how derived topics line up with {{ against[1] }} · a page counts in every topic it belongs to</span></h2>
+      <div class="eva-seg" role="group" aria-label="Compare topics with">
+        {% for by, label in [('tag', 'Tags'), ('site', 'Sites'), ('age', 'When opened')] %}
+        <a class="eva-seg-item" href="/ui/meaning/structure?by={{ by }}" {{ 'aria-current=true data-checked' if by == table.by }}>{{ label }}</a>
+        {% endfor %}
+      </div>
+    </div>
+    {% if not table.rows %}<p class="empty">Nothing yet — find topics on Discover first.</p>{% else %}
+    <div class="scroll-x">
+    <table class="heat">
+      <thead><tr><th>Topic ↓ / {{ table.by }} →</th>{% for col in table.columns %}<th scope="col">{{ col }}</th>{% endfor %}</tr></thead>
+      <tbody>
+      {% for cluster, name in table.rows %}
+        <tr><th scope="row">{{ name }}</th>
+        {% for col in table.columns %}{% set n = table.counts.get((cluster, col), 0) %}
+          <td class="heat-{{ ((n / table.peak) * 4)|round|int if n and table.peak else 'none' }}" title="{{ n }} page{{ '' if n == 1 else 's' }}: {{ name }} × {{ col }}">{{ n or '' }}</td>
+        {% endfor %}</tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    </div>
+    <p class="meta">Stronger colour = more pages (the number is in each cell). {% if table.by == 'age' %}A topic heavy on the left is what you're collecting now; heavy on the right, what you opened long ago and haven't closed.{% else %}A topic spread across many {{ table.by }}s is a theme you keep returning to; a {{ table.by }} split over several topics may deserve sub-tags.{% endif %}</p>
+    {% endif %}
+  </section>
 
-<section class="panel">
-  {% set against = {'tag': ('your tags', 'what you named'), 'site': ('sites', 'where pages come from'), 'age': ('when they were opened', 'what you are piling up now and what has gone cold')}[table.by] %}
-  <h3>Topics against {{ against[0] }}
-    <span class="muted small">how derived topics line up with {{ against[1] }} — open pages, a page counts in every topic it belongs to</span></h3>
-  <p class="row small">Compare with: {% for by, label in [('tag', 'tags'), ('site', 'sites'), ('age', 'when opened')] %}{% if by == table.by %}<strong>{{ label }}</strong>{% else %}<a href="/ui/meaning/structure?by={{ by }}">{{ label }}</a>{% endif %}{{ ' · ' if not loop.last }}{% endfor %}</p>
-  {% if not table.rows %}<p class="muted small">Nothing yet — find topics on Discover first.</p>{% else %}
-  <div class="scroll-x">
-  <table class="heat">
-    <thead><tr><th>Topic ↓ / {{ table.by }} →</th>{% for col in table.columns %}<th scope="col">{{ col }}</th>{% endfor %}</tr></thead>
-    <tbody>
-    {% for cluster, name in table.rows %}
-      <tr><th scope="row">{{ name }}</th>
-      {% for col in table.columns %}{% set n = table.counts.get((cluster, col), 0) %}
-        <td class="heat-{{ ((n / table.peak) * 4)|round|int if n and table.peak else 'none' }}" title="{{ n }} page{{ '' if n == 1 else 's' }}: {{ name }} × {{ col }}">{{ n or '' }}</td>
-      {% endfor %}</tr>
-    {% endfor %}
-    </tbody>
-  </table>
-  </div>
-  <p class="muted small">Stronger colour = more pages (the number is in each cell). {% if table.by == 'age' %}A topic heavy on the left is what you're collecting now; heavy on the right, what you opened long ago and haven't closed.{% else %}A topic spread across many {{ table.by }}s is a theme you keep returning to; a {{ table.by }} split over several topics may deserve sub-tags.{% endif %}</p>
-  {% endif %}
-</section>
+  <section class="panel span-6">
+    <h2>Bridges <span class="muted">pages between two topics — about both, or connecting them</span></h2>
+    {% if bridges %}<ol class="plan">
+    {% for b in bridges %}{% set h = hits.get(b.key) %}{% if h %}
+      <li>{{ link(h) }}<div class="meta">between {{ names.get(b.a, '?') }} ({{ '%.2f'|format(b.score_a) }}) and {{ names.get(b.b, '?') }} ({{ '%.2f'|format(b.score_b) }})</div></li>
+    {% endif %}{% endfor %}
+    </ol>{% else %}<p class="empty">None — every page leans clearly towards one topic (or topics aren't found yet).</p>{% endif %}
+  </section>
 
-<section class="panel">
-  <h3>Bridges <span class="muted small">pages between two topics — about both, or connecting them</span></h3>
-  {% if bridges %}<ol class="plan">
-  {% for b in bridges %}{% set h = hits.get(b.key) %}{% if h %}
-    <li>{{ link(h) }} <span class="muted small">between <strong>{{ names.get(b.a, '?') }}</strong> ({{ '%.2f'|format(b.score_a) }}) and <strong>{{ names.get(b.b, '?') }}</strong> ({{ '%.2f'|format(b.score_b) }})</span></li>
-  {% endif %}{% endfor %}
-  </ol>{% else %}<p class="muted small">None — every page leans clearly towards one topic (or topics aren't found yet).</p>{% endif %}
-</section>
-
-<section class="panel">
-  <h3>Outliers <span class="muted small">open pages least like any other open page — easy to lose track of</span></h3>
-  {% if outliers %}<ol class="plan">
-  {% for o in outliers %}{% set h = hits.get(o.key) %}{% set nh = hits.get(o.nearest) %}{% if h %}
-    <li>{{ link(h) }} <span class="muted small">nearest: {% if nh %}{{ nh.item.display_title }}{% endif %} ({{ '%.2f'|format(o.score) }})</span>
-      {% if nh %}<a class="small" href="/ui/meaning/compare?a={{ o.key|urlencode }}&b={{ o.nearest|urlencode }}">compare</a>{% endif %}</li>
-  {% endif %}{% endfor %}
-  </ol>{% else %}<p class="muted small">Not enough pages yet.</p>{% endif %}
-</section>
+  <section class="panel span-6">
+    <h2>Outliers <span class="muted">open pages least like any other open page — easy to lose track of</span></h2>
+    {% if outliers %}<ol class="plan">
+    {% for o in outliers %}{% set h = hits.get(o.key) %}{% set nh = hits.get(o.nearest) %}{% if h %}
+      <li>{{ link(h) }}<div class="meta">nearest: {% if nh %}{{ nh.item.display_title }}{% endif %} ({{ '%.2f'|format(o.score) }}){% if nh %} · <a href="/ui/meaning/compare?a={{ o.key|urlencode }}&b={{ o.nearest|urlencode }}">compare</a>{% endif %}</div></li>
+    {% endif %}{% endfor %}
+    </ol>{% else %}<p class="empty">Not enough pages yet.</p>{% endif %}
+  </section>
+</div>
 {% endif %}
 {% endblock %}

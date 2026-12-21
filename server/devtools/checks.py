@@ -351,7 +351,8 @@ def meaning(server: LiveServer, chrome: Chrome, out: Path) -> Report:
     def at(x: float, y: float) -> tuple[float, float]:
         return geo["left"] + x * geo["width"], geo["top"] + y * geo["height"]
 
-    panel = "document.getElementById('panel').innerText"
+    # textContent, not innerText: headings are uppercased by CSS (text-transform)
+    panel = "document.getElementById('panel').textContent.replace(/\\s+/g, ' ').trim()"
     key, x, y = geo["points"][0]
     chrome.click_at(*at(x, y))
     wait_until(lambda: "Nearest open pages" in (chrome.evaluate(panel) or ""), 15, "the page panel")
@@ -383,7 +384,7 @@ def meaning(server: LiveServer, chrome: Chrome, out: Path) -> Report:
     box = [at(x0, y0), at(x1, y0), at(x1, y1), at(x0, y1), at(x0, y0)]
     chrome.drag(box, shift=True)
     wait_until(lambda: "selected" in (chrome.evaluate(panel) or ""), 15, "the selection panel")
-    report.note(f"lasso → {chrome.evaluate(panel).splitlines()[0]}")
+    report.note(f"lasso → {chrome.evaluate(panel)[:60]}")
     chrome.capture(out / "meaning-lasso.png")
 
     title = container.store.items.get(key).display_title
@@ -392,13 +393,10 @@ def meaning(server: LiveServer, chrome: Chrome, out: Path) -> Report:
         "document.getElementById('query-form').requestSubmit();"
     )
     wait_until(lambda: "related open pages" in (chrome.evaluate(panel) or ""), 30, "query hits")
-    report.note(f"query {title[:40]!r} → {chrome.evaluate(panel).splitlines()[1][:70]}")
+    report.note(f"query {title[:40]!r} → {chrome.evaluate(panel)[:90]}")
     chrome.capture(out / "meaning-query.png")
 
-    chrome.evaluate(
-        "{ const m = document.getElementById('mode'); m.value = 'tag';"
-        "m.dispatchEvent(new Event('change')); }"
-    )
+    chrome.evaluate("document.querySelector('#mode input[value=tag]').click()")
     chrome.capture(out / "meaning-by-tag.png")
     for path, name in [
         ("/ui/meaning/structure", "structure"),
@@ -449,7 +447,46 @@ def meaning(server: LiveServer, chrome: Chrome, out: Path) -> Report:
     return report
 
 
+THEMES = ("original", "red", "episode-bw", "sound-only", "modern", "mono")
+CONSOLE_ERRORS = "window.__infocabErrors || []"
+CAPTURE_ERRORS = (
+    "window.__infocabErrors = [];"
+    "window.addEventListener('error', e => window.__infocabErrors.push(String(e.message)));"
+)
+
+
+def pages(
+    server: LiveServer, chrome: Chrome, out: Path, themes: tuple[str, ...] = THEMES
+) -> Report:
+    """Every dashboard page, full length, in each theme; console errors fail the check."""
+    report = Report("pages")
+    client = server.dashboard()
+    first = next(iter(server.container.store.active.keys()), None)
+    paths = [*DASHBOARD_PAGES, *([f"/ui/item?key={first}"] if first else [])]
+    chrome.call("Runtime.enable")
+    chrome.call("Page.addScriptToEvaluateOnNewDocument", source=CAPTURE_ERRORS)
+    chrome.open(server.login_url("/ui"), settle=0.5)
+    for theme in themes:
+        chrome.call("Network.setCookie", name="infocab_theme", value=theme, url=server.url)
+        for path in paths:
+            report.expect(client.get(path).status_code == 200, f"{path} failed")
+            name = (
+                path.strip("/")
+                .replace("/", "-")
+                .replace("?", "-")
+                .replace("=", "-")
+                .replace("&", "-")[:60]
+                or "ui"
+            )
+            chrome.screenshot_full(server.url + path, out / theme / f"{name}.png")
+            errors = chrome.evaluate(CONSOLE_ERRORS) or []
+            report.expect(not errors, f"{theme} {path}: script errors {errors}")
+        report.note(f"{theme}: {len(paths)} pages → {out / theme}")
+    return report
+
+
 CHECKS: dict[str, Callable[..., Report]] = {
+    "pages": pages,
     "meaning": meaning,
     "discover": discover,
     "idle": idle,

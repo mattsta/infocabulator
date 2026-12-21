@@ -1,6 +1,7 @@
 {# expects: hits, connected, columns; optional: active_sort, q, cols (library page only) #}
 {% set sortable = active_sort is defined %}
-<table class="items">
+<div class="eva-table-wrap">
+<table class="eva-table items">
   <thead><tr>
   {% for key in columns %}
     {% set col = COLUMNS[key] %}
@@ -22,3 +23,4 @@
   {% for hit in hits %}{% include "_item_row.html" %}{% endfor %}
   </tbody>
 </table>
+</div>

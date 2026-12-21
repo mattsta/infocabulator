@@ -425,6 +425,9 @@ data model has settled.
       opened, bridges, outliers), Compare (overall, section × section, neighbourhoods, phrases),
       Model (coverage, re-run with parameters, per-topic bars and near misses). ADR-0014.
       Verified with real mouse input in headless Chrome on a copy of the real library.
+- [x] **eva-ui and a layout system** (2026-12-21, 0.11.0): the user's UI kit vendored with
+      self-hosted fonts; our grid/page anatomy on its tokens; every page rebuilt with its
+      components; six themes; map colours and shapes per theme. ADR-0015.
 - [ ] Evaluate modern UI libraries for dense data (virtualized sortable/resizable tables,
       tree/outline views, drag-and-drop between groups, keyboard command palette) —
       **revisit ADR-0001** (minimal JS) with a new ADR before adopting a frontend stack

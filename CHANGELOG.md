@@ -2,6 +2,23 @@
 
 Versions are shared by the server and the extension. Milestones: `docs/roadmap.md`.
 
+## 0.11.0 — 2026-12-21 · eva-ui and a real layout system
+
+- **The dashboard is rebuilt on eva-ui**, the project's UI kit (vendored privately, ADR-0015):
+  buttons, inputs, selects, segmented controls, sliders, tables, badges, alerts, collapsibles,
+  stat tiles and progress bars from the kit on every page.
+- **A layout system** (`static/app.css`): app shell (top bar with every section visible,
+  status strip), one page anatomy (kicker, title, description, actions, sub-navigation) and
+  a 12-column grid of panels, on eva tokens — every page uses it.
+- **Six themes** (Original default, Red, Episode B/W, Sound only, Modern, Mono), chosen in the
+  status strip and remembered; rendered server-side, no flash.
+- **Fonts are self-hosted** (no Google Fonts requests).
+- **Meaning map**: colours validated per theme, plus a shape per coloured group (works in
+  the grayscale themes); colour-by is a segmented control.
+- Fixed: Content's "with meaning" count included closed items (now open items only).
+- `make e2e-pages` / `devtools pages`: every page, full length, in every theme; script errors
+  fail. `devtools.vendor_eva`, `devtools.vendor_fonts`, `devtools.shot`.
+
 ## 0.10.2 — 2026-12-21 · a slider that does something; where you are
 
 - **"Related above" works live** for whatever is in focus — a clicked page or a placed search:

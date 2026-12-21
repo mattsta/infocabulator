@@ -1,84 +1,92 @@
 {% extends "base.html" %}
+{% from "_ui.html" import page_head %}
 {% block title %}Sessions · Infocabulator{% endblock %}
 {% block content %}
-<p class="toolbar">
-  {% if closed %}<a href="/ui/sessions">Hide closed windows</a>{% else %}<a href="/ui/sessions?closed=1">Show closed windows (last known layouts)</a>{% endif %}
-</p>
+{% call page_head('Sessions', kicker='Browsers and windows', desc='Each connected browser, its windows and tabs. Name windows, stash them, or send them to another machine.') %}
+  {% if closed %}<a class="eva-btn" data-variant="secondary" href="/ui/sessions">Hide closed windows</a>{% else %}<a class="eva-btn" data-variant="secondary" href="/ui/sessions?closed=1">Show closed windows</a>{% endif %}
+{% endcall %}
 {% if closed %}
-<form class="row" method="post" action="/ui/windows/forget">
-  <label>Forget closed window layouts older than <input name="older_than" value="30" size="3"> days</label>
-  <button type="submit" class="danger">Forget</button>
-</form>
+<section class="panel">
+  <form class="toolbar" method="post" action="/ui/windows/forget">
+    <div class="eva-field">
+      <label class="eva-field-label" for="older_than">Forget closed layouts older than (days)</label>
+      <input id="older_than" class="eva-input" name="older_than" value="30" size="4">
+    </div>
+    <button class="eva-btn" data-variant="emergency" type="submit">Forget</button>
+  </form>
+</section>
 {% endif %}
 {% for entry in agents %}
   {% set agent = entry.agent %}
-  <section class="agent">
-    <h2>{{ agent.display_name }}
-      <small>{% if agent.agent_id in connected %}<span class="ok">connected</span>{% else %}<span class="muted">offline · last seen {{ agent.last_seen_at|ago_text }}</span>{% endif %}
-        · {{ agent.platform or 'unknown platform' }}{% if agent.remote_addr %} · from {{ agent.remote_addr }}{% endif %}
-        · first seen {{ (agent.first_seen_at or agent.last_seen_at).strftime('%Y-%m-%d') }} · id {{ agent.agent_id[:8] }}</small>
-    </h2>
+  <section class="panel">
+    <div class="panel-head">
+      <h2>{{ agent.display_name }}</h2>
+      <div class="cluster">
+        {% if agent.agent_id in connected %}<span class="eva-badge" data-variant="mint">connected</span>{% else %}<span class="eva-badge">offline · {{ agent.last_seen_at|ago_text }}</span>{% endif %}
+        <span class="meta">{{ agent.platform or 'unknown platform' }}{% if agent.remote_addr %} · from {{ agent.remote_addr }}{% endif %} · first seen {{ (agent.first_seen_at or agent.last_seen_at).strftime('%Y-%m-%d') }} · id {{ agent.agent_id[:8] }}</span>
+      </div>
+    </div>
+    <div class="grid">
     {% for w in entry.windows %}
       {% set win = w.window %}
-      <div class="win{{ ' closed' if not win.is_open }}">
+      <div class="window span-6">
         <div class="win-head">
-          <span class="win-title">
-            <strong>{{ win.label }}</strong>
-            {% if win.purpose %}<em>{{ win.purpose }}</em>{% endif %}
-            <span class="muted">{{ w.tabs|length }} tab{{ '' if w.tabs|length == 1 else 's' }}{% if not win.is_open %} · closed{% elif win.focused %} · focused{% endif %}</span>
-          </span>
-          <span class="win-actions">
-            {% if win.is_open and w.tabs %}
-            <form class="inline" method="post" action="/ui/stash/window">
-              <input type="hidden" name="agent_id" value="{{ agent.agent_id }}"><input type="hidden" name="window_uid" value="{{ win.window_uid }}">
-              <button type="submit" title="Save every tab in a stash named after this window, then close the window">Stash window</button>
-            </form>
-            {% endif %}
-            {% if w.tabs and (agents_all|length > 1 or not win.is_open) %}
-            <form class="inline" method="post" action="/ui/windows/send">
-              <input type="hidden" name="from_agent" value="{{ agent.agent_id }}"><input type="hidden" name="window_uid" value="{{ win.window_uid }}">
-              <select name="to_agent" title="{{ 'Restore in' if not win.is_open else 'Send to' }}">
-                {% for a in agents_all if a.agent_id != agent.agent_id or not win.is_open %}<option value="{{ a.agent_id }}">{{ a.short_name }}{{ '' if a.agent_id in connected else ' (offline)' }}</option>{% endfor %}
-              </select>
-              {% if win.is_open %}<label class="check" title="Close the window here after sending"><input type="checkbox" name="close_source" value="true"> move</label>{% endif %}
-              <button type="submit">{{ 'Restore' if not win.is_open else 'Send' }}</button>
-            </form>
-            {% endif %}
-            {% if not win.is_open %}
-            <form class="inline" method="post" action="/ui/windows/forget">
-              <input type="hidden" name="agent_id" value="{{ agent.agent_id }}"><input type="hidden" name="window_uid" value="{{ win.window_uid }}">
-              <button type="submit" class="danger">Forget</button>
-            </form>
-            {% endif %}
-          </span>
+          <span class="win-title">{{ win.label }}</span>
+          <span class="meta">{{ w.tabs|length }} tab{{ '' if w.tabs|length == 1 else 's' }}{% if not win.is_open %} · closed{% elif win.focused %} · focused{% endif %}</span>
         </div>
-        <details class="win-body" {% if win.focused %}open{% endif %}>
-          <summary class="muted small">Tabs · rename</summary>
-          <form class="row" method="post" action="/ui/windows/name">
-            <input type="hidden" name="agent_id" value="{{ agent.agent_id }}">
-            <input type="hidden" name="window_uid" value="{{ win.window_uid }}">
-            <input name="name" value="{{ win.name }}" placeholder="Name">
-            <input name="purpose" value="{{ win.purpose }}" placeholder="Purpose" size="32">
-            <button type="submit">Save name</button>
+        {% if win.purpose %}<div class="prose">{{ win.purpose }}</div>{% endif %}
+        <div class="cluster">
+          {% if win.is_open and w.tabs %}
+          <form method="post" action="/ui/stash/window">
+            <input type="hidden" name="agent_id" value="{{ agent.agent_id }}"><input type="hidden" name="window_uid" value="{{ win.window_uid }}">
+            <button class="eva-btn" data-size="sm" type="submit" title="Save every tab in a stash named after this window, then close the window">Stash window</button>
           </form>
-          <ol class="tabs">
-            {% for t in w.tabs %}
-              <li class="{{ 'discarded' if t.placement.discarded else '' }}">
-                {% if win.is_open and agent.agent_id in connected %}
-                  {% with agent_id=agent.agent_id, tab_uid=t.placement.tab_uid, label='↗' %}{% include "_jump.html" %}{% endwith %}
-                {% endif %}
-                <a href="{{ t.placement.url|href }}" target="_blank" rel="noopener noreferrer" {{ open_attrs(t.placement.item_key, agent.agent_id if win.is_open else '', t.placement.tab_uid if win.is_open else '') }}>{{ t.title }}</a>
-                {% if t.item and t.item.channel %}<span class="muted">— {{ t.item.channel }}</span>{% endif %}
-              </li>
-            {% endfor %}
-          </ol>
+          {% endif %}
+          {% if w.tabs and (agents_all|length > 1 or not win.is_open) %}
+          <form class="cluster" method="post" action="/ui/windows/send">
+            <input type="hidden" name="from_agent" value="{{ agent.agent_id }}"><input type="hidden" name="window_uid" value="{{ win.window_uid }}">
+            <select class="eva-input" name="to_agent" aria-label="{{ 'Restore in' if not win.is_open else 'Send to' }}" style="width: auto">
+              {% for a in agents_all if a.agent_id != agent.agent_id or not win.is_open %}<option value="{{ a.agent_id }}">{{ a.short_name }}{{ '' if a.agent_id in connected else ' (offline)' }}</option>{% endfor %}
+            </select>
+            {% if win.is_open %}<label class="cluster small" title="Close the window here after sending"><input type="checkbox" name="close_source" value="true"> move</label>{% endif %}
+            <button class="eva-btn" data-variant="secondary" data-size="sm" type="submit">{{ 'Restore' if not win.is_open else 'Send' }}</button>
+          </form>
+          {% endif %}
+          {% if not win.is_open %}
+          <form method="post" action="/ui/windows/forget">
+            <input type="hidden" name="agent_id" value="{{ agent.agent_id }}"><input type="hidden" name="window_uid" value="{{ win.window_uid }}">
+            <button class="eva-btn" data-variant="emergency" data-size="sm" type="submit">Forget</button>
+          </form>
+          {% endif %}
+        </div>
+        <details class="eva-collapsible" {% if win.focused %}open{% endif %}>
+          <summary class="panel-summary">Tabs · rename</summary>
+          <div class="stack" style="padding-top: var(--space-2)">
+            <form class="cluster" method="post" action="/ui/windows/name">
+              <input type="hidden" name="agent_id" value="{{ agent.agent_id }}">
+              <input type="hidden" name="window_uid" value="{{ win.window_uid }}">
+              <input class="eva-input" name="name" value="{{ win.name }}" placeholder="Name" aria-label="Window name" style="flex: 1 1 140px">
+              <input class="eva-input" name="purpose" value="{{ win.purpose }}" placeholder="Purpose" aria-label="Window purpose" style="flex: 2 1 200px">
+              <button class="eva-btn" data-size="sm" type="submit">Save name</button>
+            </form>
+            <ol class="plan">
+              {% for t in w.tabs %}
+                <li class="{{ 'discarded' if t.placement.discarded else '' }}">
+                  <a href="{{ t.placement.url|href }}" target="_blank" rel="noopener noreferrer" {{ open_attrs(t.placement.item_key, agent.agent_id if win.is_open else '', t.placement.tab_uid if win.is_open else '') }}>{{ t.title }}</a>
+                  {% if t.item and t.item.channel %}<span class="meta">— {{ t.item.channel }}</span>{% endif %}
+                  {% if t.placement.discarded %}<span class="meta">· unloaded</span>{% endif %}
+                </li>
+              {% endfor %}
+            </ol>
+          </div>
         </details>
       </div>
     {% else %}
-      <p class="empty">No {{ '' if closed else 'open ' }}windows.</p>
+      <p class="empty span-12">No {{ '' if closed else 'open ' }}windows.</p>
     {% endfor %}
+    </div>
   </section>
 {% else %}
-  <p class="empty">No browsers have connected yet.</p>
+  <section class="panel"><p class="empty">No browsers have connected yet.</p></section>
 {% endfor %}
 {% endblock %}

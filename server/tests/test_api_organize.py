@@ -156,7 +156,7 @@ def test_library_columns_sorting_paging_and_explore(client, container):
     assert r.status_code == 200
     assert 'class="col-accessed' in html and 'class="col-priority' in html
     assert 'class="col-length' not in html
-    assert "sorted by <strong>added</strong> oldest/lowest first" in html
+    assert "sorted by added, oldest/lowest first" in html
     assert "sort=added" in html  # header link reverses the active sort
     assert "1 match" in html
 
@@ -233,7 +233,7 @@ def test_dashboard_stash_flow(client, container):
         assert "Xylophones" in response.text
         # The library shows where it went.
         assert "⧉ Later" in client.get("/ui", params={"q": "is:stashed"}).text
-        assert "Act on the open tabs matching" in client.get("/ui", params={"q": "xylo"}).text
+        assert "Act on matching tabs" in client.get("/ui", params={"q": "xylo"}).text
         # Restore it as a window.
         stash_id = container.store.stashes.by_name("Later").id
         command, response = call_while_browser_answers(

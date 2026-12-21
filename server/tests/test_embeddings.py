@@ -8,7 +8,7 @@ from pathlib import Path
 import httpx
 import numpy as np
 import pytest
-from conftest import FakeEmbedder
+from conftest import FakeEmbedder, open_tabs
 from platformdirs import user_data_dir
 from test_content import ARTICLE, URL
 
@@ -31,6 +31,7 @@ class CountingEmbedder(FakeEmbedder):
 
 
 def test_ingest_stores_chunk_vectors_and_a_pooled_item_vector(store, clock):
+    open_tabs(store, clock, URL)
     Ingestor(store, clock, FakeEmbedder()).process_now(Capture(URL, Source.PAGE, html=ARTICLE))
     counts = store.vectors.counts("fake")
     assert counts["page"] >= 2 and counts[ITEM] == 1

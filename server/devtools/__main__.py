@@ -3,6 +3,7 @@
 sweep         every page and endpoint answers (offline, fast) — `make e2e`
 real-pages    real pages + real model: meaning search and topics — `make e2e-real`
 screenshots   PNGs of the main pages into --out — part of `make e2e-real`
+pages         every page, full length, in each theme (--themes); script errors fail
 meaning       drive the Meaning map (click, lasso, search) with real input; screenshots
 discover      Discover on a library: scopes, every member listed, screenshots
 idle          after catching up, an idle server makes no model requests
@@ -35,6 +36,9 @@ def main(argv: list[str] | None = None) -> int:
         help="where screenshots go (default: ./e2e-artifacts)",
     )
     parser.add_argument(
+        "--themes", default="", help="pages: comma-separated themes (default: all six)"
+    )
+    parser.add_argument(
         "--library",
         type=Path,
         help="start from a copy of this infocab.sqlite3 (e.g. your real library)",
@@ -47,10 +51,12 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.WARNING, format="%(levelname)s %(name)s: %(message)s")
 
-    needs_chrome = {"real-pages", "screenshots", "discover", "meaning"} & set(args.checks)
+    needs_chrome = {"real-pages", "screenshots", "discover", "meaning", "pages"} & set(args.checks)
     failed = []
     with contextlib.ExitStack() as stack:
-        models = bool({"real-pages", "firefox", "idle", "discover", "meaning"} & set(args.checks))
+        models = bool(
+            {"real-pages", "firefox", "idle", "discover", "meaning", "pages"} & set(args.checks)
+        )
         server = stack.enter_context(live_server(models=models, library=args.library))
         chrome = stack.enter_context(headless_chrome()) if needs_chrome else None
         for name in args.checks:
@@ -67,6 +73,9 @@ def main(argv: list[str] | None = None) -> int:
                         checks.sweep(server)
                     case "real-pages":
                         checks.real_pages(server, chrome)
+                    case "pages":
+                        themes = tuple(t for t in args.themes.split(",") if t) or checks.THEMES
+                        checks.pages(server, chrome, args.out.resolve(), themes)
                     case "meaning":
                         checks.meaning(server, chrome, args.out.resolve())
                     case "discover":

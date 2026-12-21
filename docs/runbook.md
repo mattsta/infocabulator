@@ -125,6 +125,8 @@ kind:video site:youtube.com p:2 sort:-added`. `sort:` takes any column (`added`,
   Search finds words inside pages (`full`) and anything by **meaning** at every level
   except `skip`; each hit says why it matched. `mode:exact` / `mode:meaning` narrow it.
   Bulk actions (stash/unload/gather) only ever use exact matches.
+- **Themes:** the dashboard uses the eva-ui kit; pick one of six themes in the strip under the
+  navigation (remembered per browser).
 - **Meaning:** your open tabs laid out by meaning. Pages keep their place (closing a tab moves
   nothing else; new pages land among their neighbours; *Re-arrange* re-lays the map aligned to
   the old one); colour choices are remembered; topics keep their identity across re-runs. *Map*: colour by topic, tag, site or age
@@ -259,6 +261,7 @@ make e2e         # a real server + simulated browser: every page and endpoint an
 make e2e-real    # + real pages via headless Chrome and the real model: meaning search
                  #   finds the right pages, topics never mix subjects; screenshots
                  #   land in server/e2e-artifacts/ for a visual pass
+make e2e-pages   # every page, full length, in all six themes (script errors fail)
 make e2e-firefox # the real extension in a real headless Firefox (throwaway profile,
                  #   updates off): connect via options, page + PDF capture, meaning search,
                  #   focus without duplicates, scroll resume, tab groups, reading unloaded

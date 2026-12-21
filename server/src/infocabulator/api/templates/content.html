@@ -1,89 +1,104 @@
 {% extends "base.html" %}
+{% from "_ui.html" import page_head %}
 {% block title %}Content · Infocabulator{% endblock %}
 {% block content %}
-<h1>Page content</h1>
-<p class="muted">Every page you open is read and processed in memory. The level decides what is
-<em>kept</em> afterwards. Raw page HTML is never kept.</p>
-
-<table class="items">
-  <thead><tr><th>Level</th><th>Kept</th><th>Search</th></tr></thead>
-  <tbody>
-    <tr><td><strong>full</strong></td><td>the page's text, plus everything below</td><td>any word in the page, with snippets</td></tr>
-    <tr><td><strong>digest</strong></td><td>description, headings, key phrases, links, fingerprints</td><td>those parts; meaning search arrives with embeddings</td></tr>
-    <tr><td><strong>vectors</strong></td><td>fingerprints (and, later, embeddings)</td><td>duplicates now; meaning search later</td></tr>
-    <tr><td><strong>skip</strong></td><td>nothing</td><td>title and URL only</td></tr>
-  </tbody>
-</table>
-
 {% set running = readers|selectattr('job')|map(attribute='job')|rejectattr('finished')|list %}
 {% if running %}<meta http-equiv="refresh" content="3">{% endif %}
+{{ page_head('Content', kicker='Page reading', desc='Every page you open is read and processed in memory. The retention level decides what is kept afterwards; raw page HTML never is.') }}
+<div class="grid">
+  <section class="panel span-12" aria-label="Captured">
+    <div class="tiles">
+      {% for lvl, n in content_stats.items() %}<eva-stat-tile label="Kept at {{ lvl }}" value="{{ n }}" unit="pages"></eva-stat-tile>{% else %}<eva-stat-tile label="Captured" value="0" unit="pages"></eva-stat-tile>{% endfor %}
+      <eva-stat-tile label="Waiting" value="{{ pending }}" caption="{{ ('dropped when busy: ' ~ dropped) if dropped else 'in the queue' }}"></eva-stat-tile>
+      {% if profile %}<eva-stat-tile label="With meaning" value="{{ vectors.get('item', 0) }}" unit="pages" caption="{{ profile }}"></eva-stat-tile>{% endif %}
+    </div>
+  </section>
 
-<section class="panel">
-  <h3>Read unloaded tabs <span class="muted small">loads a few at a time in the background, reads them, unloads them again</span></h3>
-  {% for r in readers %}
-  <form class="row" method="post" action="/ui/content/read">
-    <input type="hidden" name="agent_id" value="{{ r.agent.agent_id }}">
-    <strong>{{ r.agent.display_name }}</strong>
-    <span class="muted">{{ r.unread }} unloaded tab{{ '' if r.unread == 1 else 's' }} never read</span>
-    {% if r.job and not r.job.finished %}
-      <span>reading {{ r.job.done }} / {{ r.job.total }}{% if r.job.failed %} ({{ r.job.failed }} failed){% endif %}</span>
-      <button type="submit" name="cancel" value="1" class="danger">Stop</button>
+  <section class="panel span-7">
+    <h2>Read unloaded tabs <span class="muted">a few at a time in the background: load, read, unload again</span></h2>
+    {% for r in readers %}
+    <form class="split" method="post" action="/ui/content/read">
+      <input type="hidden" name="agent_id" value="{{ r.agent.agent_id }}">
+      <div class="stack" style="gap: 2px">
+        <strong>{{ r.agent.display_name }}</strong>
+        <span class="meta">{{ r.unread }} unloaded tab{{ '' if r.unread == 1 else 's' }} never read{% if r.job and r.job.finished %} · last run: {{ r.job.done }} read{% if r.job.failed %}, {{ r.job.failed }} failed{% endif %}{% endif %}</span>
+      </div>
+      {% if r.job and not r.job.finished %}
+        <div class="cluster" style="flex: 1 1 260px">
+          <eva-progress label="Reading" value="{{ ((r.job.done / r.job.total * 100) if r.job.total else 0)|round|int }}" show-value style="flex: 1"></eva-progress>
+          <span class="meta">{{ r.job.done }} / {{ r.job.total }}{% if r.job.failed %} · {{ r.job.failed }} failed{% endif %}</span>
+          <button class="eva-btn" data-variant="emergency" data-size="sm" type="submit" name="cancel" value="1">Stop</button>
+        </div>
+      {% elif r.unread %}
+        <div class="cluster">
+          <input class="eva-input" name="limit" placeholder="all" size="4" aria-label="How many (empty = all)" style="width: 5rem">
+          <button class="eva-btn" data-variant="primary" type="submit">Read now</button>
+        </div>
+      {% endif %}
+    </form>
     {% else %}
-      {% if r.job and r.job.finished %}<span class="muted small">last run: {{ r.job.done }} read{% if r.job.failed %}, {{ r.job.failed }} failed{% endif %}</span>{% endif %}
-      {% if r.unread %}<input name="limit" placeholder="all" size="4"><button type="submit">Read now</button>{% endif %}
-    {% endif %}
-  </form>
-  {% else %}
-  <p class="muted small">No browser connected.</p>
-  {% endfor %}
-</section>
-
-<section class="panel">
-  <h3>Meaning search <span class="muted small">local embeddings</span></h3>
-  {% if profile %}
-  <p class="small">Model: <strong>{{ profile }}</strong> · {{ vectors.get('item', 0) }} items have vectors
-    ({{ vectors.values()|sum - vectors.get('item', 0) }} chunks)
-    {% if embed_error %}· <span class="warn">unavailable: {{ embed_error }}</span>{% endif %}</p>
-  {% else %}
-  <p class="muted small">Disabled (INFOCAB_EMBED_PROFILE is empty).</p>
-  {% endif %}
-</section>
-
-<section class="panel">
-  <h3>Default level</h3>
-  <form class="row" method="post" action="/ui/content">
-    <select name="default">{% for l in levels %}<option value="{{ l }}" {{ 'selected' if l == default }}>{{ l }}</option>{% endfor %}</select>
-    <button type="submit">Save</button>
-    <span class="muted small">Applies to new captures; pages are re-read the next time they load.</span>
-  </form>
-</section>
-
-<section class="panel">
-  <h3>Per-site levels <span class="muted small">a site rule covers its subdomains; the most specific wins</span></h3>
-  {% if policies %}
-  <table class="mini">
-    {% for site, lvl in policies.items() %}
-    <tr><td>{{ site }}</td><td>{{ lvl.value }}</td>
-      <td><form class="inline" method="post" action="/ui/content"><input type="hidden" name="site" value="{{ site }}"><input type="hidden" name="level" value=""><button type="submit">Use default</button></form></td></tr>
+    <p class="empty">No browser connected.</p>
     {% endfor %}
-  </table>
-  {% endif %}
-  <form class="row" method="post" action="/ui/content">
-    <input name="site" placeholder="Site" required>
-    <select name="level">{% for l in levels %}<option value="{{ l }}">{{ l }}</option>{% endfor %}</select>
-    <button type="submit">Set</button>
-  </form>
-</section>
+  </section>
 
-<section class="panel">
-  <h3>Forget a site's content</h3>
-  <form class="row" method="post" action="/ui/content">
-    <input name="forget" placeholder="Site" required>
-    <button type="submit" class="danger">Forget</button>
-    <span class="muted small">Removes captured content for that site; tabs and your organization stay.</span>
-  </form>
-</section>
+  <section class="panel span-5">
+    <h2>Meaning <span class="muted">local embeddings</span></h2>
+    {% if profile %}
+    <table class="kv">
+      <tr><th>Model</th><td>{{ profile }}</td></tr>
+      <tr><th>Pages</th><td>{{ vectors.get('item', 0) }} with a vector · {{ vectors.values()|sum - vectors.get('item', 0) }} section vectors</td></tr>
+      {% if embed_error %}<tr><th>Status</th><td class="warn">unavailable: {{ embed_error }}</td></tr>{% endif %}
+    </table>
+    <a class="eva-btn" data-variant="secondary" data-size="sm" href="/ui/meaning/model">Model details</a>
+    {% else %}
+    <p class="empty">Disabled (INFOCAB_EMBED_PROFILE is empty).</p>
+    {% endif %}
+  </section>
 
-<p class="muted small">Captured: {% for lvl, n in content_stats.items() %}{{ n }} at {{ lvl }}{{ ', ' if not loop.last }}{% else %}nothing yet{% endfor %}
-  · waiting: {{ pending }}{% if dropped %} · dropped when busy: {{ dropped }}{% endif %}</p>
+  <section class="panel span-7">
+    <h2>Retention levels</h2>
+    <div class="eva-table-wrap"><table class="eva-table">
+      <thead><tr><th>Level</th><th>Kept</th><th>Search</th></tr></thead>
+      <tbody>
+        <tr><td class="eva-td-mono">full</td><td>the page's text, plus everything below</td><td>any word in the page, with snippets</td></tr>
+        <tr><td class="eva-td-mono">digest</td><td>description, headings, key phrases, links, fingerprints, meaning vectors</td><td>those parts, and by meaning</td></tr>
+        <tr><td class="eva-td-mono">vectors</td><td>fingerprints and meaning vectors</td><td>by meaning; duplicates</td></tr>
+        <tr><td class="eva-td-mono">skip</td><td>nothing</td><td>title and URL only</td></tr>
+      </tbody>
+    </table></div>
+    <form class="toolbar" method="post" action="/ui/content">
+      <div class="eva-field">
+        <label class="eva-field-label" for="default">Default level</label>
+        <select id="default" class="eva-input" name="default">{% for l in levels %}<option value="{{ l }}" {{ 'selected' if l == default }}>{{ l }}</option>{% endfor %}</select>
+      </div>
+      <button class="eva-btn" type="submit">Save</button>
+      <span class="meta">applies to new captures; pages are re-read when they next load</span>
+    </form>
+  </section>
+
+  <section class="panel span-5">
+    <h2>Per site <span class="muted">covers subdomains; the most specific wins</span></h2>
+    {% if policies %}
+    <div class="eva-table-wrap"><table class="eva-table">
+      <tbody>
+      {% for site, lvl in policies.items() %}
+      <tr><td>{{ site }}</td><td class="eva-td-mono">{{ lvl.value }}</td>
+        <td><form method="post" action="/ui/content"><input type="hidden" name="site" value="{{ site }}"><input type="hidden" name="level" value=""><button class="eva-btn" data-variant="secondary" data-size="sm" type="submit">Use default</button></form></td></tr>
+      {% endfor %}
+      </tbody>
+    </table></div>
+    {% endif %}
+    <form class="toolbar" method="post" action="/ui/content">
+      <div class="eva-field grow"><label class="eva-field-label" for="site">Site</label><input id="site" class="eva-input" name="site" required></div>
+      <div class="eva-field"><label class="eva-field-label" for="level">Level</label>
+        <select id="level" class="eva-input" name="level">{% for l in levels %}<option value="{{ l }}">{{ l }}</option>{% endfor %}</select></div>
+      <button class="eva-btn" type="submit">Set</button>
+    </form>
+    <form class="toolbar panel-rule" method="post" action="/ui/content">
+      <div class="eva-field grow"><label class="eva-field-label" for="forget">Forget a site's content</label><input id="forget" class="eva-input" name="forget" required></div>
+      <button class="eva-btn" data-variant="emergency" type="submit">Forget</button>
+    </form>
+    <p class="meta">Forgetting removes captured content for that site; tabs and your organization stay.</p>
+  </section>
+</div>
 {% endblock %}

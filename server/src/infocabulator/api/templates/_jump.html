@@ -1,7 +1,7 @@
-{# expects: p (PlacementView or Placement), agent_id, tab_uid, label #}
+{# expects: agent_id, tab_uid, label #}
 <form class="inline" method="post" action="/ui/jump">
   <input type="hidden" name="agent_id" value="{{ agent_id }}">
   <input type="hidden" name="tab_uid" value="{{ tab_uid }}">
   <input type="hidden" name="back" value="{{ request.url.path }}{% if request.url.query %}?{{ request.url.query }}{% endif %}">
-  <button type="submit" title="Focus this tab in the browser">{{ label }}</button>
+  <button class="eva-btn" data-variant="secondary" data-size="sm" type="submit" title="Focus this tab in the browser">{{ label }}</button>
 </form>

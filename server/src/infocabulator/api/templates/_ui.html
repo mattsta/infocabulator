@@ -1,0 +1,11 @@
+{# Shared page anatomy (app.css §3). Every page: page_head, then a .grid of panels. #}
+{% macro page_head(title, kicker='', desc='') %}
+<header class="page-head">
+  <div>
+    {% if kicker %}<div class="page-kicker">{{ kicker }}</div>{% endif %}
+    <h1 class="page-title">{{ title }}</h1>
+    {% if desc %}<p class="page-desc">{{ desc }}</p>{% endif %}
+  </div>
+  {% if caller %}<div class="page-actions">{{ caller() }}</div>{% endif %}
+</header>
+{% endmacro %}

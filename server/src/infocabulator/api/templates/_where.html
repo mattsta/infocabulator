@@ -1,5 +1,5 @@
 {# expects: hit, connected #}
-{% for stash_id, stash_name in hit.stashes %}<a class="badge stash" href="/ui/stash#stash-{{ stash_id }}" title="Kept in this stash">⧉ {{ stash_name }}</a> {% endfor %}
+{% for stash_id, stash_name in hit.stashes %}<a class="eva-badge" data-variant="blue" href="/ui/stash#stash-{{ stash_id }}" title="Kept in this stash">⧉ {{ stash_name }}</a> {% endfor %}
 {% for view in hit.placements %}
   {% set p = view.placement %}
   {% if view.window_open and p.agent_id in connected %}

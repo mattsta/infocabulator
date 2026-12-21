@@ -4,48 +4,71 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}Infocabulator{% endblock %}</title>
-  <link rel="stylesheet" href="/static/style.css">
+  <link rel="stylesheet" href="/static/vendor/fonts/fonts.css">
+  <link rel="stylesheet" href="/static/vendor/eva-ui/css/eva.css">
+  <link rel="stylesheet" href="/static/app.css">
+  <script type="module" src="/static/vendor/eva-ui/js/eva.js"></script>
+  <script src="/static/app.js" defer></script>
   <script src="/static/keys.js" defer></script>
   <script src="/static/live.js" defer></script>
   <script src="/static/open.js" defer></script>
 </head>
-<body>
-  <header class="top">
-    <a class="brand" href="/ui">Infocabulator</a>
-    {# the section you're in is marked (aria-current) — item pages belong to Library #}
-    {% macro section(href, label) %}{% set path = request.url.path %}{% set here = (path == '/ui' or path.startswith('/ui/item')) if href == '/ui' else (path == href or path.startswith(href ~ '/')) %}<a href="{{ href }}"{% if here %} aria-current="page"{% endif %}>{{ label }}</a>{% endmacro %}
-    <nav aria-label="Sections">
-      {{ section('/ui', 'Library') }}
-      {{ section('/ui/explore', 'Explore') }}
-      {{ section('/ui/discover', 'Discover') }}
-      {{ section('/ui/meaning', 'Meaning') }}
-      {{ section('/ui/triage', 'Triage') }}
-      {{ section('/ui/plan', 'Plan') }}
-      {{ section('/ui/review', 'Review') }}
-      {{ section('/ui/tags', 'Tags') }}
-      {{ section('/ui/sessions', 'Sessions') }}
-      {{ section('/ui/stash', 'Stash') }}
-      {{ section('/ui/cleanup', 'Clean-up') }}
-      {{ section('/ui/content', 'Content') }}
-      {{ section('/ui/devices', 'Devices') }}
-    </nav>
-    {% if stats %}
-    <p class="stats">
-      {{ stats.items }} open items · {{ stats.open_tabs }} tabs
-      {% if stats.history %}· <a class="muted" href="/ui?q=is:closed" title="Closed items you never curated are forgotten after {{ history_days|int }} days">{{ stats.history }} in history</a>{% endif %}
-      {% if stats.pending_jobs %}· <span class="busy">{{ stats.pending_jobs }} resolving</span>{% endif %}
-      {% if connected %}· <span class="ok">{{ connected|length }} browser{{ '' if connected|length == 1 else 's' }} connected</span>
-      {% else %}· <span class="warn">no browser connected</span>{% endif %}
-    </p>
-    {% endif %}
+<body class="eva-page">
+<div class="eva-shell app" data-theme="{{ theme }}">
+  <header class="app-topbar">
+    <div class="app-topbar-inner">
+      <a class="app-brand" href="/ui"><span class="app-brand-name">Infocabulator</span></a>
+      {# the section you're in is marked (aria-current) — item pages belong to Library #}
+      {% macro section(href, label) %}{% set path = request.url.path %}{% set here = (path == '/ui' or path.startswith('/ui/item')) if href == '/ui' else (path == href or path.startswith(href ~ '/')) %}<a href="{{ href }}"{% if here %} aria-current="page"{% endif %}>{{ label }}</a>{% endmacro %}
+      <nav class="app-nav" aria-label="Sections">
+        {{ section('/ui', 'Library') }}
+        {{ section('/ui/explore', 'Explore') }}
+        {{ section('/ui/discover', 'Discover') }}
+        {{ section('/ui/meaning', 'Meaning') }}
+        {{ section('/ui/triage', 'Triage') }}
+        {{ section('/ui/plan', 'Plan') }}
+        {{ section('/ui/review', 'Review') }}
+        {{ section('/ui/tags', 'Tags') }}
+        {{ section('/ui/sessions', 'Sessions') }}
+        {{ section('/ui/stash', 'Stash') }}
+        {{ section('/ui/cleanup', 'Clean-up') }}
+        {{ section('/ui/content', 'Content') }}
+        {{ section('/ui/devices', 'Devices') }}
+      </nav>
+    </div>
   </header>
-  {% if views %}
-  <nav class="views">
-    <span class="muted">Views:</span>
-    {% for v in views %}<a href="{{ query_url('/ui', q=v.query, cols=v.columns|join(',')) }}" title="{{ v.query }}">{{ v.name }}</a>{% endfor %}
-  </nav>
-  {% endif %}
-  {% if msg %}<p class="flash">{{ msg }}</p>{% endif %}
-  <main>{% block content %}{% endblock %}</main>
+  <div class="app-statusbar">
+    <div class="app-statusbar-inner">
+        {% if stats %}
+        <div class="app-status" aria-label="Status">
+          <span title="items open now · open tabs">{{ stats.items }} open · {{ stats.open_tabs }} tabs</span>
+          {% if stats.history %}<a href="/ui?q=is:closed" title="Closed items you never curated are forgotten after {{ history_days|int }} days">{{ stats.history }} history</a>{% endif %}
+          {% if stats.pending_jobs %}<span class="eva-badge" data-variant="amber">{{ stats.pending_jobs }} resolving</span>{% endif %}
+          {% if connected %}<span class="eva-badge" data-variant="mint">{{ connected|length }} browser{{ '' if connected|length == 1 else 's' }}</span>
+          {% else %}<span class="eva-badge" data-variant="emergency">no browser</span>{% endif %}
+        </div>
+        {% endif %}
+        <select id="theme" class="eva-input app-theme" aria-label="Theme">
+          {% for t, label in [('original', 'Original'), ('red', 'Red'), ('episode-bw', 'Episode B/W'), ('sound-only', 'Sound only'), ('modern', 'Modern'), ('mono', 'Mono')] %}
+          <option value="{{ t }}" {{ 'selected' if t == theme }}>{{ label }}</option>{% endfor %}
+        </select>
+    </div>
+  </div>
+  <main class="app-main">
+    {% if views %}
+    <nav class="app-views" aria-label="Saved views">
+      <span class="page-kicker">Views</span>
+      {% for v in views %}<a class="eva-btn" data-variant="secondary" data-size="sm" href="{{ query_url('/ui', q=v.query, cols=v.columns|join(',')) }}" title="{{ v.query }}">{{ v.name }}</a>{% endfor %}
+    </nav>
+    {% endif %}
+    {% if msg %}
+    <div class="eva-alert flash" data-variant="nominal" role="status">
+      <div class="eva-alert-rail" aria-hidden="true"></div>
+      <div class="eva-alert-body"><p class="eva-alert-desc">{{ msg }}</p></div>
+    </div>
+    {% endif %}
+    {% block content %}{% endblock %}
+  </main>
+</div>
 </body>
 </html>

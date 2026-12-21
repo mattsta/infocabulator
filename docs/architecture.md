@@ -175,6 +175,12 @@ search results as trees along a chosen dimension (tag, domain, channel, date,
 status, window). `services/curation.py` holds human edits
 (status, priority, notes, user titles, tags, window names, views) and triage order.
 
+### 4.13 Interface (ADR-0015)
+The dashboard is built on eva-ui, vendored in `api/static/vendor/eva-ui/` (with self-hosted
+fonts in `vendor/fonts/`). `static/app.css` is our layout system on eva tokens: app shell,
+page anatomy (`_ui.html` → `page_head`), 12-column grid of panels, toolbars, tables. Every
+template uses eva components; the theme is a cookie rendered server-side.
+
 ### 4.12 Meaning (M8.2, ADR-0014)
 `services/meaning.py` is the meaning model over open pages: vectors → neighbours → topics →
 your structure. It computes the 2-D map layout, neighbours with matching sections, query

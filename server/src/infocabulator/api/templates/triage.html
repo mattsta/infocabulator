@@ -1,38 +1,43 @@
 {% extends "base.html" %}
+{% from "_ui.html" import page_head %}
 {% block title %}Triage · Infocabulator{% endblock %}
 {% block content %}
+{{ page_head('Triage', kicker='Inbox', desc='One open item at a time — decide, tag, move on. Open tabs first, then oldest.') }}
+<div class="grid">
 {% if not hit %}
-  <section class="triage done">
-    <h1>Inbox zero 🎉</h1>
-    <p class="muted">{% if skip %}Everything left was skipped — <a href="/ui/triage">start over</a>.{% else %}Nothing waiting for a decision.{% endif %}</p>
+  <section class="panel span-12">
+    <h2>Inbox zero</h2>
+    <p class="empty">{% if skip %}Everything left was skipped — <a href="/ui/triage">start over</a>.{% else %}Nothing waiting for a decision.{% endif %}</p>
   </section>
 {% else %}
   {% set item = hit.item %}
-  <section class="triage">
-    <p class="muted">{{ remaining }} in inbox · open tabs first, then oldest</p>
-    {% if item.thumbnail_url %}<img class="hero" src="{{ item.thumbnail_url|href }}" alt="" referrerpolicy="no-referrer">{% endif %}
-    <h1><a href="{{ item.resume_url|href }}" target="_blank" rel="noopener noreferrer" {{ open_attrs(item.key) }}>{{ item.display_title }}</a></h1>
-    <p class="muted">
-      {{ item.channel or (item.url|site) }}
-      {% if item.duration_sec %}· {{ item.duration_sec|duration }}{% endif %}
-      · added {{ item.added_at.strftime('%Y-%m-%d') }}
-    </p>
-    <p>{% include "_where.html" %}</p>
-
-    <form method="post" action="/ui/triage" class="triage-actions">
+  <section class="panel span-8 triage-card">
+    <div class="panel-head"><span class="page-kicker">Next</span><span class="meta">{{ remaining }} in inbox</span></div>
+    <h2 style="font-size: 22px; text-transform: none; letter-spacing: 0.02em"><a href="{{ item.resume_url|href }}" target="_blank" rel="noopener noreferrer" {{ open_attrs(item.key) }}>{{ item.display_title }}</a></h2>
+    <div class="meta">{{ item.channel or (item.url|site) }}{% if item.duration_sec %} · {{ item.duration_sec|duration }}{% endif %} · added {{ item.added_at.strftime('%Y-%m-%d') }}</div>
+    <div class="meta">{% include "_where.html" %}</div>
+    <form method="post" action="/ui/triage" class="stack">
       <input type="hidden" name="key" value="{{ item.key }}">
       <input type="hidden" name="skip" value="{{ skip }}">
-      <input name="add_tags" placeholder="Tags (comma-separated)" data-focus-key="t">
-      <div class="buttons">
-        <button name="action" value="queued" data-key="q">Queue <kbd>q</kbd></button>
-        <button name="action" value="watching" data-key="w">Watching <kbd>w</kbd></button>
-        <button name="action" value="done" data-key="d">Done <kbd>d</kbd></button>
-        <button name="action" value="dropped" data-key="x">Drop <kbd>x</kbd></button>
-        <button name="action" value="p3" data-key="3" title="Keep in inbox, mark high priority">Important <kbd>3</kbd></button>
-        <button name="action" value="skip" data-key="s">Skip <kbd>s</kbd></button>
+      <div class="eva-field">
+        <label class="eva-field-label" for="add_tags">Tags (comma-separated)</label>
+        <input id="add_tags" class="eva-input" name="add_tags" data-focus-key="t">
       </div>
-      <p class="muted small"><kbd>t</kbd> to type tags, then a key above (or Enter = Queue).</p>
+      <div class="cluster">
+        <button class="eva-btn" data-variant="primary" name="action" value="queued" data-key="q">Queue · q</button>
+        <button class="eva-btn" name="action" value="watching" data-key="w">Watching · w</button>
+        <button class="eva-btn" data-variant="nominal" name="action" value="done" data-key="d">Done · d</button>
+        <button class="eva-btn" data-variant="emergency" name="action" value="dropped" data-key="x">Drop · x</button>
+        <button class="eva-btn" data-variant="secondary" name="action" value="p3" data-key="3" title="Keep in inbox, mark high priority">Important · 3</button>
+        <button class="eva-btn" data-variant="secondary" name="action" value="skip" data-key="s">Skip · s</button>
+      </div>
+      <p class="meta">t to type tags, then a key above (or Enter = Queue).</p>
     </form>
   </section>
+  <section class="panel span-4">
+    {% if item.thumbnail_url %}<img src="{{ item.thumbnail_url|href }}" alt="" referrerpolicy="no-referrer" style="width: 100%; border: 1px solid var(--eva-border-soft)">{% endif %}
+    <eva-stat-tile label="Inbox" value="{{ remaining }}" unit="items" caption="open tabs first, then oldest"></eva-stat-tile>
+  </section>
 {% endif %}
+</div>
 {% endblock %}

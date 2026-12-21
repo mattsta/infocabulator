@@ -1,74 +1,83 @@
 {% extends "base.html" %}
+{% from "_ui.html" import page_head %}
 {% block title %}Devices · Infocabulator{% endblock %}
 {% block content %}
-<h1>Devices</h1>
-<p class="muted">Other machines' browsers (and dashboards) connect to this hub with their own
-revocable token. Your main token only works on this machine itself.</p>
+{{ page_head('Devices', kicker='Many machines', desc="Other machines' browsers and dashboards connect to this hub with their own revocable token. Your main token only works on this machine itself.") }}
+<div class="grid">
+  {% if new_token %}
+  <section class="panel span-12">
+    <div class="eva-alert" data-variant="warning" role="alert">
+      <div class="eva-alert-rail" aria-hidden="true"></div>
+      <div class="eva-alert-body">
+        <div class="eva-alert-head"><span class="eva-alert-title">“{{ new_name }}” paired — copy this token now</span></div>
+        <p class="eva-alert-desc">It is shown once and stored only as a hash.</p>
+      </div>
+    </div>
+    <pre class="mono" style="margin: 0; padding: var(--space-3); border: 1px solid var(--eva-border); overflow-x: auto">{{ new_token }}</pre>
+    <ol class="list">
+      <li>On that machine, open the Infocabulator extension options.</li>
+      <li>Server URL: this hub's address as seen from there — <code>{{ 'https' if settings.tls else 'http' }}://&lt;this-machine&gt;:{{ settings.port }}</code></li>
+      <li>Token: the value above. Machine name: “{{ new_name }}”. Save &amp; connect (allow the permission prompt).</li>
+      <li>Dashboard there: <code>…/ui/login?token=&lt;token&gt;</code></li>
+    </ol>
+  </section>
+  {% endif %}
 
-{% if new_token %}
-<section class="newtoken">
-  <h2>“{{ new_name }}” paired — copy this token now</h2>
-  <p>It is shown <strong>once</strong> and stored only as a hash.</p>
-  <pre>{{ new_token }}</pre>
-  <ol>
-    <li>On that machine, open the Infocabulator extension options.</li>
-    <li>Server URL: this hub's address as seen from there — <code>{{ 'https' if settings.tls else 'http' }}://&lt;this-machine&gt;:{{ settings.port }}</code></li>
-    <li>Token: the value above. Machine name: “{{ new_name }}”. Save &amp; connect (allow the permission prompt).</li>
-    <li>Dashboard there: <code>…/ui/login?token=&lt;token&gt;</code></li>
-  </ol>
-</section>
-{% endif %}
+  {% if not settings.is_lan_exposed or not settings.tls %}
+  <section class="span-12">
+    <div class="eva-alert" data-variant="{{ 'nominal' if not settings.is_lan_exposed else 'warning' }}" role="status">
+      <div class="eva-alert-rail" aria-hidden="true"></div>
+      <div class="eva-alert-body"><p class="eva-alert-desc">
+      {% if not settings.is_lan_exposed %}This hub listens on <code>{{ settings.host }}</code> only, so other machines can't reach it yet. Restart with <code>INFOCAB_HOST=0.0.0.0</code> (ideally with TLS — see the runbook).
+      {% else %}Reachable from the network over plain HTTP: tokens and browsing data travel unencrypted. Configure TLS (<code>INFOCAB_TLS_CERT</code>/<code>INFOCAB_TLS_KEY</code>) or use a private network such as Tailscale.{% endif %}
+      </p></div>
+    </div>
+  </section>
+  {% endif %}
 
-{% if not settings.is_lan_exposed %}
-<p class="flash">This hub listens on <code>{{ settings.host }}</code> only, so other machines can't reach it yet.
-Restart with <code>INFOCAB_HOST=0.0.0.0</code> (ideally with TLS — see the runbook).</p>
-{% elif not settings.tls %}
-<p class="flash warn">Reachable from the network over plain HTTP: tokens and browsing data travel unencrypted.
-Configure TLS (<code>INFOCAB_TLS_CERT</code>/<code>INFOCAB_TLS_KEY</code>) or use a private network such as Tailscale.</p>
-{% endif %}
+  <section class="panel span-6">
+    <h2>Paired devices</h2>
+    {% if is_owner %}
+    <form class="toolbar" method="post" action="/ui/devices/pair">
+      <div class="eva-field grow"><label class="eva-field-label" for="name">Device name</label><input id="name" class="eva-input" name="name" required></div>
+      <button class="eva-btn" data-variant="primary" type="submit">Pair a device</button>
+    </form>
+    {% else %}<p class="empty">Pairing and revoking are only available to the owner on the hub machine.</p>{% endif %}
+    {% if devices %}
+    <div class="eva-table-wrap"><table class="eva-table">
+      <thead><tr><th>Name</th><th class="num">Paired</th><th class="num">Last used</th><th>Status</th><th></th></tr></thead>
+      <tbody>
+      {% for d in devices %}
+        <tr>
+          <td>{{ d.name }}</td>
+          <td class="num">{{ d.created_at.strftime('%Y-%m-%d') }}</td>
+          <td class="num">{{ d.last_used_at|ago_text }}</td>
+          <td>{% if d.active %}<span class="eva-badge" data-variant="mint">active</span>{% else %}<span class="eva-badge">revoked {{ d.revoked_at.strftime('%Y-%m-%d') }}</span>{% endif %}</td>
+          <td>{% if is_owner and d.active %}
+            <form method="post" action="/ui/devices/revoke"><input type="hidden" name="name" value="{{ d.name }}"><button class="eva-btn" data-variant="emergency" data-size="sm" type="submit">Revoke</button></form>
+          {% endif %}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table></div>
+    {% else %}<p class="empty">No devices paired yet.</p>{% endif %}
+  </section>
 
-{% if is_owner %}
-<form class="row" method="post" action="/ui/devices/pair">
-  <input name="name" placeholder="Device name" required>
-  <button type="submit">Pair a device</button>
-</form>
-{% else %}
-<p class="muted">Pairing and revoking are only available to the owner on the hub machine.</p>
-{% endif %}
-
-{% if devices %}
-<table class="items">
-  <thead><tr><th>Name</th><th class="num">Paired</th><th class="num">Last used</th><th>Status</th><th></th></tr></thead>
-  <tbody>
-  {% for d in devices %}
-    <tr>
-      <td>{{ d.name }}</td>
-      <td class="num">{{ d.created_at.strftime('%Y-%m-%d') }}</td>
-      <td class="num">{{ d.last_used_at|ago_text }}</td>
-      <td>{% if d.active %}<span class="ok">active</span>{% else %}<span class="muted">revoked {{ d.revoked_at.strftime('%Y-%m-%d') }}</span>{% endif %}</td>
-      <td>{% if is_owner and d.active %}
-        <form class="inline" method="post" action="/ui/devices/revoke"><input type="hidden" name="name" value="{{ d.name }}"><button type="submit" class="danger">Revoke</button></form>
-      {% endif %}</td>
-    </tr>
-  {% endfor %}
-  </tbody>
-</table>
-{% else %}
-<p class="empty">No devices paired yet.</p>
-{% endif %}
-
-<h2>Browsers seen</h2>
-<table class="items">
-  <thead><tr><th>Browser</th><th>Platform</th><th>From</th><th class="num">First seen</th><th class="num">Last seen</th><th></th></tr></thead>
-  <tbody>
-  {% for a in agents_all %}
-    <tr>
-      <td>{{ a.display_name }}</td><td>{{ a.platform }}</td><td>{{ a.remote_addr }}</td>
-      <td class="num">{{ (a.first_seen_at or a.last_seen_at).strftime('%Y-%m-%d') }}</td>
-      <td class="num">{{ a.last_seen_at|ago_text }}</td>
-      <td>{% if a.agent_id in connected %}<span class="ok">connected</span>{% else %}<span class="muted">offline</span>{% endif %}</td>
-    </tr>
-  {% endfor %}
-  </tbody>
-</table>
+  <section class="panel span-6">
+    <h2>Browsers seen</h2>
+    <div class="eva-table-wrap"><table class="eva-table">
+      <thead><tr><th>Browser</th><th>Platform</th><th>From</th><th class="num">First seen</th><th class="num">Last seen</th><th></th></tr></thead>
+      <tbody>
+      {% for a in agents_all %}
+        <tr>
+          <td>{{ a.display_name }}</td><td>{{ a.platform }}</td><td class="eva-td-mono">{{ a.remote_addr }}</td>
+          <td class="num">{{ (a.first_seen_at or a.last_seen_at).strftime('%Y-%m-%d') }}</td>
+          <td class="num">{{ a.last_seen_at|ago_text }}</td>
+          <td>{% if a.agent_id in connected %}<span class="eva-badge" data-variant="mint">connected</span>{% else %}<span class="eva-badge">offline</span>{% endif %}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table></div>
+  </section>
+</div>
 {% endblock %}

@@ -4,43 +4,49 @@
 {% block content %}
 {% if topics_running %}<meta http-equiv="refresh" content="3">{% endif %}
 {% include "_meaning_nav.html" %}
-<section class="panel">
-  <h3>Coverage <span class="muted small">what the meaning layers can see</span></h3>
-  <table class="kv">
-    <tr><th>Embedding model</th><td>{{ profile or 'off' }}{% if backfill.unavailable %} · <span class="warn">{{ backfill.unavailable }}</span>{% endif %}</td></tr>
-    <tr><th>Open pages</th><td>{{ coverage.open_pages }}</td></tr>
-    <tr><th>With a vector</th><td>{{ coverage.with_vector }}{% if coverage.waiting %} · {{ coverage.waiting }} waiting (catching up){% endif %}</td></tr>
-    <tr><th>Read (have sections)</th><td>{{ coverage.with_sections }} — sections let a page match inside, have neighbours by section, and join more than one topic. <a href="/ui/content">Read unloaded tabs</a></td></tr>
-  </table>
-</section>
+<div class="grid">
+  <section class="panel span-12">
+    <h2>Coverage <span class="muted">what the meaning layers can see</span></h2>
+    <div class="tiles">
+      <eva-stat-tile label="Embedding model" value="{{ profile or 'off' }}" caption="{{ backfill.unavailable or 'local, on demand' }}" tone="{{ 'alert' if backfill.unavailable else 'ok' }}"></eva-stat-tile>
+      <eva-stat-tile label="Open pages" value="{{ coverage.open_pages }}"></eva-stat-tile>
+      <eva-stat-tile label="With a vector" value="{{ coverage.with_vector }}" caption="{{ (coverage.waiting ~ ' waiting') if coverage.waiting else 'all caught up' }}"></eva-stat-tile>
+      <eva-stat-tile label="Read" value="{{ coverage.with_sections }}" caption="have sections" tone="{{ 'warn' if coverage.with_sections < coverage.with_vector / 2 else 'ok' }}"></eva-stat-tile>
+    </div>
+    <p class="meta">Sections let a page match inside, have neighbours by section, and join more than one topic. <a href="/ui/content">Read unloaded tabs</a></p>
+  </section>
 
-<section class="panel">
-  <h3>Topic run <span class="muted small">{% if run %}found {{ run.created_at|ago_text }} over {{ run.items }} pages · {{ run.topics|length }} topics · {{ run.noise }} without a clear topic{% else %}none yet{% endif %}</span></h3>
-  {% if run %}<p class="small muted">Parameters: {% for k, v in run.params|dictsort %}{{ k }} {{ v }}{{ ' · ' if not loop.last }}{% endfor %}</p>{% endif %}
-  <form class="row" method="post" action="/ui/meaning/model/run">
-    <label class="small">reducer <select name="reducer"><option value="umap" {{ 'selected' if defaults.reducer == 'umap' }}>UMAP</option><option value="pca">PCA</option></select></label>
-    <label class="small">dimensions <input name="dims" type="number" min="2" max="50" value="{{ defaults.dims }}" size="3"></label>
-    <label class="small">smallest topic (0 = automatic) <input name="min_cluster_size" type="number" min="0" value="0" size="3"></label>
-    <label class="small">min samples <input name="min_samples" type="number" min="1" value="{{ defaults.min_samples }}" size="3"></label>
-    <button type="submit" {{ 'disabled' if topics_running }}>{{ 'Finding topics…' if topics_running else 'Find topics with these settings' }}</button>
-    {% if topics_error %}<span class="warn small">{{ topics_error }}</span>{% endif %}
-  </form>
-  <p class="muted small">Smaller “smallest topic” → more, finer topics; larger → fewer, broader. More min samples → only dense groups count. Clusters that don't reappear in most resamples are dropped (stability ≥ 50%).</p>
-</section>
+  <section class="panel span-12">
+    <div class="panel-head">
+      <h2>Topic run <span class="muted">{% if run %}found {{ run.created_at|ago_text }} over {{ run.items }} pages · {{ run.topics|length }} topics · {{ run.noise }} without a clear topic{% else %}none yet{% endif %}</span></h2>
+    </div>
+    {% if run %}<div class="cluster">{% for k, v in run.params|dictsort %}<span class="tag">{{ k }} {{ v }}</span>{% endfor %}</div>{% endif %}
+    <form class="toolbar panel-rule" method="post" action="/ui/meaning/model/run">
+      <div class="eva-field"><label class="eva-field-label" for="reducer">Reducer</label>
+        <select id="reducer" class="eva-input" name="reducer"><option value="umap" {{ 'selected' if defaults.reducer == 'umap' }}>UMAP</option><option value="pca">PCA</option></select></div>
+      <div class="eva-field"><label class="eva-field-label" for="dims">Dimensions</label><input id="dims" class="eva-input" name="dims" type="number" min="2" max="50" value="{{ defaults.dims }}" style="width: 6rem"></div>
+      <div class="eva-field"><label class="eva-field-label" for="mcs">Smallest topic (0 = auto)</label><input id="mcs" class="eva-input" name="min_cluster_size" type="number" min="0" value="0" style="width: 8rem"></div>
+      <div class="eva-field"><label class="eva-field-label" for="ms">Min samples</label><input id="ms" class="eva-input" name="min_samples" type="number" min="1" value="{{ defaults.min_samples }}" style="width: 6rem"></div>
+      <button class="eva-btn" data-variant="primary" type="submit" {{ 'disabled' if topics_running }}>{{ 'Finding topics…' if topics_running else 'Find topics with these settings' }}</button>
+      {% if topics_error %}<span class="warn small">{{ topics_error }}</span>{% endif %}
+    </form>
+    <p class="meta">Smaller “smallest topic” → more, finer topics; larger → fewer, broader. More min samples → only dense groups count. New topics need 50% stability across resamples; existing ones stay down to 35%.</p>
+  </section>
 
-<section class="panel">
-  <h3>Per topic: how sure, and what's just outside</h3>
-  {% if diagnostics %}
-  <table class="items">
-    <thead><tr><th>Topic</th><th title="best-section similarity a page needs to also fit">Bar</th><th>Closest pages outside it</th></tr></thead>
-    <tbody>
-    {% for d in diagnostics %}
-      <tr><td>{{ d.name }}</td><td>{{ '%.2f'|format(d.bar) }}</td>
-        <td class="small">{% for k, sim, section in d.near_misses %}{% set h = hits.get(k) %}{% if h %}{{ link(h) }} {{ '%.2f'|format(sim) }}{% if section %} via “{{ section }}”{% endif %}{{ '; ' if not loop.last }}{% endif %}{% endfor %}</td></tr>
-    {% endfor %}
-    </tbody>
-  </table>
-  <p class="muted small">A page “also fits” a topic when its best section reaches the bar — the score of the topic's typical (lower-quartile) core member. Pages just under the bar are candidates you may want to tag by hand.</p>
-  {% else %}<p class="muted small">Find topics first.</p>{% endif %}
-</section>
+  <section class="panel span-12">
+    <h2>Per topic <span class="muted">how sure, and what's just outside</span></h2>
+    {% if diagnostics %}
+    <div class="eva-table-wrap"><table class="eva-table">
+      <thead><tr><th>Topic</th><th class="num" title="best-section similarity a page needs to also fit">Bar</th><th>Closest pages outside it</th></tr></thead>
+      <tbody>
+      {% for d in diagnostics %}
+        <tr><td>{{ d.name }}</td><td class="num">{{ '%.2f'|format(d.bar) }}</td>
+          <td><ul class="plain">{% for k, sim, section in d.near_misses %}{% set h = hits.get(k) %}{% if h %}<li>{{ link(h) }} <span class="meta">{{ '%.2f'|format(sim) }}{% if section %} via “{{ section }}”{% endif %}</span></li>{% endif %}{% endfor %}</ul></td></tr>
+      {% endfor %}
+      </tbody>
+    </table></div>
+    <p class="meta">A page “also fits” a topic when its best section reaches the bar — the score of the topic's typical (lower-quartile) core member. Pages just under it are candidates to tag by hand.</p>
+    {% else %}<p class="empty">Find topics first.</p>{% endif %}
+  </section>
+</div>
 {% endblock %}

@@ -1,52 +1,55 @@
 {% extends "base.html" %}
+{% from "_ui.html" import page_head %}
 {% block title %}Stash · Infocabulator{% endblock %}
 {% block content %}
-<h1>Stash</h1>
-<p class="muted">Tabs you closed on purpose — every item keeps its place and video position.
-Restore a whole stash as a window in any browser, or one item at a time.</p>
+{{ page_head('Stash', kicker='Closed on purpose', desc='Every stashed item keeps its place and video position. Restore a whole stash as a window in any browser, or one item at a time.') }}
+<div class="grid">
 {% if not stashes %}
-  <p class="empty">Nothing stashed yet. Stash a tab from its ✎ page, a window from Sessions, or
-  everything matching a search from the Library (try <code>idle:30d is:open</code>).</p>
+  <section class="panel span-12"><p class="empty">Nothing stashed yet. Stash a tab from its ✎ page, a window from Sessions, an area of the Meaning map, or everything matching a search in the Library.</p></section>
 {% endif %}
 {% for s in stashes %}
   {% set total = totals[s.id] %}
-  <details class="window" id="stash-{{ s.id }}" {{ 'open' if loop.first and stashes|length < 4 }}>
-    <summary>
-      <strong>{{ s.name }}</strong>
-      {% if s.purpose %}<em>{{ s.purpose }}</em>{% endif %}
-      <span class="muted">{{ s.size }} item{{ '' if s.size == 1 else 's' }}{% if total %} · {{ total|duration }}{% endif %}
-        · from {{ s.source or 'unknown' }} · {{ s.updated_at|ago_text }}</span>
-    </summary>
+  <section class="panel span-6" id="stash-{{ s.id }}">
+    <div class="panel-head">
+      <h2>{{ s.name }}</h2>
+      <span class="meta">{{ s.size }} item{{ '' if s.size == 1 else 's' }}{% if total %} · {{ total|duration }}{% endif %} · from {{ s.source or 'unknown' }} · {{ s.updated_at|ago_text }}</span>
+    </div>
+    {% if s.purpose %}<p class="prose">{{ s.purpose }}</p>{% endif %}
     {% if agents_all %}
-    <form class="row" method="post" action="/ui/stash/restore">
+    <form class="toolbar" method="post" action="/ui/stash/restore">
       <input type="hidden" name="stash_id" value="{{ s.id }}">
-      <label>Restore all in
-        <select name="to_agent">{% for a in agents_all %}<option value="{{ a.agent_id }}">{{ a.display_name }}{{ '' if a.agent_id in connected else ' (offline — queued)' }}</option>{% endfor %}</select>
-      </label>
-      <label class="check"><input type="checkbox" name="keep" value="true"> keep a copy here</label>
-      <button type="submit">Restore as a window</button>
+      <div class="eva-field">
+        <label class="eva-field-label" for="to-{{ s.id }}">Restore all in</label>
+        <select id="to-{{ s.id }}" class="eva-input" name="to_agent">{% for a in agents_all %}<option value="{{ a.agent_id }}">{{ a.display_name }}{{ '' if a.agent_id in connected else ' (offline — queued)' }}</option>{% endfor %}</select>
+      </div>
+      <label class="cluster small"><input type="checkbox" name="keep" value="true"> keep a copy here</label>
+      <button class="eva-btn" type="submit">Restore as a window</button>
     </form>
     {% endif %}
-    <ol class="tabs">
-    {% for e in s.entries %}{% set item = items.get(e.item_key) %}
-      <li>
-        <a href="{{ e.url|href }}" target="_blank" rel="noopener noreferrer" {{ open_attrs(e.item_key, stash_id=s.id) }}>{{ item.display_title if item else e.url }}</a>
-        {% if item %}<a class="edit" href="{{ query_url('/ui/item', key=item.key) }}">✎</a>
-          <span class="muted small">{{ item.channel or (item.url|site) }}{% if item.duration_sec %} · {{ item.duration_sec|duration }}{% endif %}{% if item.progress_sec %} · resumes at {{ item.progress_sec|duration }}{% endif %}</span>{% endif %}
-        {% if connected %}
-        <form class="inline" method="post" action="/ui/stash/restore">
-          <input type="hidden" name="stash_id" value="{{ s.id }}"><input type="hidden" name="item_key" value="{{ e.item_key }}">
-          <select name="to_agent">{% for a in agents_all if a.agent_id in connected %}<option value="{{ a.agent_id }}">{{ a.short_name }}</option>{% endfor %}</select>
-          <button type="submit">Open</button>
-        </form>
-        {% endif %}
-      </li>
-    {% endfor %}
-    </ol>
-    <form class="inline" method="post" action="/ui/stash/delete">
+    <details class="eva-collapsible" {{ 'open' if loop.first and stashes|length < 4 }}>
+      <summary class="panel-summary">{{ s.size }} item{{ '' if s.size == 1 else 's' }}</summary>
+      <ol class="plan" style="padding-top: var(--space-2)">
+      {% for e in s.entries %}{% set item = items.get(e.item_key) %}
+        <li>
+          <a href="{{ e.url|href }}" target="_blank" rel="noopener noreferrer" {{ open_attrs(e.item_key, stash_id=s.id) }}>{{ item.display_title if item else e.url }}</a>
+          {% if item %}<a class="edit" href="{{ query_url('/ui/item', key=item.key) }}">✎</a>
+            <div class="meta">{{ item.channel or (item.url|site) }}{% if item.duration_sec %} · {{ item.duration_sec|duration }}{% endif %}{% if item.progress_sec %} · resumes at {{ item.progress_sec|duration }}{% endif %}</div>{% endif %}
+          {% if connected %}
+          <form class="cluster" method="post" action="/ui/stash/restore">
+            <input type="hidden" name="stash_id" value="{{ s.id }}"><input type="hidden" name="item_key" value="{{ e.item_key }}">
+            <select class="eva-input" name="to_agent" aria-label="Open in" style="width: auto">{% for a in agents_all if a.agent_id in connected %}<option value="{{ a.agent_id }}">{{ a.short_name }}</option>{% endfor %}</select>
+            <button class="eva-btn" data-variant="secondary" data-size="sm" type="submit">Open</button>
+          </form>
+          {% endif %}
+        </li>
+      {% endfor %}
+      </ol>
+    </details>
+    <form method="post" action="/ui/stash/delete">
       <input type="hidden" name="stash_id" value="{{ s.id }}">
-      <button type="submit" class="danger" title="Items stay in the library">Forget this stash</button>
+      <button class="eva-btn" data-variant="emergency" data-size="sm" type="submit" title="Items stay in the library">Forget this stash</button>
     </form>
-  </details>
+  </section>
 {% endfor %}
+</div>
 {% endblock %}

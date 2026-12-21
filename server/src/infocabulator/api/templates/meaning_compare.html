@@ -3,45 +3,61 @@
 {% from "_meaning_item.html" import link %}
 {% block content %}
 {% include "_meaning_nav.html" %}
-<form class="row" method="get" action="/ui/meaning/compare">
-  {% for name, value in [('a', a), ('b', b)] %}
-  <select name="{{ name }}" aria-label="Page {{ name|upper }}">
-    <option value="">Page {{ name|upper }}</option>
-    {% for h in choices.values()|sort(attribute='item.display_title') %}
-      <option value="{{ h.item.key }}" {{ 'selected' if h.item.key == value }}>{{ h.item.display_title[:90] }}</option>
-    {% endfor %}
-  </select>
-  {% endfor %}
-  <button type="submit">Compare</button>
-</form>
-{% if a and b and not comparison %}<p class="warn">One of these pages has no vector yet (or isn't open).</p>{% endif %}
+<div class="grid">
+  <section class="panel span-12">
+    <form class="toolbar" method="get" action="/ui/meaning/compare">
+      {% for name, value in [('a', a), ('b', b)] %}
+      <div class="eva-field grow">
+        <label class="eva-field-label" for="page-{{ name }}">Page {{ name|upper }}</label>
+        <select id="page-{{ name }}" class="eva-input" name="{{ name }}">
+          <option value="">Choose an open page</option>
+          {% for h in choices.values()|sort(attribute='item.display_title') %}
+            <option value="{{ h.item.key }}" {{ 'selected' if h.item.key == value }}>{{ h.item.display_title[:90] }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      {% endfor %}
+      <button class="eva-btn" data-variant="primary" type="submit">Compare</button>
+    </form>
+    {% if a and b and not comparison %}<p class="warn small">One of these pages has no vector yet (or isn't open).</p>{% endif %}
+    {% if not comparison %}<p class="empty">Pick two open pages — or use “compare” next to a neighbour on the map.</p>{% endif %}
+  </section>
 {% if comparison %}{% set ha, hb = hits.get(a), hits.get(b) %}
-<section class="panel">
-  <h3>{{ link(ha) }} <span class="muted">and</span> {{ link(hb) }}</h3>
-  <p><strong>{{ '%.2f'|format(comparison.overall) }}</strong> <span class="muted small">overall similarity (1 = same meaning, ~0 = unrelated)</span>
-    {% if comparison.shared_topics %} · same topic: {{ comparison.shared_topics|join(', ') }}{% endif %}</p>
+  <section class="panel span-12">
+    <div class="panel-head">
+      <h2 style="text-transform: none; letter-spacing: 0.02em">{{ link(ha) }} <span class="muted">and</span> {{ link(hb) }}</h2>
+    </div>
+    <div class="tiles">
+      <eva-stat-tile label="Overall similarity" value="{{ '%.2f'|format(comparison.overall) }}" caption="1 = same meaning, ~0 = unrelated"></eva-stat-tile>
+      <eva-stat-tile label="Neighbours in common" value="{{ comparison.near_both|length }}" unit="of 12"></eva-stat-tile>
+      <eva-stat-tile label="Shared topics" value="{{ comparison.shared_topics|length }}" caption="{{ comparison.shared_topics|join(', ') or 'none' }}"></eva-stat-tile>
+    </div>
+  </section>
   {% if comparison.grid %}
-  <h4>Section by section <span class="muted small">which parts are about the same thing (stronger colour = closer)</span></h4>
-  <div class="scroll-x"><table class="heat">
-    <thead><tr><th>{{ ha.item.display_title[:30] }} ↓ / {{ hb.item.display_title[:30] }} →</th>{% for s in comparison.b_sections %}<th scope="col" class="small">{{ s[:28] }}</th>{% endfor %}</tr></thead>
-    <tbody>{% for row in comparison.grid %}{% set i = loop.index0 %}
-      <tr><th scope="row" class="small">{{ comparison.a_sections[i][:40] }}</th>
-      {% for v in row %}<td class="heat-{{ ((v - 0.3) / 0.6 * 4)|round|int if v > 0.3 else 'none' }}" title="{{ '%.2f'|format(v) }}">{{ '%.2f'|format(v) }}</td>{% endfor %}</tr>
-    {% endfor %}</tbody>
-  </table></div>
-  {% else %}<p class="muted small">Section by section needs both pages read (Content → Read now).</p>{% endif %}
-  <h4>Neighbourhoods <span class="muted small">their 12 nearest open pages — the same part of your browsing, or different parts?</span></h4>
-  <div class="cols3">
-    {% for title, keys in [('Near both', comparison.near_both), ('Near only the first', comparison.near_a), ('Near only the second', comparison.near_b)] %}
-    <div><h5>{{ title }} ({{ keys|length }})</h5><ol class="small">{% for k in keys %}{% set h = hits.get(k) %}{% if h %}<li>{{ link(h) }}</li>{% endif %}{% endfor %}</ol></div>
-    {% endfor %}
-  </div>
-  <h4>Key phrases</h4>
-  <div class="cols3">
-    <div><h4>Both mention</h4><p class="small">{{ comparison.shared_phrases|join(' · ') or '—' }}</p></div>
-    <div><h4>Only the first</h4><p class="small">{{ comparison.only_a|join(' · ') or '—' }}</p></div>
-    <div><h4>Only the second</h4><p class="small">{{ comparison.only_b|join(' · ') or '—' }}</p></div>
-  </div>
-</section>
-{% else %}<p class="muted">Pick two open pages — or use <em>compare</em> next to a neighbour on the map.</p>{% endif %}
+  <section class="panel span-12">
+    <h2>Section by section <span class="muted">which parts are about the same thing (stronger colour = closer)</span></h2>
+    <div class="scroll-x"><table class="heat">
+      <thead><tr><th>{{ ha.item.display_title[:30] }} ↓ / {{ hb.item.display_title[:30] }} →</th>{% for s in comparison.b_sections %}<th scope="col">{{ s[:28] }}</th>{% endfor %}</tr></thead>
+      <tbody>{% for row in comparison.grid %}{% set i = loop.index0 %}
+        <tr><th scope="row">{{ comparison.a_sections[i][:40] }}</th>
+        {% for v in row %}<td class="heat-{{ ((v - 0.3) / 0.6 * 4)|round|int if v > 0.3 else 'none' }}" title="{{ '%.2f'|format(v) }}">{{ '%.2f'|format(v) }}</td>{% endfor %}</tr>
+      {% endfor %}</tbody>
+    </table></div>
+  </section>
+  {% endif %}
+  {% for title, keys in [('Near both', comparison.near_both), ('Near only the first', comparison.near_a), ('Near only the second', comparison.near_b)] %}
+  <section class="panel span-4">
+    <h2>{{ title }} <span class="muted">{{ keys|length }}</span></h2>
+    {% if keys %}<ol class="plan">{% for k in keys %}{% set h = hits.get(k) %}{% if h %}<li>{{ link(h) }}</li>{% endif %}{% endfor %}</ol>{% else %}<p class="empty">none</p>{% endif %}
+  </section>
+  {% endfor %}
+  {% for title, phrases in [('Both mention', comparison.shared_phrases), ('Only the first', comparison.only_a), ('Only the second', comparison.only_b)] %}
+  <section class="panel span-4">
+    <h2>{{ title }}</h2>
+    {% if phrases %}<div class="cluster">{% for p in phrases %}<span class="tag">{{ p }}</span>{% endfor %}</div>{% else %}<p class="empty">—</p>{% endif %}
+  </section>
+  {% endfor %}
+  {% if not comparison.grid %}<p class="meta span-12">Section by section needs both pages read (Content → Read now).</p>{% endif %}
+{% endif %}
+</div>
 {% endblock %}

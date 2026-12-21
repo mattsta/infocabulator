@@ -11,16 +11,16 @@
     {% if dupe_actions %}
     <form class="inline" method="post" action="/ui/duplicates/close">
       <input type="hidden" name="key" value="{{ item.key }}">
-      <button type="submit" title="Keep one tab per browser, close the rest">Keep one</button>
+      <button class="eva-btn" data-variant="secondary" data-size="sm" type="submit" title="Keep one tab per browser, close the rest">Keep one</button>
     </form>
     {% endif %}
-    {% if 'status' not in columns and item.status != 'inbox' %}<span class="badge status-{{ item.status }}">{{ item.status }}</span>{% endif %}
-    {% if 'priority' not in columns and item.priority %}<span class="badge prio">p{{ item.priority }}</span>{% endif %}
-    {% if item.resolution == 'unavailable' %}<span class="badge warn">gone</span>{% endif %}
-    {% if item.resolution == 'pending' %}<span class="badge">resolving</span>{% endif %}
+    {% if 'status' not in columns and item.status != 'inbox' %}<span class="eva-badge" data-variant="amber">{{ item.status }}</span>{% endif %}
+    {% if 'priority' not in columns and item.priority %}<span class="eva-badge">p{{ item.priority }}</span>{% endif %}
+    {% if item.resolution == 'unavailable' %}<span class="eva-badge" data-variant="emergency">gone</span>{% endif %}
+    {% if item.resolution == 'pending' %}<span class="eva-badge" data-variant="blue">resolving</span>{% endif %}
     {% if 'tags' not in columns %}{% for tag in item.tags %}<a class="tag" href="{{ query_url('/ui', q='#' ~ tag) }}">{{ tag }}</a>{% endfor %}{% endif %}
     {% if hit.match and hit.match.kind != 'title' %}
-      <div class="why small">
+      <div class="sub">
         {% if hit.match.kind == 'text' %}in the page: {{ hit.match.snippet|highlight }}
         {% else %}by meaning{% if hit.match.label %} · “{{ hit.match.label }}”{% endif %} · {{ '%.2f'|format(hit.match.score) }}{% endif %}
         {% set at = moment(hit) %}{% if at %} · <a href="{{ at[0]|href }}" target="_blank" rel="noopener noreferrer">▶ {{ at[1] }}</a>{% endif %}
@@ -35,7 +35,7 @@
   {% elif key == 'site' %}
   <td><a href="{{ query_url('/ui', q='site:' ~ (item.url|site)) }}">{{ item.url|site }}</a></td>
   {% elif key == 'status' %}
-  <td><span class="badge status-{{ item.status }}">{{ item.status }}</span></td>
+  <td><span class="eva-badge" data-variant="amber">{{ item.status }}</span></td>
   {% elif key == 'priority' %}
   <td class="num">{{ ('p' ~ item.priority) if item.priority else '' }}</td>
   {% elif key == 'tags' %}

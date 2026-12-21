@@ -1,65 +1,94 @@
 {% extends "base.html" %}
+{% from "_ui.html" import page_head %}
 {% block title %}Plan · Infocabulator{% endblock %}
 {% macro cand_row(c) %}
   {% set item = c.item %}
   <li>
     <a href="{{ item.resume_url|href }}" target="_blank" rel="noopener noreferrer" {{ open_attrs(item.key) }}>{{ item.display_title }}</a>
     <a class="edit" href="{{ query_url('/ui/item', key=item.key) }}">✎</a>
-    <span class="muted small">{{ c.minutes }} min{{ ' read' if item.kind == 'page' }}{% if item.progress_sec %} · {{ ('resumes at ' ~ (item.progress_sec|duration)) if item.kind != 'page' else ((item.progress_ratio * 100)|round|int ~ '% read') }}{% endif %}{% if item.priority %} · p{{ item.priority }}{% endif %}{% if item.status != 'inbox' %} · {{ item.status }}{% endif %} · {{ item.channel or (item.url|site) }}</span>
+    <div class="meta">{{ c.minutes }} min{{ ' read' if item.kind == 'page' }}{% if item.progress_sec %} · {{ ('resumes at ' ~ (item.progress_sec|duration)) if item.kind != 'page' else ((item.progress_ratio * 100)|round|int ~ '% read') }}{% endif %}{% if item.priority %} · p{{ item.priority }}{% endif %}{% if item.status != 'inbox' %} · {{ item.status }}{% endif %} · {{ item.channel or (item.url|site) }}</div>
   </li>
 {% endmacro %}
 {% block content %}
-<h1>Plan</h1>
-<form class="search" method="get" action="/ui/plan" data-live="#plan-region">
-  <label class="inline-label">I have <input name="minutes" value="{{ minutes }}" size="4" inputmode="numeric" data-focus-key="/"> minutes</label>
-  <input type="search" name="q" value="{{ q }}" placeholder="Limit to (optional search)">
-  <button type="submit" data-live-hide>Plan</button>
-</form>
-
-<div id="plan-region">
-<section class="panel">
-  <h3>Fits in {{ minutes }} minutes — {{ result.pick.used }} min planned</h3>
-  {% if result.pick.chosen %}
-    <ol class="plan">{% for c in result.pick.chosen %}{{ cand_row(c) }}{% endfor %}</ol>
-  {% else %}
-    <p class="empty">Nothing with a known length fits.</p>
-  {% endif %}
-  <p class="muted small">
-    Chosen by priority, finishing what you started, what you queued, and how long it has waited.
-    Lengths are at {{ rate }}× speed.
-    {% if result.pick.left_out %}{{ result.pick.left_out|length }} other item(s) didn't fit.{% endif %}
-    {% if result.unknown_items %}{{ result.unknown_items }} item(s) have no known length yet (open them once to learn it).{% endif %}
-  </p>
-</section>
-
-<section class="panel">
-  <h3>This week</h3>
-  {% for f in week.slots %}
-    <h4>{{ f.slot.label }} <span class="muted small">{{ f.used }} of {{ f.slot.minutes }} min</span></h4>
-    {% if f.items %}<ol class="plan">{% for c in f.items %}{{ cand_row(c) }}{% endfor %}</ol>{% else %}<p class="muted small">free</p>{% endif %}
-  {% endfor %}
-  <p class="muted small">Doesn't fit this week: {{ week.unplaced|length }} item(s), {{ (week.backlog_minutes / 60)|round(1) }} h.</p>
-</section>
-
-<section class="panel">
-  <h3>Backlog</h3>
-  <p>{{ (backlog.known_minutes / 60)|round(1) }} h across {{ backlog.known_items }} item(s) with a known length{% if backlog.unknown_items %}, plus {{ backlog.unknown_items }} of unknown length{% endif %}.</p>
-  <div class="two-col">
-    <table class="mini"><tr><th>Top tag</th><th class="num">Hours</th></tr>
-      {% for name, m in backlog.by_tag %}<tr><td><a class="tag" href="{{ query_url('/ui', q='#' ~ name) }}">{{ name }}</a></td><td class="num">{{ (m / 60)|round(1) }}</td></tr>{% endfor %}</table>
-    <table class="mini"><tr><th>Channel / site</th><th class="num">Hours</th></tr>
-      {% for name, m in backlog.by_channel %}<tr><td>{{ name }}</td><td class="num">{{ (m / 60)|round(1) }}</td></tr>{% endfor %}</table>
-  </div>
-</section>
+{{ page_head('Plan', kicker='Time', desc='Videos and articles that fit the time you have, chosen by priority, what you started, what you queued and how long it has waited.') }}
+<div class="grid">
+  <section class="panel span-12">
+    <form class="toolbar" method="get" action="/ui/plan" data-live="#plan-region">
+      <div class="eva-field">
+        <label class="eva-field-label" for="minutes">Minutes available</label>
+        <input id="minutes" class="eva-input" name="minutes" value="{{ minutes }}" size="5" inputmode="numeric" data-focus-key="/">
+      </div>
+      <div class="eva-field grow">
+        <label class="eva-field-label" for="q">Limit to</label>
+        <input id="q" class="eva-input" type="search" name="q" value="{{ q }}" placeholder="Optional search">
+      </div>
+      <button class="eva-btn" data-variant="primary" type="submit" data-live-hide>Plan</button>
+    </form>
+  </section>
 </div>
 
-<details class="tools">
-  <summary>Playback speed and weekly time slots</summary>
-  <form method="post" action="/ui/plan/settings" class="settings">
-    <label>Playback speed <input name="rate" value="{{ rate }}" size="4"></label>
-    <label>Time slots <small class="muted">(one per line: a label, then a duration like 45m or 1h30m)</small>
-      <textarea name="slots" rows="5">{{ slots_text }}</textarea></label>
-    <button type="submit">Save</button>
-  </form>
-</details>
+<div class="grid" id="plan-region">
+  <section class="panel span-8">
+    <div class="panel-head">
+      <h2>Fits in {{ minutes }} minutes</h2>
+      <eva-stat-tile label="Planned" value="{{ result.pick.used }}" unit="min"></eva-stat-tile>
+    </div>
+    {% if result.pick.chosen %}
+      <ol class="plan">{% for c in result.pick.chosen %}{{ cand_row(c) }}{% endfor %}</ol>
+    {% else %}
+      <p class="empty">Nothing with a known length fits.</p>
+    {% endif %}
+    <p class="meta">Lengths at {{ rate }}× speed.
+      {% if result.pick.left_out %}{{ result.pick.left_out|length }} other item(s) didn't fit.{% endif %}
+      {% if result.unknown_items %}{{ result.unknown_items }} item(s) have no known length yet (open them once to learn it).{% endif %}</p>
+  </section>
+
+  <section class="panel span-4">
+    <h2>Backlog</h2>
+    <div class="tiles">
+      <eva-stat-tile label="Known length" value="{{ (backlog.known_minutes / 60)|round(1) }}" unit="h" caption="{{ backlog.known_items }} items"></eva-stat-tile>
+      {% if backlog.unknown_items %}<eva-stat-tile label="Unknown length" value="{{ backlog.unknown_items }}" unit="items"></eva-stat-tile>{% endif %}
+    </div>
+    <div class="eva-table-wrap"><table class="eva-table">
+      <thead><tr><th>Top tag</th><th class="num">Hours</th></tr></thead>
+      <tbody>{% for name, m in backlog.by_tag %}<tr><td><a class="tag" href="{{ query_url('/ui', q='#' ~ name) }}">{{ name }}</a></td><td class="num">{{ (m / 60)|round(1) }}</td></tr>{% else %}<tr><td colspan="2" class="muted">no tags yet</td></tr>{% endfor %}</tbody>
+    </table></div>
+    <div class="eva-table-wrap"><table class="eva-table">
+      <thead><tr><th>Channel / site</th><th class="num">Hours</th></tr></thead>
+      <tbody>{% for name, m in backlog.by_channel %}<tr><td>{{ name }}</td><td class="num">{{ (m / 60)|round(1) }}</td></tr>{% endfor %}</tbody>
+    </table></div>
+  </section>
+
+  <section class="panel span-12">
+    <div class="panel-head">
+      <h2>This week</h2>
+      <span class="meta">doesn't fit: {{ week.unplaced|length }} item(s), {{ (week.backlog_minutes / 60)|round(1) }} h</span>
+    </div>
+    <div class="grid">
+    {% for f in week.slots %}
+      <div class="stack span-4">
+        <h4>{{ f.slot.label }} <span class="muted">{{ f.used }} / {{ f.slot.minutes }} min</span></h4>
+        {% if f.items %}<ol class="plan">{% for c in f.items %}{{ cand_row(c) }}{% endfor %}</ol>{% else %}<p class="empty">free</p>{% endif %}
+      </div>
+    {% endfor %}
+    </div>
+  </section>
+
+  <section class="panel span-12">
+    <details class="eva-collapsible">
+      <summary class="panel-summary">Playback speed and weekly time slots</summary>
+      <form method="post" action="/ui/plan/settings" class="stack" style="padding-top: var(--space-3); max-width: 560px">
+        <div class="eva-field">
+          <label class="eva-field-label" for="rate">Playback speed</label>
+          <input id="rate" class="eva-input" name="rate" value="{{ rate }}" size="4">
+        </div>
+        <div class="eva-field">
+          <label class="eva-field-label" for="slots">Time slots — one per line: a label, then a duration like 45m or 1h30m</label>
+          <textarea id="slots" class="eva-textarea" name="slots" rows="5">{{ slots_text }}</textarea>
+        </div>
+        <div class="cluster"><button class="eva-btn" type="submit">Save</button></div>
+      </form>
+    </details>
+  </section>
+</div>
 {% endblock %}

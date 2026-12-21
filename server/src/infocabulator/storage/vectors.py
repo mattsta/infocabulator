@@ -143,8 +143,10 @@ class VectorRepository:
         return np.frombuffer(value, dtype=np.float32) if value is not None else None
 
     def counts(self, profile: str) -> dict[str, int]:
+        """Vectors per source, for open items only (ADR-0013)."""
         rows = self._db.query(
-            "SELECT source, count(*) AS n FROM vectors WHERE profile = ? GROUP BY source",
+            "SELECT v.source, count(*) AS n FROM vectors v WHERE v.profile = ? "
+            f"AND {active_sql('v', 'item_key')} GROUP BY v.source",
             (profile,),
         )
         return {r["source"]: r["n"] for r in rows}

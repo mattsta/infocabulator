@@ -14,7 +14,7 @@ model has settled.
 
 ## Iterations (outline — detailed when M7.3 lands)
 
-- 8.1 Evaluate UI stacks for dense data (virtualized sortable/resizable tables, tree/outline
+- 8.1 ✅ UI stack: eva-ui + our layout system (ADR-0015). Remaining: evaluate UI stacks for dense data (virtualized sortable/resizable tables, tree/outline
   views, drag-and-drop, command palette) → ADR superseding/amending ADR-0001
 - 8.2 **Meaning workbench** — embeddings and clustering as one model with one interface
   (detailed below); then treemap/sunburst for Explore, timelines (added vs consumed)
@@ -92,6 +92,8 @@ stability hysteresis (35% to stay, 50% to appear). Verified: close a tab + reloa
 pages moved, colours unchanged; topics re-run after the change → all continued.
 
 ## Change log
+
+- 2026-12-21 — 8.1 done as ADR-0015: eva-ui vendored, layout system, every page rebuilt (0.11.0).
 
 - 2026-12-21 — 8.2f: the map stays put (0.10.1).
 

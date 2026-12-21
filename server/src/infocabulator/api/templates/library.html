@@ -1,97 +1,113 @@
 {% extends "base.html" %}
+{% from "_ui.html" import page_head %}
+{% block title %}Library · Infocabulator{% endblock %}
 {% block content %}
-<form class="search" method="get" action="/ui" data-live="#results">
-  <input type="search" name="q" value="{{ q }}" autofocus placeholder="Search" data-focus-key="/">
-  <input type="hidden" name="cols" value="{{ cols }}">
-  <input type="hidden" name="sort" value="{{ sort }}">
-  <button type="submit" data-live-hide>Search</button>
-</form>
-<p class="syntax muted small">Showing <strong>open items only</strong> — add <code>is:any</code> to include closed ones, or <code>is:closed</code> for only those.
-  Filters: <code>#tag</code> <code>is:queued</code> <code>is:stashed</code> <code>kind:video</code> <code>site:</code> <code>on:</code> <code>idle:30d</code> <code>p:2</code> <code>sort:-added</code></p>
+{{ page_head('Library', kicker='Open items', desc='Every page open in your browsers. Search titles, words inside pages, or meaning; act on what matches.') }}
 
-<div id="results">
-<div class="resultbar">
-  <span>{{ page.total }} match{{ '' if page.total == 1 else 'es' }}
-    · sorted by <strong>{{ active_sort.field.value }}</strong>{% if active_sort.field.value != 'relevance' %} {{ 'newest/highest first' if active_sort.descending else 'oldest/lowest first' }}{% endif %}
-    <span class="muted small">(click a column header to sort; again to reverse)</span>
-  </span>
-  <details class="picker">
-    <summary>Columns</summary>
-    <form method="get" action="/ui">
-      <input type="hidden" name="q" value="{{ q }}">
-      <input type="hidden" name="sort" value="{{ sort }}">
-      <div class="checks">
-      {% for key, col in COLUMNS.items() %}
-        <label><input type="checkbox" name="c" value="{{ key }}" {{ 'checked' if key in columns }} {{ 'disabled' if key == 'title' }}> {{ col.label or 'Thumbnail' }}</label>
-      {% endfor %}
+<div class="grid">
+  <section class="panel span-8" aria-label="Search">
+    <form class="toolbar" method="get" action="/ui" data-live="#results" role="search">
+      <div class="eva-field grow">
+        <label class="eva-field-label" for="q">Search</label>
+        <input id="q" class="eva-input" type="search" name="q" value="{{ q }}" autofocus placeholder="Words, #tag, site:, is:queued …" data-focus-key="/">
       </div>
-      <button type="submit">Apply</button>
-    </form>
-    <form method="post" action="/ui/columns/default">
       <input type="hidden" name="cols" value="{{ cols }}">
-      <input type="hidden" name="back" value="{{ query_url('/ui', q=q, sort=sort, cols=cols) }}">
-      <button type="submit" title="Use the current columns whenever none are chosen">Make these the default</button>
+      <input type="hidden" name="sort" value="{{ sort }}">
+      <button class="eva-btn" data-variant="primary" type="submit" data-live-hide>Search</button>
     </form>
-  </details>
-</div>
+    <p class="syntax small muted">Open items only — <code>is:any</code> adds closed ones, <code>is:closed</code> shows only those.
+      Filters: <code>#tag</code> <code>is:queued</code> <code>is:stashed</code> <code>kind:video</code> <code>site:</code> <code>on:</code> <code>idle:30d</code> <code>p:2</code> <code>sort:-added</code> <code>mode:meaning</code></p>
+  </section>
 
-{% if q and connected and page.hits %}
-<section class="panel">
-  <h3>Act on the open tabs matching this search <span class="muted small">exact matches only — never on meaning matches</span></h3>
-  {% for agent_id in connected %}{% set a = (agents_all|selectattr('agent_id', 'equalto', agent_id)|first) %}
-  <div class="row declutter">
-    <strong>{{ a.display_name if a else agent_id[:8] }}</strong>
-    <form class="inline" method="post" action="/ui/stash/matching">
-      <input type="hidden" name="agent_id" value="{{ agent_id }}"><input type="hidden" name="query" value="{{ q }}">
-      <input type="hidden" name="back" value="{{ query_url('/ui', q=q, sort=sort, cols=cols) }}">
-      <input name="into" placeholder="Stash name (default: Loose tabs)" size="30">
-      <button type="submit" title="Save them in a stash, then close them">Stash &amp; close</button>
-    </form>
-    {% for op, label, hint in [('unload', 'Unload', 'Free memory; tabs stay in place'), ('gather', 'Gather into one window', 'Move them into a new window')] %}
-    <form class="inline" method="post" action="/ui/bulk">
-      <input type="hidden" name="agent_id" value="{{ agent_id }}"><input type="hidden" name="query" value="{{ q }}">
-      <input type="hidden" name="op" value="{{ op }}"><input type="hidden" name="name" value="{{ query.tags[0].rsplit('/', 1)[-1] if query.tags else '' }}">
-      <input type="hidden" name="back" value="{{ query_url('/ui', q=q, sort=sort, cols=cols) }}">
-      <button type="submit" title="{{ hint }}">{{ label }}</button>
-    </form>
-    {% endfor %}
-  </div>
-  {% endfor %}
-  <p class="muted small"><code>idle:30d is:open</code> finds tabs you haven't looked at in a month.</p>
-</section>
-{% elif connected and not q %}
-<p class="muted small">Search to stash, unload or gather the matching tabs.</p>
-{% endif %}
+  <section class="panel span-4" aria-label="Act on matches">
+    <h2>Act on matching tabs <span class="muted">exact matches only</span></h2>
+    {% if q and connected and page.hits %}
+      {% for agent_id in connected %}{% set a = (agents_all|selectattr('agent_id', 'equalto', agent_id)|first) %}
+      <div class="stack">
+        <div class="meta">{{ a.display_name if a else agent_id[:8] }}</div>
+        <form class="cluster" method="post" action="/ui/stash/matching">
+          <input type="hidden" name="agent_id" value="{{ agent_id }}"><input type="hidden" name="query" value="{{ q }}">
+          <input type="hidden" name="back" value="{{ query_url('/ui', q=q, sort=sort, cols=cols) }}">
+          <input class="eva-input" name="into" placeholder="Stash name" aria-label="Stash name" style="flex:1 1 140px">
+          <button class="eva-btn" data-size="sm" type="submit" title="Save them in a stash, then close them">Stash &amp; close</button>
+        </form>
+        <div class="cluster">
+        {% for op, label, hint in [('unload', 'Unload', 'Free memory; tabs stay in place'), ('gather', 'Gather into one window', 'Move them into a new window')] %}
+          <form method="post" action="/ui/bulk">
+            <input type="hidden" name="agent_id" value="{{ agent_id }}"><input type="hidden" name="query" value="{{ q }}">
+            <input type="hidden" name="op" value="{{ op }}"><input type="hidden" name="name" value="{{ query.tags[0].rsplit('/', 1)[-1] if query.tags else '' }}">
+            <input type="hidden" name="back" value="{{ query_url('/ui', q=q, sort=sort, cols=cols) }}">
+            <button class="eva-btn" data-variant="secondary" data-size="sm" type="submit" title="{{ hint }}">{{ label }}</button>
+          </form>
+        {% endfor %}
+        </div>
+      </div>
+      {% endfor %}
+    {% elif not connected %}
+      <p class="empty">No browser connected.</p>
+    {% else %}
+      <p class="empty">Search first; then stash, unload or gather what matches. <code>idle:30d</code> finds tabs untouched for a month.</p>
+    {% endif %}
+  </section>
 
-{% if q or sort %}
-<details class="tools">
-  <summary>Save this view (search, sort and columns){% if group_agents and page.hits %} · group these tabs in the browser{% endif %}</summary>
-  <form class="row" method="post" action="/ui/views">
-    <input type="hidden" name="query" value="{{ q }}{% if sort %} sort:{{ sort }}{% endif %}">
-    <input type="hidden" name="cols" value="{{ cols }}">
-    <input name="name" placeholder="View name" required>
-    <button type="submit">Save view</button>
-  </form>
-  {% for agent_id in group_agents %}
-  <form class="row" method="post" action="/ui/group">
-    <input type="hidden" name="agent_id" value="{{ agent_id }}">
-    <input type="hidden" name="query" value="{{ q }}">
-    <input type="hidden" name="back" value="{{ query_url('/ui', q=q, sort=sort, cols=cols) }}">
-    <input name="title" value="{{ query.tags[0].rsplit('/', 1)[-1] if query.tags else q }}" required>
-    <button type="submit">Group open tabs in browser {{ agent_id[:8] }}</button>
-  </form>
-  {% endfor %}
-</details>
-{% endif %}
-
-{% if not page.hits %}
-  <p class="empty">{% if q %}Nothing matches “{{ q }}”.{% else %}Nothing here yet — connect the extension.{% endif %}</p>
-{% else %}
-  {% with hits=page.hits %}{% include "_item_table.html" %}{% endwith %}
-  {% if page.has_more %}
-    <p class="more"><a href="{{ query_url('/ui', q=q, sort=sort, cols=cols, limit=page.limit + page_size) }}">Show {{ [page_size, page.total - page.hits|length]|min }} more</a>
-    <span class="muted">({{ page.hits|length }} of {{ page.total }} shown)</span></p>
-  {% endif %}
-{% endif %}
+  <section class="panel span-12" id="results" aria-label="Results">
+    <div class="panel-head">
+      <h2>{{ page.total }} match{{ '' if page.total == 1 else 'es' }}
+        <span class="muted">sorted by {{ active_sort.field.value }}{% if active_sort.field.value != 'relevance' %}, {{ 'newest/highest first' if active_sort.descending else 'oldest/lowest first' }}{% endif %} · click a column to sort</span></h2>
+      <div class="cluster">
+        <details class="eva-collapsible">
+          <summary class="eva-btn" data-variant="secondary" data-size="sm">Columns</summary>
+          <div class="stack" style="padding-top: var(--space-3)">
+            <form class="stack" method="get" action="/ui">
+              <input type="hidden" name="q" value="{{ q }}"><input type="hidden" name="sort" value="{{ sort }}">
+              <div class="cluster">
+              {% for key, col in COLUMNS.items() %}
+                <label class="cluster small"><input type="checkbox" name="c" value="{{ key }}" {{ 'checked' if key in columns }} {{ 'disabled' if key == 'title' }}> {{ col.label or 'Thumbnail' }}</label>
+              {% endfor %}
+              </div>
+              <div class="cluster"><button class="eva-btn" data-size="sm" type="submit">Apply</button></div>
+            </form>
+            <form method="post" action="/ui/columns/default">
+              <input type="hidden" name="cols" value="{{ cols }}">
+              <input type="hidden" name="back" value="{{ query_url('/ui', q=q, sort=sort, cols=cols) }}">
+              <button class="eva-btn" data-variant="secondary" data-size="sm" type="submit" title="Use the current columns whenever none are chosen">Make these the default</button>
+            </form>
+          </div>
+        </details>
+        {% if q or sort %}
+        <details class="eva-collapsible">
+          <summary class="eva-btn" data-variant="secondary" data-size="sm">Save view{% if group_agents and page.hits %} · group{% endif %}</summary>
+          <div class="stack" style="padding-top: var(--space-3)">
+            <form class="cluster" method="post" action="/ui/views">
+              <input type="hidden" name="query" value="{{ q }}{% if sort %} sort:{{ sort }}{% endif %}">
+              <input type="hidden" name="cols" value="{{ cols }}">
+              <input class="eva-input" name="name" placeholder="View name" aria-label="View name" required>
+              <button class="eva-btn" data-size="sm" type="submit">Save view</button>
+            </form>
+            {% for agent_id in group_agents %}
+            <form class="cluster" method="post" action="/ui/group">
+              <input type="hidden" name="agent_id" value="{{ agent_id }}"><input type="hidden" name="query" value="{{ q }}">
+              <input type="hidden" name="back" value="{{ query_url('/ui', q=q, sort=sort, cols=cols) }}">
+              <input class="eva-input" name="title" value="{{ query.tags[0].rsplit('/', 1)[-1] if query.tags else q }}" aria-label="Group name" required>
+              <button class="eva-btn" data-size="sm" type="submit">Group open tabs in browser {{ agent_id[:8] }}</button>
+            </form>
+            {% endfor %}
+          </div>
+        </details>
+        {% endif %}
+      </div>
+    </div>
+    {% if not page.hits %}
+      <p class="empty">{% if q %}Nothing matches “{{ q }}”.{% else %}Nothing here yet — connect the extension.{% endif %}</p>
+    {% else %}
+      {% with hits=page.hits %}{% include "_item_table.html" %}{% endwith %}
+      {% if page.has_more %}
+      <div class="cluster">
+        <a class="eva-btn" data-variant="secondary" href="{{ query_url('/ui', q=q, sort=sort, cols=cols, limit=page.limit + page_size) }}">Show {{ [page_size, page.total - page.hits|length]|min }} more</a>
+        <span class="meta">{{ page.hits|length }} of {{ page.total }} shown</span>
+      </div>
+      {% endif %}
+    {% endif %}
+  </section>
 </div>
 {% endblock %}

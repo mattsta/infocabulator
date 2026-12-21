@@ -194,7 +194,7 @@ def test_page_fragment_selection_and_actions(client, seeded_app):
     container, truth = seeded_app
     k0 = key(0, truth)
     fragment = client.get("/ui/meaning/page", params={"key": k0}).text
-    assert "Nearest open pages" in fragment and "compare" in fragment and "core member" in fragment
+    assert "Nearest open pages" in fragment and "compare" in fragment and ">core ·" in fragment
     selection = client.post("/ui/meaning/selection", data={"key": [k0, key(1, truth)]}).text
     assert "2 pages selected" in selection
     done = client.post(
@@ -212,7 +212,7 @@ def test_query_endpoint_returns_placement_and_fragment(client, seeded_app):
 def test_compare_page_shows_overall_similarity(client, seeded_app):
     _, truth = seeded_app
     html = client.get("/ui/meaning/compare", params={"a": key(0, truth), "b": key(1, truth)}).text
-    assert "overall similarity" in html and "Both mention" in html
+    assert "Overall similarity" in html and "Both mention" in html and "Near both" in html
 
 
 def test_model_page_shows_coverage_bars_and_rerun(client, seeded_app):
