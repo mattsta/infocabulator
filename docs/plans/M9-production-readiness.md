@@ -1,0 +1,158 @@
+# M9 — Production readiness: safe, self-managing, live
+
+**Status:** in progress · **Started:** 2026-12-21 · **ADRs:** 0013 (active only), 0015 (UI)
+
+## Goal
+
+Run Infocabulator day to day on several machines — **each install its own island** — without
+babysitting it: it starts by itself, backs itself up, keeps its derived data fresh, never loses
+work to a misclick, tells you when something is wrong, and updates the screen as things change.
+
+## Scope decisions (user, 2026-12-21)
+
+- **Islands first.** Every install is independent. Multi-machine hub verification, pairing on a
+  real network and network hardening move to the backlog (below).
+- **Dev-loaded extension.** The extension stays a temporary/dev add-on; signing, update URLs
+  and official releases come later.
+- Everything else from the pre-production review is in scope, built in the order below, each
+  iteration tested, verified with `devtools`, documented and committed.
+
+## Iterations
+
+### A · Never lose data
+
+#### 9.1 — Backups · `planned`
+- [ ] `services/backup.py`: consistent online snapshot of the SQLite database
+      (`VACUUM INTO` a temp file → atomic rename), gzip, named by time and reason
+- [ ] Rotation: keep the last 7 daily, 4 weekly, and the 5 most recent "before" snapshots
+- [ ] Automatic: nightly (housekeeping), **before every schema migration**, **before every
+      history-expiry pass that would delete something**
+- [ ] CLI: `infocab backup` (now), `infocab backups` (list), `infocab restore FILE` (refuses
+      while the server runs; keeps the current database as a snapshot first)
+- [ ] Dashboard: last backup age + size on a System panel; warn when older than 2 days
+- **Accept:** a restored snapshot opens and passes `PRAGMA integrity_check`; rotation keeps
+  exactly the documented set; a migration on an old database leaves a "before-migration"
+  snapshot behind.
+
+#### 9.2 — Undo for actions on tabs and suggestions · `planned`
+- [ ] Action log (migration): one row per bulk action — kind, when, what it touched (tabs
+      with window/index/URL, item keys, tags, decisions), and whether it was undone
+- [ ] Logged: close duplicates / keep one, stash & close (window, matching, map, discover),
+      unload, tag all, dismiss/accept suggestion, close tab
+- [ ] Undo per kind: reopen closed tabs (in their window if it still exists, otherwise a new
+      one) and take them out of the stash they went to; re-load unloaded tabs is not needed
+      (unload loses nothing) — not undoable, say so; remove added tags; forget the decision
+- [ ] UI: every action result is a toast with **Undo** (30 s), plus an *Activity* list of
+      recent actions with Undo (24 h)
+- **Accept:** each logged kind round-trips (do → undo → same state) in tests; real Firefox:
+  keep-one then undo reopens the closed tab.
+
+### B · Start and run by itself
+
+#### 9.3 — Run as a service · `planned`
+- [ ] `infocab service install|uninstall|status`: macOS LaunchAgent (starts at login, restarts
+      on crash, logs to `<data>/logs/server.log`), Linux systemd **user** unit
+- [ ] Writes only the per-user agent file; prints exactly what it did; `--dry-run` shows the
+      file without installing
+- [ ] Log rotation for the server log
+- **Accept:** generated plist/unit validated (`plutil -lint` on macOS); install/uninstall
+      round-trip in a temporary home in tests; never touches the real home in tests.
+
+#### 9.4 — `infocab doctor` and a System panel · `planned`
+- [ ] Checks: server reachable, database integrity, migrations current, disk space, backup
+      freshness, embedding model + llama-server, catch-up state, capture health (pages,
+      PDFs, transcripts in the last 7 days), browsers connected and their extension versions,
+      topic run age, history size and next expiry
+- [ ] `infocab doctor` prints ✓/!/✗ lines with what to do; exit code for scripts
+- [ ] Dashboard **System** page with the same checks (eva status plates / badges)
+- **Accept:** each check has a failing and a passing test; the page renders in all themes.
+
+### C · Keep derived data fresh and accurate
+
+#### 9.5 — Topics refresh themselves · `planned`
+- [ ] Recompute in the background when the open set has changed enough (Jaccard of open
+      pages vs the run's pages < 0.8), at most hourly; never on every change
+- [ ] Runs record their scope; Discover/Meaning show "found 2 h ago over 86 open pages"
+      prominently and flag a run made over a different scope
+- [ ] Stable ids/labels carry over (already), so refreshes don't reshuffle colours or names
+- **Accept:** closing 30% of tabs triggers one refresh; closing one tab doesn't.
+
+#### 9.6 — Read unloaded tabs gradually · `planned`
+- [ ] Background trickle: a few unloaded, never-read tabs per interval, one at a time, only
+      while a browser is connected and **idle** (no tab activity for a minute), pausing on
+      failures; on by default, switch on the Content page
+- [ ] Coverage shown as progress ("612 of 800 open pages read")
+- **Accept:** fake-browser test: reads proceed while idle, pause on activity, stop on errors;
+  real Firefox: a lazy tab gets read by the trickle.
+
+#### 9.7 — No history from address churn · `planned`
+- [ ] When a tab's address changes only in query/fragment on the same page path (map apps,
+      filters), the previous item is forgotten immediately **if** it was untouched, seen only
+      in that tab and existed for under 10 minutes
+- [ ] Never for identities where the query *is* the page (YouTube `v=`, playlists)
+- **Accept:** a tab panned through 12 `?bbox=` URLs leaves 1 item; a curated or older item
+  stays.
+
+#### 9.8 — Capture health · `planned`
+- [ ] Counters per source (page, PDF, transcript, YouTube description) per day; the System
+      page and doctor warn when a source that used to work goes quiet (e.g. transcripts 0 in 7
+      days after earlier successes — YouTube changed its format again)
+- **Accept:** synthetic counters trigger and clear the warning.
+
+### D · Live, quick to use
+
+#### 9.9 — Live dashboard · `planned`
+- [ ] Server-sent events (`/ui/events`): status (open/tabs/history/browsers/jobs), reader
+      progress, topic runs finished, action results
+- [ ] Status strip, Content progress (replaces page refresh), Discover/Meaning "new topics
+      available" update without reloading; reconnects by itself
+- **Accept:** a snapshot from a simulated browser updates an open page's counts within 2 s.
+
+#### 9.10 — Toasts with Undo · `planned`
+- [ ] Action results as eva toasts (top layer, inside the shell) with an Undo button when the
+      action is undoable; banners remain as a no-JS fallback
+- **Accept:** real input: keep-one → toast → Undo → tab back.
+
+#### 9.11 — Command palette · `planned`
+- [ ] `⌘K` / `Ctrl-K` anywhere: jump to sections, tags, saved views, open items (title +
+      meaning), and run actions (find topics, read now, back up now); server-side ranking,
+      small client module; fully keyboard-driven
+- **Accept:** real input: ⌘K, type, Enter opens the chosen page / focuses the tab.
+
+#### 9.12 — Extension pages in eva · `planned`
+- [ ] Sidebar and options restyled with eva tokens (CSS only, extension stays thin): same
+      themes, readable font, current-tab context
+- **Accept:** web-ext lint clean; real Firefox screenshot of the sidebar.
+
+### E · Fast at real scale
+
+#### 9.13 — Load test and budgets · `planned`
+- [ ] `devtools scale`: synthetic 800 open tabs in 40 windows, 2 000 items with vectors and
+      sections, captures, tags; time snapshot sync, Library, Explore, Discover, Meaning map
+      (first + cached), topic run, doctor, search by meaning
+- [ ] Budgets in the check (fail when exceeded); fix whatever exceeds them
+- **Accept:** budgets documented in the runbook and enforced by the check.
+
+#### 9.14 — Host check for the local server · `planned`
+- [ ] Reject requests whose Host is not this server's address (defence against DNS
+      rebinding even on localhost); configurable allowlist
+- **Accept:** tests for allowed/blocked hosts; extension and dashboard unaffected.
+
+## Backlog (deprioritized 2026-12-21)
+
+- Multi-machine on a real network: pairing, TLS, sleeping hub, offline queues end to end
+- Network hardening review for a LAN-exposed hub
+- Extension signing (unlisted), update URL, official releases
+
+## Verification before distribution
+
+1. `make check`, `make e2e`, `make e2e-real`, `make e2e-pages`, `make e2e-firefox`,
+   `devtools scale`, `infocab doctor` all green on the main machine
+2. A day of real use on the main machine with the service installed
+3. Then install on the other machines (each an island): `make setup`, `infocab models install`,
+   `infocab service install`, load the extension, `infocab doctor`
+
+## Change log
+
+- 2026-12-21 — Plan created from the pre-production review; islands-first and dev-loaded
+  extension decided; network items moved to the backlog.

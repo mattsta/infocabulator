@@ -28,6 +28,7 @@ Legend: `[x]` done · `[ ]` todo · `[~]` in progress / partial
 | M6  | Plan & Resurface | Time-fitting planner, activity history, resurfacing forgotten items        | **Done — pending real-browser verification** |
 | M7  | Know the pages   | Full page capture & extraction, then mechanical + semantic structure       | **Done — pending real-browser verification** |
 | M8  | Interface pass   | Modern UI libraries, richer visualizations, extension UX                   | In progress                                  |
+| M9  | Production readiness | Backups, undo, service, doctor, fresh topics, live UI, palette, scale (islands first) | In progress |
 
 **Release checkpoint 0.9.0 (2026-12-21):** only open tabs matter by default everywhere; history expires (ADR-0013). Earlier: **0.8.1 (2026-12-21):** M0–M7 complete and verified in a real Firefox; see `CHANGELOG.md`. Automated gate: `make check`, `make e2e`, `make e2e-real`, `make e2e-firefox`; what remains manual is `docs/runbook.md` §8.
 | — | Unscheduled | Server-to-server federation (multiple hubs syncing) | Design notes only |
@@ -437,6 +438,15 @@ data model has settled.
 - [ ] Usability review against a real 800-tab session
 
 ---
+
+## M9 — Production readiness (requested 2026-12-21)
+
+Detailed plan: [`plans/M9-production-readiness.md`](plans/M9-production-readiness.md).
+
+**Goal:** run day to day on several machines — each install its own island — without
+babysitting: starts by itself, backs itself up, keeps derived data fresh, undoes misclicks,
+reports its own health, updates live. Multi-machine networking and extension signing are
+deliberately deferred (backlog in the plan).
 
 ## Unscheduled — Server-to-server federation
 
