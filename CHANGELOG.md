@@ -2,10 +2,20 @@
 
 Versions are shared by the server and the extension. Milestones: `docs/roadmap.md`.
 
+## 0.8.2 — 2026-12-21 · quiet server
+
+- **Fixed: `make serve` flooded the log** with a model health check and an HTTP line for
+  every embedding request during the first catch-up. Now: one health check (re-checked only
+  after a failure, with a restart and retry), HTTP lines only at `--log-level debug`, and
+  one "embedding: caught up — N items" line. Measured on a copy of a real 598-item library:
+  catch-up 7.3 s, 1 health check (was ~310), 0 requests while idle.
+- `devtools idle` check (in `make e2e-real`); `--library PATH` runs any check on a copy
+  of a real library.
+
 ## 0.8.1 — 2026-12-21 · verified in real Firefox
 
 - **Fixed: tab groups never worked in real Firefox** — the manifest lacked the `tabGroups`
-  permission, so *Group in browser* reported "no tab-group API". Reload the extension and
+  permission, so _Group in browser_ reported "no tab-group API". Reload the extension and
   accept the new permission.
 - **Fixed: YouTube transcripts** — YouTube's "Show transcript" now calls
   `youtubei/v1/get_panel` with a new segment format; the extension reads both formats.

@@ -3,6 +3,7 @@
 sweep         every page and endpoint answers (offline, fast) — `make e2e`
 real-pages    real pages + real model: meaning search and topics — `make e2e-real`
 screenshots   PNGs of the main pages into --out — part of `make e2e-real`
+idle          after catching up, an idle server makes no model requests
 firefox       the real extension in a real headless Firefox — `make e2e-firefox`
 """
 
@@ -32,6 +33,11 @@ def main(argv: list[str] | None = None) -> int:
         help="where screenshots go (default: ./e2e-artifacts)",
     )
     parser.add_argument(
+        "--library",
+        type=Path,
+        help="start from a copy of this infocab.sqlite3 (e.g. your real library)",
+    )
+    parser.add_argument(
         "--only",
         default="",
         help="firefox: comma-separated check names (connect always runs first)",
@@ -42,8 +48,8 @@ def main(argv: list[str] | None = None) -> int:
     needs_chrome = {"real-pages", "screenshots"} & set(args.checks)
     failed = []
     with contextlib.ExitStack() as stack:
-        models = bool({"real-pages", "firefox"} & set(args.checks))
-        server = stack.enter_context(live_server(models=models))
+        models = bool({"real-pages", "firefox", "idle"} & set(args.checks))
+        server = stack.enter_context(live_server(models=models, library=args.library))
         chrome = stack.enter_context(headless_chrome()) if needs_chrome else None
         for name in args.checks:
             if name == "firefox":
@@ -59,6 +65,8 @@ def main(argv: list[str] | None = None) -> int:
                         checks.sweep(server)
                     case "real-pages":
                         checks.real_pages(server, chrome)
+                    case "idle":
+                        checks.idle(server)
                     case "screenshots":
                         checks.screenshots(server, chrome, args.out.resolve())
                 print(f"   ok: {name}")

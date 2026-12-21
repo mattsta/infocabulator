@@ -12,6 +12,7 @@ import contextlib
 import gzip
 import json
 import logging
+import shutil
 import socket
 import tempfile
 import threading
@@ -105,11 +106,16 @@ class LiveServer:
 
 
 @contextlib.contextmanager
-def live_server(*, models: bool = False, data_dir: Path | None = None) -> Iterator[LiveServer]:
-    """Start a server on a free port. ``models=True`` uses the installed embedding models."""
+def live_server(
+    *, models: bool = False, data_dir: Path | None = None, library: Path | None = None
+) -> Iterator[LiveServer]:
+    """Start a server on a free port. ``models=True`` uses the installed embedding models;
+    ``library`` starts from a *copy* of that database (the original is never opened)."""
     with contextlib.ExitStack() as stack:
         if data_dir is None:
             data_dir = Path(stack.enter_context(tempfile.TemporaryDirectory(prefix="infocab-")))
+        if library is not None:
+            shutil.copy2(library, data_dir / "infocab.sqlite3")
         if models:
             if not REAL_MODELS.is_dir():
                 raise SystemExit(

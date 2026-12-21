@@ -17,6 +17,9 @@ from .profiles import EmbeddingProfile
 
 log = logging.getLogger(__name__)
 START_TIMEOUT = 90.0
+# After a successful health check, trust the server this long; any failed request resets
+# it (then: check, restart if needed, retry once). Was: a health check before every call.
+HEALTH_TTL = 300.0
 
 
 class EmbeddingUnavailable(RuntimeError):
@@ -33,7 +36,9 @@ class LlamaServer:
         self._proc: subprocess.Popen | None = None
         self._lock = threading.RLock()
         self._client = httpx.Client(timeout=120.0)
+        self._healthy_until = 0.0
         self.restarts = 0
+        self.health_checks = 0
 
     @property
     def base(self) -> str:
@@ -64,13 +69,19 @@ class LlamaServer:
         return cmd
 
     def healthy(self) -> bool:
+        self.health_checks += 1
         try:
-            return self._client.get(f"{self.base}/health", timeout=2).status_code == 200
+            ok = self._client.get(f"{self.base}/health", timeout=2).status_code == 200
         except httpx.HTTPError:
-            return False
+            ok = False
+        self._healthy_until = time.monotonic() + HEALTH_TTL if ok else 0.0
+        return ok
 
     def ensure(self) -> None:
         with self._lock:
+            ours_died = self._proc is not None and self._proc.poll() is not None
+            if time.monotonic() < self._healthy_until and not ours_died:
+                return
             if self.healthy():
                 return
             if not self.available:
@@ -96,6 +107,7 @@ class LlamaServer:
 
     def stop(self) -> None:
         with self._lock:
+            self._healthy_until = 0.0
             if self._proc is not None and self._proc.poll() is None:
                 self._proc.terminate()
                 try:
@@ -111,11 +123,23 @@ class LlamaServer:
             self._start()
 
     # -- calls --------------------------------------------------------------------------
+    def _post(self, path: str, payload: dict) -> dict:
+        """POST to the model server; if it vanished, check, restart and retry once."""
+        for attempt in (1, 2):
+            self.ensure()
+            try:
+                with self._lock:
+                    response = self._client.post(f"{self.base}{path}", json=payload)
+                response.raise_for_status()
+                return response.json()
+            except httpx.TransportError as exc:
+                self._healthy_until = 0.0
+                if attempt == 2:
+                    raise EmbeddingUnavailable(f"llama-server unreachable: {exc}") from exc
+        raise AssertionError("unreachable")
+
     def count_tokens(self, text: str) -> int:
-        self.ensure()
-        response = self._client.post(f"{self.base}/tokenize", json={"content": text})
-        response.raise_for_status()
-        return len(response.json()["tokens"])
+        return len(self._post("/tokenize", {"content": text})["tokens"])
 
     def embed(self, texts: list[str]) -> list[np.ndarray | None]:
         """Unit vectors in input order; ``None`` for an input that never comes back valid.
@@ -126,7 +150,6 @@ class LlamaServer:
         """
         if not texts:
             return []
-        self.ensure()
         vectors = self._embed_batch(texts)
         if vectors is not None:
             return vectors
@@ -146,12 +169,8 @@ class LlamaServer:
         return out
 
     def _embed_batch(self, texts: list[str]) -> list[np.ndarray] | None:
-        with self._lock:
-            response = self._client.post(
-                f"{self.base}/v1/embeddings", json={"input": texts, "model": self.profile.name}
-            )
-        response.raise_for_status()
-        data = sorted(response.json()["data"], key=lambda d: d["index"])
+        reply = self._post("/v1/embeddings", {"input": texts, "model": self.profile.name})
+        data = sorted(reply["data"], key=lambda d: d["index"])
         vectors = []
         for row in data:
             values = row.get("embedding") or []

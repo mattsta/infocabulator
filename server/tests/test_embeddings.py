@@ -1,6 +1,7 @@
 """M7.6 — embeddings: storage, pooling, retention, backfill, recovery, real model."""
 
 import json
+import logging
 import shutil
 from pathlib import Path
 
@@ -119,6 +120,50 @@ def test_invalid_vectors_trigger_restart_then_one_by_one(tmp_path):
     vectors = server.embed(["a", "b"])
     assert np.allclose(vectors[0], [0.0, 1.0]) and vectors[1] is None
     assert server.restarts == 2  # once for the batch, once after the failing single
+
+
+def _ok_server(tmp_path, fail_first_post=False):
+    calls = {"health": 0, "embed": 0}
+
+    def handler(request):
+        if request.url.path == "/health":
+            calls["health"] += 1
+            return httpx.Response(200, json={"status": "ok"})
+        calls["embed"] += 1
+        if fail_first_post and calls["embed"] == 1:
+            raise httpx.ConnectError("server went away")
+        n = len(json.loads(request.content)["input"])
+        return httpx.Response(
+            200, json={"data": [{"index": i, "embedding": [1.0, 0.0]} for i in range(n)]}
+        )
+
+    server = LlamaServer(PROFILES["embeddinggemma-300m"], tmp_path, tmp_path)
+    server._client = httpx.Client(transport=httpx.MockTransport(handler))
+    return server, calls
+
+
+def test_health_is_checked_once_not_before_every_request(tmp_path):
+    """Regression: `make serve` logged a /health request before every embedding call."""
+    server, calls = _ok_server(tmp_path)
+    for _ in range(50):
+        server.embed(["a"])
+    assert calls == {"health": 1, "embed": 50}
+
+
+def test_a_vanished_server_is_rechecked_and_the_request_retried(tmp_path):
+    server, calls = _ok_server(tmp_path, fail_first_post=True)
+    server.embed(["warm up"])  # first post fails → re-check → retry succeeds
+    assert calls["health"] == 2 and calls["embed"] == 2
+
+
+def test_serve_logging_hides_per_request_http_lines():
+    from infocabulator.cli import configure_logging
+
+    configure_logging("info")
+    assert logging.getLogger("httpx").getEffectiveLevel() == logging.WARNING
+    configure_logging("debug")
+    assert logging.getLogger("httpx").getEffectiveLevel() == logging.DEBUG
+    configure_logging("info")
 
 
 # --- the real model (skipped where it isn't installed) ---------------------------------

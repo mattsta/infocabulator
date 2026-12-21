@@ -8,13 +8,14 @@
 
 from __future__ import annotations
 
+import logging
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
 from .chrome import Chrome
-from .harness import LiveServer
+from .harness import LiveServer, wait_until
 
 W = "https://en.wikipedia.org/wiki/"
 PY = "https://docs.python.org/3/library/"
@@ -174,7 +175,47 @@ def screenshots(server: LiveServer, chrome: Chrome, out: Path) -> Report:
     return report
 
 
+class RequestCounter(logging.Handler):
+    """Counts the HTTP requests the server's model client makes (httpx logs each one)."""
+
+    def __init__(self) -> None:
+        super().__init__(logging.INFO)
+        self.lines: list[str] = []
+
+    def emit(self, record: logging.LogRecord) -> None:
+        self.lines.append(record.getMessage())
+
+
+def idle(server: LiveServer, quiet_seconds: float = 30) -> Report:
+    report = Report("idle")
+    container = server.container
+    report.expect(container.embedder is not None, "server has no embedding model")
+    profile = container.embedder.profile_name
+    missing = lambda: len(container.store.vectors.missing_items(profile, 1_000_000))  # noqa: E731
+    report.note(f"library: {container.store.items.count()} items, {missing()} without a vector")
+    started = time.monotonic()
+    wait_until(lambda: missing() == 0, 600, "the catch-up to finish")
+    report.note(f"caught up in {time.monotonic() - started:.1f}s")
+    checks_made = container.embedder.server.health_checks
+    report.note(f"model health checks during catch-up: {checks_made}")
+    report.expect(checks_made <= 3, f"{checks_made} health checks — one per request again?")
+    counter = RequestCounter()
+    httpx_log = logging.getLogger("httpx")
+    previous = httpx_log.level
+    httpx_log.setLevel(logging.INFO)
+    httpx_log.addHandler(counter)
+    try:
+        time.sleep(quiet_seconds)
+    finally:
+        httpx_log.removeHandler(counter)
+        httpx_log.setLevel(previous)
+    report.note(f"model requests in {quiet_seconds:.0f}s of idling: {len(counter.lines)}")
+    report.expect(not counter.lines, f"idle server kept calling: {counter.lines[:4]}")
+    return report
+
+
 CHECKS: dict[str, Callable[..., Report]] = {
+    "idle": idle,
     "sweep": sweep,
     "real-pages": real_pages,
     "screenshots": screenshots,

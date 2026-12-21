@@ -108,6 +108,7 @@ class Backfill:
         self._embedder = embedder
         self.done = 0
         self.unavailable: str | None = None
+        self._catching_up = 0  # items embedded since the backlog was last empty
 
     def run_once(self) -> int:
         if self._embedder is None:
@@ -139,6 +140,11 @@ class Backfill:
             except Exception:
                 log.exception("embedding backfill failed")
                 done = 0
+            if done:
+                self._catching_up += done
+            elif self._catching_up:
+                log.info("embedding: caught up — %d items got vectors", self._catching_up)
+                self._catching_up = 0
             await asyncio.sleep(0.5 if done else 30)
 
 

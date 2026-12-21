@@ -1,6 +1,7 @@
 # Runbook
 
 ## 0. Prerequisites
+
 - macOS/Linux with [`uv`](https://docs.astral.sh/uv/) (manages Python for you)
 - Firefox ≥ 139 (tab groups)
 - `make e2e-firefox` uses `/Applications/Firefox.app` with a throwaway profile
@@ -48,10 +49,12 @@ There is no auto-start yet (see roadmap backlog). Keep it in a dedicated termina
 Pick one:
 
 ### A. Temporary add-on in your real profile (fastest; use this to start)
+
 1. Open `about:debugging#/runtime/this-firefox`
 2. **Load Temporary Add-on…** → select `extension/manifest.json`
 3. ⚠️ Temporary add-ons are **removed when Firefox quits**. Before your first
    restart, set these in `about:config` so a reload keeps the same identity and token:
+
    - `extensions.webextensions.keepStorageOnUninstall` → `true`
    - `extensions.webextensions.keepUuidOnUninstall` → `true`
 
@@ -59,18 +62,22 @@ Pick one:
    either way, and titles are stored by content on the server, so nothing is lost.
 
 ### B. Throwaway test profile
+
 `make ext-run` launches a separate, empty Firefox profile with the extension loaded
 and live-reloading. Good for development, **not** for your real tabs.
 
 ### C. Permanent install (later)
+
 Release Firefox only installs signed extensions. Options:
-- Sign it as *unlisted* (private, self-distributed) via addons.mozilla.org with
+
+- Sign it as _unlisted_ (private, self-distributed) via addons.mozilla.org with
   `web-ext sign --channel unlisted` (needs free AMO API credentials), then install the `.xpi`.
 - Or use Firefox Developer Edition/Nightly with `xpinstall.signatures.required = false`
   and install the output of `npx web-ext build --source-dir extension`.
 
 ## 3. Connect the extension to the server
-1. `about:addons` → Infocabulator → **Options** tab (labelled *Preferences* in some versions)
+
+1. `about:addons` → Infocabulator → **Options** tab (labelled _Preferences_ in some versions)
 2. Server URL: `http://127.0.0.1:8737` (default)
 3. Token: paste the output of `make token`
 4. **Save & connect** — expect "Connected to server … N items, M open tabs" and `Bridge: connecting`/`connected`
@@ -79,44 +86,45 @@ Within a second or two, the server log shows `snapshot from <agent>: …`, and
 resolution starts in the background.
 
 ## 4. Use it
+
 - **Sidebar:** `Alt+Shift+K` (or View → Sidebar → Infocabulator).
   Type to search; ↑/↓ to move; Enter or click to jump; Esc to clear.
-  Change the shortcut in `about:addons` → ⚙ → *Manage Extension Shortcuts*.
-- **Dashboard:** sidebar footer → *Open dashboard*, or the login link from `make token`.
-  *Library* = search everything; *Sessions* = browser → windows → tabs.
+  Change the shortcut in `about:addons` → ⚙ → _Manage Extension Shortcuts_.
+- **Dashboard:** sidebar footer → _Open dashboard_, or the login link from `make token`.
+  _Library_ = search everything; _Sessions_ = browser → windows → tabs.
 - **Search language** (sidebar and dashboard): `rust async #learn/rust is:queued is:open
-  kind:video site:youtube.com p:2 sort:-added`. `sort:` takes any column (`added`, `accessed`,
-  `title`, `length`, …), `-`/`+` for direction. Save any search as a *view* (it keeps its
+kind:video site:youtube.com p:2 sort:-added`. `sort:` takes any column (`added`, `accessed`,
+  `title`, `length`, …), `-`/`+` for direction. Save any search as a _view_ (it keeps its
   columns and sort).
 - **Live search:** Library and Explore update as you type or change a dropdown; `/` jumps to
   the search box.
-- **Dates:** *Tracked* = when Infocabulator first saw it; *Opened* = when the tab was opened
-  (stamped by the extension — tabs that existed before are "unknown"); *Last viewed* = Firefox's
-  own last-viewed time; *Published* = the page's date. Filter any of them: `opened:7d`,
+- **Dates:** _Tracked_ = when Infocabulator first saw it; _Opened_ = when the tab was opened
+  (stamped by the extension — tabs that existed before are "unknown"); _Last viewed_ = Firefox's
+  own last-viewed time; _Published_ = the page's date. Filter any of them: `opened:7d`,
   `viewed:>90d`, `added:<30d`, `published:>1y`.
-- **Library columns:** *Columns* picker above the table; click any header to sort, again to
+- **Library columns:** _Columns_ picker above the table; click any header to sort, again to
   reverse. "Make these the default" stores your preferred set.
-- **Declutter:** search (e.g. `idle:30d is:open`), open *Declutter the open tabs matching
-  this search* → **Stash & close**, **Unload**, or **Gather into one window**. Single tabs:
+- **Declutter:** search (e.g. `idle:30d is:open`), open _Declutter the open tabs matching
+  this search_ → **Stash & close**, **Unload**, or **Gather into one window**. Single tabs:
   ✎ → Stash. Whole windows: Sessions → Stash window. Everything stashed lives on the
-  *Stash* page — restore as a window in any browser, or one item at a time.
+  _Stash_ page — restore as a window in any browser, or one item at a time.
 - **Plan:** "I have N minutes" picks the best set that fits (priority, half-watched, queued,
-  waiting longest), plus a week plan from your own slots (edit under *Playback speed and weekly
-  time slots*). Only items with a known length can be planned — open a video once to learn it.
+  waiting longest), plus a week plan from your own slots (edit under _Playback speed and weekly
+  time slots_). Only items with a known length can be planned — open a video once to learn it.
 - **Review:** forgotten items a few at a time (Keep hides one for 30 days), this week's digest,
-  weekly history, and "saving vs getting through" by tag or channel. *Attention* is approximate.
+  weekly history, and "saving vs getting through" by tag or channel. _Attention_ is approximate.
 - **Clicking a title** brings up the tab if it's already open (no copies); Ctrl/Cmd-click
   for a new tab. **Clean-up** can close duplicate copies, keeping the one you viewed last.
-- **Page content (M7):** every page you open is read; *Content* sets what is kept afterwards
+- **Page content (M7):** every page you open is read; _Content_ sets what is kept afterwards
   (`full` text / `digest` description+headings+key phrases (default) / `vectors` / `skip`), per site
   if you like, and can forget a site's content. Each item's ✎ page shows what was captured.
   Search finds words inside pages (`full`) and anything by **meaning** at every level
   except `skip`; each hit says why it matched. `mode:exact` / `mode:meaning` narrow it.
   Bulk actions (stash/unload/gather) only ever use exact matches.
-- **Discover:** structure found for you, applied only when you accept it — *Topics by meaning*
-  (press **Find topics**), *Opened together*, *Same content at different URLs* (**Keep one copy**),
-  *Linked to each other*. Accept as a tag, a browser tab group or a stash, or dismiss for good.
-- **Read unloaded tabs:** Content → *Read now* loads a few unloaded tabs at a time, reads them,
+- **Discover:** structure found for you, applied only when you accept it — _Topics by meaning_
+  (press **Find topics**), _Opened together_, _Same content at different URLs_ (**Keep one copy**),
+  _Linked to each other_. Accept as a tag, a browser tab group or a stash, or dismiss for good.
+- **Read unloaded tabs:** Content → _Read now_ loads a few unloaded tabs at a time, reads them,
   unloads them again. Needed once after a restart for meaning search to cover everything.
 - **Transcripts & PDFs:** a video's transcript is kept when YouTube's own page fetches it —
   open **Show transcript** under the video once (reliable); captions on may also work; hits
@@ -126,9 +134,9 @@ resolution starts in the background.
   `… models verify` (stored vectors are sound). Optional topic names from a local chat model:
   `INFOCAB_LLM_URL=http://127.0.0.1:8080/v1` (any OpenAI-compatible local server).
 - **Explore:** the same items as trees — by tag, domain, channel, date added, status, window.
-- **Organize:** ✎ next to any item; *Triage* for one-at-a-time inbox decisions (keys
+- **Organize:** ✎ next to any item; _Triage_ for one-at-a-time inbox decisions (keys
   `q` queue, `w` watching, `d` done, `x` drop, `3` important, `s` skip, `t` type tags);
-  *Tags* to rename/move/delete whole branches; *Sessions* to name windows (the name
+  _Tags_ to rename/move/delete whole branches; _Sessions_ to name windows (the name
   shows in Firefox's title bar).
 - **Right-click a tab** → Infocabulator → status / priority / tag / organize.
 - **Native tab groups:** "Group tabs" buttons appear only if your Firefox exposes the
@@ -140,12 +148,14 @@ resolution starts in the background.
 One machine is the **hub** (runs the server); every browser on every machine connects to it.
 
 On the hub:
+
 ```sh
 # Recommended: TLS with a locally trusted certificate (https://github.com/FiloSottile/mkcert)
 mkcert -install && mkcert -cert-file hub.pem -key-file hub-key.pem hub.local 192.168.1.10
 INFOCAB_HOST=0.0.0.0 INFOCAB_TLS_CERT=hub.pem INFOCAB_TLS_KEY=hub-key.pem make serve
 uv run --project server infocab pair "Studio Mac"     # prints that machine's token once
 ```
+
 (The other machine must trust the mkcert CA too: copy `mkcert -CAROOT`'s rootCA.pem there and
 import it into Firefox → Settings → Certificates. Or skip TLS on a private network such as
 Tailscale.)
@@ -155,6 +165,7 @@ On each other machine: install the extension, then Options → Server URL
 Save & connect → allow the permission prompt. Its dashboard: `…/ui/login?token=<device token>`.
 
 Then:
+
 - `on:studio` in any search; the sidebar shows "on Studio Mac › Window 2".
 - Sidebar: **Enter** brings a tab from another machine here (videos resume where you were),
   **Shift+Enter** moves it (closes it there).
@@ -167,26 +178,27 @@ Then:
 
 ## 5. Defaults worth knowing
 
-| Setting | Default | Change with |
-|---|---|---|
-| Bind address / port | `127.0.0.1:8737` | `INFOCAB_HOST`, `INFOCAB_PORT` (then update the extension options URL) |
-| Data directory | `~/Library/Application Support/infocabulator` (macOS) | `INFOCAB_DATA_DIR` |
-| Database / token | `infocab.sqlite3`, `token` (mode 0600) in the data dir | delete `token` + restart to rotate, then re-paste |
-| YouTube oEmbed pacing | 1 request/s (+ jitter); 429/503 pauses all YouTube lookups | `INFOCAB_OEMBED_INTERVAL` (seconds, min 0.25) |
-| Generic (non-YouTube) page-title fetching | **off** — titles come from the live tab | `INFOCAB_RESOLVE_PAGES=1` |
-| Requests per host | ≤ 4/s (0.25 s spacing), 4 concurrent | code: `container.py` |
-| Retry schedule | 1 min × 4ⁿ, max 6 h, 6 attempts then `failed` | code: `resolution/worker.py` |
-| Snapshot debounce | 750 ms, at most 5 s delay | code: `extension/background/main.js` |
-| Private windows | extension not allowed (Firefox default) | `about:addons` → Run in Private Windows |
-| Embedding model (meaning search, topics) | `embeddinggemma-300m` (in `<data dir>/models/`) | `INFOCAB_EMBED_PROFILE` (`bge-m3`, `qwen3-embedding-0.6b`, or empty to disable) |
-| Page content kept | `digest` | Content page (global + per site) |
-| Local chat model for topic names | off | `INFOCAB_LLM_URL`, `INFOCAB_LLM_MODEL` |
-| Hub bind address | `127.0.0.1` (this machine only) | `INFOCAB_HOST=0.0.0.0` (+ TLS) |
-| TLS | off | `INFOCAB_TLS_CERT`, `INFOCAB_TLS_KEY` |
-| Silent browser → its windows marked closed | 72 h | `INFOCAB_STALE_AGENT_HOURS` |
-| Queued commands for offline browsers expire | 24 h | `INFOCAB_COMMAND_TTL_HOURS` |
+| Setting                                     | Default                                                    | Change with                                                                     |
+| ------------------------------------------- | ---------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| Bind address / port                         | `127.0.0.1:8737`                                           | `INFOCAB_HOST`, `INFOCAB_PORT` (then update the extension options URL)          |
+| Data directory                              | `~/Library/Application Support/infocabulator` (macOS)      | `INFOCAB_DATA_DIR`                                                              |
+| Database / token                            | `infocab.sqlite3`, `token` (mode 0600) in the data dir     | delete `token` + restart to rotate, then re-paste                               |
+| YouTube oEmbed pacing                       | 1 request/s (+ jitter); 429/503 pauses all YouTube lookups | `INFOCAB_OEMBED_INTERVAL` (seconds, min 0.25)                                   |
+| Generic (non-YouTube) page-title fetching   | **off** — titles come from the live tab                    | `INFOCAB_RESOLVE_PAGES=1`                                                       |
+| Requests per host                           | ≤ 4/s (0.25 s spacing), 4 concurrent                       | code: `container.py`                                                            |
+| Retry schedule                              | 1 min × 4ⁿ, max 6 h, 6 attempts then `failed`              | code: `resolution/worker.py`                                                    |
+| Snapshot debounce                           | 750 ms, at most 5 s delay                                  | code: `extension/background/main.js`                                            |
+| Private windows                             | extension not allowed (Firefox default)                    | `about:addons` → Run in Private Windows                                         |
+| Embedding model (meaning search, topics)    | `embeddinggemma-300m` (in `<data dir>/models/`)            | `INFOCAB_EMBED_PROFILE` (`bge-m3`, `qwen3-embedding-0.6b`, or empty to disable) |
+| Page content kept                           | `digest`                                                   | Content page (global + per site)                                                |
+| Local chat model for topic names            | off                                                        | `INFOCAB_LLM_URL`, `INFOCAB_LLM_MODEL`                                          |
+| Hub bind address                            | `127.0.0.1` (this machine only)                            | `INFOCAB_HOST=0.0.0.0` (+ TLS)                                                  |
+| TLS                                         | off                                                        | `INFOCAB_TLS_CERT`, `INFOCAB_TLS_KEY`                                           |
+| Silent browser → its windows marked closed  | 72 h                                                       | `INFOCAB_STALE_AGENT_HOURS`                                                     |
+| Queued commands for offline browsers expire | 24 h                                                       | `INFOCAB_COMMAND_TTL_HOURS`                                                     |
 
 ## 6. What to expect on the first big sync
+
 - ~800 tabs → one snapshot (~150 KB), processed in well under a second.
 - Every YouTube tab gets exactly **one** oEmbed request (~1 KB), once:
   **~800 videos take ~14 minutes** at the default pace. Progress shows in the
@@ -199,28 +211,29 @@ Then:
   title, or the live title once loaded).
 - Pages you have open are read **by your browser** as they load and processed locally
   (text, key phrases, meaning vectors); with the default `digest` level the page text itself
-  is not kept. Tabs that were never loaded since a restart are read with Content → *Read now*.
+  is not kept. Tabs that were never loaded since a restart are read with Content → _Read now_.
 - Privacy: the only outbound requests are oEmbed lookups to youtube.com (plus
   page-title fetches if you opt in) and the one-time model download. Page content never
   leaves the machine; private windows are never read.
 
 ## 7. Troubleshooting
 
-| Symptom | Check |
-|---|---|
-| Sidebar: "Server not reachable" | Is `make serve` running? `curl …/api/health` |
-| Sidebar: "Token rejected" | Re-paste `make token` output in options |
-| Bridge stays `connecting` | Server log; port matches options URL |
-| Bridge `error: expected hello with protocol …` | Extension and server versions differ; reload the extension |
-| Durations missing | Expected for videos you haven't opened since installing. Open the tab; if still missing, reload the extension and the tab |
-| Titles stop filling in | Server log for `oembed: HTTP 429; pausing YouTube for …` — it resumes on its own |
-| Progress not updating | Reload the extension after upgrading (content scripts only attach to tabs loaded after that); then reload the YouTube tab |
-| Titles not appearing | `/api/status` → `pending_jobs`; server log for oEmbed errors (e.g. offline) |
-| Extension errors | `about:debugging` → Infocabulator → **Inspect** → Console |
-| Meaning search finds nothing / "meaning" missing | `infocab models check`; is `llama-server` installed? Content page shows how many items have vectors |
-| Discover → no topics | Needs ≥ 6 items with vectors; press *Read now* on Content after a restart, then *Find topics* |
-| Transcripts missing | Kept only when YouTube's own page loads them: open "Show transcript" under the video once |
-| Start completely fresh | stop the server, delete the data directory (export first!) |
+| Symptom                                          | Check                                                                                                                     |
+| ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------- |
+| Server log busy right after start | Normal once: it gives every item a meaning vector (~600 items ≈ 10 s), then logs "embedding: caught up". Silent while idle (`make e2e-real` checks this) |
+| Sidebar: "Server not reachable"                  | Is `make serve` running? `curl …/api/health`                                                                              |
+| Sidebar: "Token rejected"                        | Re-paste `make token` output in options                                                                                   |
+| Bridge stays `connecting`                        | Server log; port matches options URL                                                                                      |
+| Bridge `error: expected hello with protocol …`   | Extension and server versions differ; reload the extension                                                                |
+| Durations missing                                | Expected for videos you haven't opened since installing. Open the tab; if still missing, reload the extension and the tab |
+| Titles stop filling in                           | Server log for `oembed: HTTP 429; pausing YouTube for …` — it resumes on its own                                          |
+| Progress not updating                            | Reload the extension after upgrading (content scripts only attach to tabs loaded after that); then reload the YouTube tab |
+| Titles not appearing                             | `/api/status` → `pending_jobs`; server log for oEmbed errors (e.g. offline)                                               |
+| Extension errors                                 | `about:debugging` → Infocabulator → **Inspect** → Console                                                                 |
+| Meaning search finds nothing / "meaning" missing | `infocab models check`; is `llama-server` installed? Content page shows how many items have vectors                       |
+| Discover → no topics                             | Needs ≥ 6 items with vectors; press _Read now_ on Content after a restart, then _Find topics_                             |
+| Transcripts missing                              | Kept only when YouTube's own page loads them: open "Show transcript" under the video once                                 |
+| Start completely fresh                           | stop the server, delete the data directory (export first!)                                                                |
 
 ## 8. Release checklist
 
@@ -249,7 +262,7 @@ Manual, in your real Firefox (what automation can't reach):
 1. Reload the extension; accept the new permissions (all websites, network requests, tab
    groups).
 2. Your real session syncs: dashboard header shows your windows and tabs.
-3. Content → *Read now* on your real backlog: steady progress, tabs unloaded afterwards.
+3. Content → _Read now_ on your real backlog: steady progress, tabs unloaded afterwards.
 4. Captions without the panel: with CC on, does a transcript arrive? (Under automation
    YouTube returned empty caption files even to its own player; "Show transcript" works.)
 5. Several machines (M4) on your real network.

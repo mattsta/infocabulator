@@ -66,12 +66,21 @@ def main(argv: list[str] | None = None) -> int:
     return handler(settings, args)
 
 
+def configure_logging(level: str) -> None:
+    """Our own INFO lines; HTTP clients' per-request lines only at debug level (the model
+    client makes one request per embedding batch — thousands during a catch-up)."""
+    logging.basicConfig(level=level.upper(), format="%(levelname)s %(name)s: %(message)s")
+    quiet = logging.DEBUG if level.lower() == "debug" else logging.WARNING
+    for name in ("httpx", "httpcore"):
+        logging.getLogger(name).setLevel(quiet)
+
+
 def _serve(settings: Settings, args: argparse.Namespace) -> int:
     import uvicorn
 
     from .api.app import create_app
 
-    logging.basicConfig(level=args.log_level.upper(), format="%(levelname)s %(name)s: %(message)s")
+    configure_logging(args.log_level)
     print(f"data: {settings.data_dir}\ndashboard login: run `infocab token`", file=sys.stderr)
     if settings.is_lan_exposed:
         print(
