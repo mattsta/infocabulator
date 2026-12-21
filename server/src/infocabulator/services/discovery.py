@@ -33,6 +33,11 @@ class Suggestion:
     score: float = 0.0
     name: str = ""  # suggested tag/group name (topics)
     ref: int | None = None  # topic cluster id
+    also: tuple[tuple[str, str], ...] = ()  # topics: (key, matching section) that also fit
+
+    @property
+    def also_keys(self) -> frozenset[str]:
+        return frozenset(k for k, _ in self.also)
 
     @property
     def id(self) -> str:
@@ -199,19 +204,22 @@ class Discovery:
         out = []
         outside = 0
         for t in run.topics:
-            keys = tuple(k for k, _ in t.members if scope is None or k in scope)
-            if len(keys) < 2:
+            core = tuple(k for k, _ in t.members if scope is None or k in scope)
+            also = tuple((k, sec) for k, _, sec in t.also if scope is None or k in scope)
+            if len(core) < 2:
                 outside += 1
                 continue
             stability = f" · stable {round(t.stability * 100)}%" if t.stability is not None else ""
+            extra = f" + {len(also)} that also fit" if also else ""
             out.append(
                 Suggestion(
                     "topic",
-                    keys,
-                    f"{len(keys)} items · cohesion {t.cohesion:.2f}{stability}",
+                    core + tuple(k for k, _ in also),
+                    f"{len(core)} items{extra} · cohesion {t.cohesion:.2f}{stability}",
                     score=t.stability or 0.0,
                     name=t.title,
                     ref=t.cluster,
+                    also=also,
                 )
             )
         out.sort(key=lambda s: (-len(s.keys), s.name))

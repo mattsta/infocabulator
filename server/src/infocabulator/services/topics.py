@@ -12,7 +12,7 @@ import logging
 import threading
 import warnings
 from collections import Counter
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 
 import numpy as np
 from sklearn.cluster import HDBSCAN
@@ -152,6 +152,51 @@ def stable_labels(
     return labels, {c: s for c, s in stability.items() if s >= min_stability}
 
 
+ALSO_FLOOR_PERCENTILE = 25  # "as close as the topic's typical core member" (its lower quartile)
+
+
+def overlapping_members(
+    centroids: dict[int, np.ndarray],
+    core: dict[int, set[str]],
+    candidates: list[tuple[str, str, np.ndarray]],
+    percentile: float = ALSO_FLOOR_PERCENTILE,
+) -> dict[int, list[tuple[str, float, str]]]:
+    """Pages that also belong to a topic besides their own (multi-topic membership).
+
+    ``candidates`` are (item key, section label, unit vector) — each page's overall vector
+    *and* its section vectors, so a page whose second half is about something else can join
+    that topic too. Like is compared with like: every page (core or not) is scored by its
+    *best* vector against each topic centre; a non-core page joins topic ``c`` when that
+    score reaches the ``percentile`` of the core members' own best scores — "as close as a
+    typical member". Returns cluster → [(key, similarity, section)], most similar first.
+    """
+    if not centroids or not candidates:
+        return {}
+    clusters = sorted(centroids)
+    matrix = np.stack([centroids[c] for c in clusters])  # topics × dims
+    sims = np.stack([v for _, _, v in candidates]) @ matrix.T  # candidates × topics
+    best: dict[tuple[int, str], tuple[float, str]] = {}
+    for row, (key, section, _) in enumerate(candidates):
+        for col, c in enumerate(clusters):
+            sim = float(sims[row, col])
+            if sim > best.get((c, key), (-2.0, ""))[0]:
+                best[(c, key)] = (sim, section)
+    out: dict[int, list[tuple[str, float, str]]] = {}
+    for c in clusters:
+        core_scores = [best[(c, k)][0] for k in core[c] if (c, k) in best]
+        if not core_scores:
+            continue
+        floor = float(np.percentile(core_scores, percentile))
+        joined = [
+            (key, round(sim, 3), section)
+            for (cc, key), (sim, section) in best.items()
+            if cc == c and key not in core[c] and sim >= floor
+        ]
+        if joined:
+            out[c] = sorted(joined, key=lambda m: -m[1])
+    return out
+
+
 def topic_terms(
     texts: list[str], labels: np.ndarray, top: int = 3, titles: list[str] | None = None
 ) -> dict[int, list[str]]:
@@ -246,16 +291,22 @@ class TopicService:
             texts, titles = self._naming_texts(keys)
             names = topic_terms(texts, labels, titles=titles)
             topics = []
+            centroids: dict[int, np.ndarray] = {}
+            core: dict[int, set[str]] = {}
             for c in sorted(set(labels.tolist()) - {-1}):
                 rows = np.flatnonzero(labels == c)
                 centroid = vectors[rows].mean(axis=0)
                 centroid /= np.linalg.norm(centroid) or 1.0
                 typicality = vectors[rows] @ centroid
                 order = np.argsort(-typicality)
+                centroids[int(c)] = centroid
+                core[int(c)] = {keys[r] for r in rows}
                 topics.append(
                     Topic(
                         cluster=int(c),
-                        name=" · ".join(names.get(c, [])) or f"topic {c + 1}",
+                        # no shared naming words → the most typical page's title
+                        name=" · ".join(names.get(c, []))
+                        or self._title_of(keys[rows[order[0]]], f"topic {c + 1}"),
                         label="",
                         cohesion=round(float(typicality.mean()), 3),
                         stability=round(stability.get(c, 0.0), 2),
@@ -264,6 +315,8 @@ class TopicService:
                         ),
                     )
                 )
+            also = overlapping_members(centroids, core, self._candidates(keys, vectors, set(keys)))
+            topics = [replace(t, also=tuple(also.get(t.cluster, ()))) for t in topics]
             noise = [keys[i] for i in np.flatnonzero(labels == -1)]
             resolved = {
                 **asdict(params),
@@ -276,6 +329,23 @@ class TopicService:
             return self._store.topics.latest()
         finally:
             self.running = False
+
+    def _title_of(self, key: str, fallback: str) -> str:
+        item = self._store.items.get(key)
+        title = (item.display_title if item else "") or fallback
+        return f"like “{title[:60]}”"
+
+    def _candidates(
+        self, keys: list[str], pooled: np.ndarray, scope: set[str]
+    ) -> list[tuple[str, str, np.ndarray]]:
+        """Each in-scope page's overall vector, plus its section vectors (page text,
+        transcripts …) labelled with the nearest heading, for multi-topic membership."""
+        out = [(k, "", pooled[i]) for i, k in enumerate(keys)]
+        chunks = self._store.vectors.matrix(self._profile, pooled=False)
+        for i, key in enumerate(chunks.keys):
+            if key in scope and chunks.sources[i] != "title":
+                out.append((key, chunks.labels[i] or "", chunks.vectors[i]))
+        return out
 
     def explain(self, topic: Topic, baseline: Counter | None = None) -> Explanation:
         """Where a topic's items come from. ``single_site`` flags a topic that is far more

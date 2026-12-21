@@ -443,3 +443,63 @@ def test_together_explains_how_many_tabs_have_opening_times(client, container):
     assert container.discovery.findings().opening_times == (1, 2)
     client.cookies.set("infocab_token", container.auth.token)
     assert "Uses the 1 of 2 open tabs with a known opening time" in client.get("/ui/discover").text
+
+
+# --- multi-topic membership (a page can belong to several topics) ---------------------------
+
+
+def test_overlap_joins_by_best_section_and_respects_each_topics_floor():
+    from infocabulator.services.topics import overlapping_members
+
+    a, b = np.eye(4)[0], np.eye(4)[1]
+    centroids = {0: a, 1: b}
+    core = {0: {"x"}, 1: {"y"}}
+    mixed_section = (b + 0.02 * a) / np.linalg.norm(b + 0.02 * a)  # ≈ 0.9998 to topic 1
+    candidates = [
+        ("x", "", a),  # core of 0
+        ("x", "Tokio runtime", mixed_section),  # x's second section is about topic 1
+        ("y", "", (b + 0.05 * a) / np.linalg.norm(b + 0.05 * a)),  # core of 1: ≈ 0.9988
+        ("z", "", (a + b) / np.sqrt(2)),  # halfway: below both bars
+    ]
+    out = overlapping_members(centroids, core, candidates, percentile=0)
+    assert out == {1: [("x", pytest.approx(1.0, abs=1e-3), "Tokio runtime")]}
+
+
+def test_page_with_sections_on_two_topics_belongs_to_both(topical, clock):
+    # give one "packing" page a body section that is squarely about the "rust" group
+    store = topical
+    run0 = TopicService(store, "fake", clock).compute(Params(reducer="pca"))
+    rust = next(t for t in run0.topics if "rust" in t.name)
+    packing = next(t for t in run0.topics if "packing" in t.name)
+    page_key = packing.members[0][0]
+    rust_vec = np.mean([store.vectors.item_vector(k, "fake") for k, _ in rust.members], axis=0)
+    rust_vec /= np.linalg.norm(rust_vec)
+    store.vectors.replace(
+        page_key,
+        "page",
+        "fake",
+        1,
+        [
+            ChunkVector("page", 0, store.vectors.item_vector(page_key, "fake")),
+            ChunkVector("page", 1, rust_vec.astype(np.float32), label="Threads in Rust"),
+        ],
+    )
+    run = TopicService(store, "fake", clock).compute(Params(reducer="pca"))
+    by_name = {t.name: t for t in run.topics}
+    rust_t = next(t for n, t in by_name.items() if "rust" in n)
+    assert (page_key, "Threads in Rust") in {(k, s) for k, _, s in rust_t.also}
+    assert store.topics.topics_of(run.id)[page_key] == [
+        next(t.cluster for t in run.topics if page_key in {k for k, _ in t.members}),
+        rust_t.cluster,
+    ]
+    # Explore lists the page under both topics
+    tree = ExploreService(SearchService(store), store.topics).tree(parse_query(""), Dimension.TOPIC)
+    under = [
+        n for n, node in tree.root.children.items() if page_key in {h.item.key for h in node.hits}
+    ]
+    assert len(under) == 2
+
+
+def test_single_subject_pages_stay_in_one_topic(topical, clock):
+    run = TopicService(topical, "fake", clock).compute(Params(reducer="pca"))
+    assert all(not t.also for t in run.topics)  # separated blobs: no overlaps invented

@@ -320,4 +320,23 @@ MIGRATIONS: list[str] = [
     CREATE INDEX topic_members_cluster ON topic_members(run_id, cluster);
     ALTER TABLE content_meta ADD COLUMN summary TEXT;   -- kept at `full` only
     """,
+    # 13 — a page may belong to several topics: core members from clustering, plus
+    # "also fits" members whose best section is as close as the topic's typical core
+    """
+    CREATE TABLE topic_members_v13 (
+        run_id     INTEGER NOT NULL REFERENCES topic_runs(id) ON DELETE CASCADE,
+        cluster    INTEGER NOT NULL,       -- -1 = no clear topic
+        item_key   TEXT NOT NULL REFERENCES items(key) ON DELETE CASCADE,
+        typicality REAL NOT NULL,          -- cosine to the cluster centroid
+        via        TEXT NOT NULL DEFAULT 'core',   -- core | also
+        section    TEXT NOT NULL DEFAULT '',       -- the matching section (also)
+        PRIMARY KEY (run_id, cluster, item_key)
+    );
+    INSERT INTO topic_members_v13 (run_id, cluster, item_key, typicality)
+        SELECT run_id, cluster, item_key, typicality FROM topic_members;
+    DROP TABLE topic_members;
+    ALTER TABLE topic_members_v13 RENAME TO topic_members;
+    CREATE INDEX topic_members_cluster ON topic_members(run_id, cluster);
+    CREATE INDEX topic_members_item ON topic_members(run_id, item_key);
+    """,
 ]

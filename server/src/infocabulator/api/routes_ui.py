@@ -980,7 +980,16 @@ def discover(request: Request, scope: str = "open") -> Response:
     groups = found.groups
     keys = {k for suggestions in groups.values() for s in suggestions for k in s.keys}
     hits = {h.item.key: h for h in c.search.hydrate(list(c.store.items.get_many(keys).values()))}
-    rows = {s.id: _member_rows(s.keys, hits) for ss in groups.values() for s in ss}
+    rows = {
+        s.id: _member_rows(tuple(k for k in s.keys if k not in s.also_keys), hits)
+        for ss in groups.values()
+        for s in ss
+    }
+    also_rows = {
+        s.id: [(hits[k], section) for k, section in s.also if k in hits]
+        for ss in groups.values()
+        for s in ss
+    }
     run = c.store.topics.latest()
     baseline = c.topics.site_baseline(run) if run is not None else None
     explanations = {t.cluster: c.topics.explain(t, baseline) for t in run.topics} if run else {}
@@ -991,6 +1000,7 @@ def discover(request: Request, scope: str = "open") -> Response:
         scopes=SCOPES,
         groups=groups,
         rows=rows,
+        also_rows=also_rows,
         titles=_KIND_TITLES,
         hits=hits,
         run=run,

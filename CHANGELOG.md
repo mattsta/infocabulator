@@ -2,6 +2,16 @@
 
 Versions are shared by the server and the extension. Milestones: `docs/roadmap.md`.
 
+## 0.9.1 — 2026-12-21 · pages can belong to several topics
+
+- **Multi-topic membership:** topics keep their core (from clustering) and gain
+  **"also fits"** pages — a page joins when its best section is as close to the topic's
+  centre as the topic's typical core members are (each topic sets its own bar). Discover
+  lists them with the matching section; Explore → Topic shows a page under every topic.
+- Topics whose pages share no naming words are named after their most typical page.
+- Migration 13 (topic members keyed by run, topic and item).
+- `devtools discover` reports per-topic bars, near misses and how many open pages are read.
+
 ## 0.9.0 — 2026-12-21 · only open tabs matter (ADR-0013)
 
 - **Active by default, everywhere:** every page, count, search and suggestion covers items

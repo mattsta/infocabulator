@@ -28,6 +28,14 @@
     </li>
   {% endfor %}
   </ol>
+  {% if also_rows[s.id] %}
+  <p class="muted small">Also fits — mainly about something else, but part of it is about this:</p>
+  <ul class="plan">
+  {% for h, section in also_rows[s.id] %}
+    <li>{{ member(h) }} <span class="muted small">{{ h.item.channel or (h.item.url|site) }} · {{ state(h) }} · also fits{% if section %} via section “{{ section }}”{% endif %}</span></li>
+  {% endfor %}
+  </ul>
+  {% endif %}
 {% endmacro %}
 {% macro actions(s) %}
   <form class="row" method="post" action="/ui/discover/act">

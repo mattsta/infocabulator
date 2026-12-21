@@ -217,6 +217,40 @@ def idle(server: LiveServer, quiet_seconds: float = 30) -> Report:
     return report
 
 
+def _near_misses(container, run, report: Report) -> None:
+    """Per topic: the bar, and the closest pages that are not members (best section)."""
+    import numpy as np
+
+    from infocabulator.services.topics import ALSO_FLOOR_PERCENTILE
+
+    service = container.topics
+    profile = container.embedder.profile_name
+    pooled = container.store.vectors.matrix(profile, pooled=True)
+    scope = container.store.active.keys()
+    rows = [i for i, k in enumerate(pooled.keys) if k in scope]
+    keys = [pooled.keys[i] for i in rows]
+    candidates = service._candidates(keys, pooled.vectors[rows], set(keys))
+    for t in run.topics:
+        members = {k for k, _ in t.members}
+        idx = [keys.index(k) for k in members if k in keys]
+        centre = pooled.vectors[rows][idx].mean(axis=0)
+        centre /= np.linalg.norm(centre)
+        best: dict[str, tuple[float, str]] = {}
+        for key, section, vec in candidates:
+            sim = float(vec @ centre)
+            if sim > best.get(key, (-2, ""))[0]:
+                best[key] = (sim, section)
+        bar = np.percentile([best[k][0] for k in members if k in best], ALSO_FLOOR_PERCENTILE)
+        misses = sorted(
+            ((s, k, sec) for k, (s, sec) in best.items() if k not in members), reverse=True
+        )[:2]
+        shown = ", ".join(
+            f"{s:.2f} {k.split('/')[-1][:30]}" + (f" §{sec[:20]}" if sec else "")
+            for s, k, sec in misses
+        )
+        report.note(f"    bar {bar:.2f} for {t.name[:30]!r}; closest outside: {shown}")
+
+
 def discover(server: LiveServer, chrome: Chrome, out: Path) -> Report:
     """Discover on a (copied) library: topics over open tabs; both scopes render every
     member, never a dashboard page, never "… N more"; full-page screenshots for review."""
@@ -231,6 +265,27 @@ def discover(server: LiveServer, chrome: Chrome, out: Path) -> Report:
         )
         run = container.topics.compute(scope=container.discovery.scope("open"), scope_name="open")
         report.note(f"topics over open tabs: {len(run.topics) if run else 0}")
+        for t in run.topics if run else ():
+            sections = [sec for _, _, sec in t.also if sec]
+            report.note(
+                f"  {t.name!r}: {len(t.members)} core + {len(t.also)} also fit"
+                f"{f' (via sections: {sections[:3]})' if sections else ''}"
+            )
+        if run:
+            _near_misses(container, run, report)
+        topics_per_page = container.store.topics.topics_of(run.id).values() if run else []
+        multi = sum(1 for cs in topics_per_page if len(cs) > 1)
+        report.note(f"pages in more than one topic: {multi}")
+        open_keys = container.store.active.keys()
+        chunks = container.store.vectors.matrix(container.embedder.profile_name, pooled=False)
+        with_sections = {
+            k
+            for k, src in zip(chunks.keys, chunks.sources, strict=True)
+            if src != "title" and k in open_keys
+        }
+        report.note(
+            f"open items with section vectors (read): {len(with_sections)} of {len(open_keys)}"
+        )
     client = server.dashboard()
     for scope in ("open", "all"):
         found = container.discovery.findings(scope)

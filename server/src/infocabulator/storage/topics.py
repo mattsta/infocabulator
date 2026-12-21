@@ -18,7 +18,8 @@ class Topic:
     label: str  # optional LLM label
     cohesion: float
     stability: float | None
-    members: tuple[tuple[str, float], ...]  # (item key, typicality), most typical first
+    members: tuple[tuple[str, float], ...]  # core: (item key, typicality), most typical first
+    also: tuple[tuple[str, float, str], ...] = ()  # also fits: (key, similarity, section)
 
     @property
     def title(self) -> str:
@@ -71,6 +72,11 @@ class TopicRepository:
                     "VALUES (?, ?, ?, ?)",
                     [(run_id, t.cluster, key, typ) for key, typ in t.members],
                 )
+                self._db.executemany(
+                    "INSERT INTO topic_members (run_id, cluster, item_key, typicality, via, "
+                    "section) VALUES (?, ?, ?, ?, 'also', ?)",
+                    [(run_id, t.cluster, key, sim, section) for key, sim, section in t.also],
+                )
             self._db.executemany(
                 "INSERT INTO topic_members (run_id, cluster, item_key, typicality) "
                 "VALUES (?, -1, ?, 0)",
@@ -88,12 +94,18 @@ class TopicRepository:
         if row is None:
             return None
         members: dict[int, list[tuple[str, float]]] = {}
+        also: dict[int, list[tuple[str, float, str]]] = {}
         for r in self._db.query(
-            "SELECT cluster, item_key, typicality FROM topic_members WHERE run_id = ? "
-            "ORDER BY typicality DESC",
+            "SELECT cluster, item_key, typicality, via, section FROM topic_members "
+            "WHERE run_id = ? ORDER BY typicality DESC",
             (row["id"],),
         ):
-            members.setdefault(r["cluster"], []).append((r["item_key"], r["typicality"]))
+            if r["via"] == "also":
+                also.setdefault(r["cluster"], []).append(
+                    (r["item_key"], r["typicality"], r["section"])
+                )
+            else:
+                members.setdefault(r["cluster"], []).append((r["item_key"], r["typicality"]))
         topics = tuple(
             Topic(
                 cluster=t["cluster"],
@@ -102,6 +114,7 @@ class TopicRepository:
                 cohesion=t["cohesion"],
                 stability=t["stability"],
                 members=tuple(members.get(t["cluster"], ())),
+                also=tuple(also.get(t["cluster"], ())),
             )
             for t in self._db.query(
                 "SELECT * FROM topics WHERE run_id = ? ORDER BY cluster", (row["id"],)
@@ -117,11 +130,17 @@ class TopicRepository:
             topics=topics,
         )
 
-    def topic_of(self, run_id: int) -> dict[str, int]:
+    def topics_of(self, run_id: int) -> dict[str, list[int]]:
+        """Item → every topic it belongs to (core first, then "also fits"); [-1] = none."""
         rows = self._db.query(
-            "SELECT item_key, cluster FROM topic_members WHERE run_id = ?", (run_id,)
+            "SELECT item_key, cluster FROM topic_members WHERE run_id = ? "
+            "ORDER BY via = 'also', typicality DESC",
+            (run_id,),
         )
-        return {r["item_key"]: r["cluster"] for r in rows}
+        out: dict[str, list[int]] = {}
+        for r in rows:
+            out.setdefault(r["item_key"], []).append(r["cluster"])
+        return {k: ([c for c in cs if c != -1] or [-1]) for k, cs in out.items()}
 
     def set_label(self, run_id: int, cluster: int, label: str) -> None:
         self._db.execute(

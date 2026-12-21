@@ -121,13 +121,14 @@ class ExploreService:
     def _by_topic(self) -> Callable[[SearchHit], Iterable[tuple[str, ...]]]:
         run = self._topics.latest() if self._topics is not None else None
         names = {t.cluster: t.title for t in run.topics} if run else {}
-        topic_of = self._topics.topic_of(run.id) if run else {}
+        topics_of = self._topics.topics_of(run.id) if run else {}
 
         def paths(hit: SearchHit) -> Iterable[tuple[str, ...]]:
-            cluster = topic_of.get(hit.item.key)
-            if cluster is None:
+            clusters = topics_of.get(hit.item.key)
+            if clusters is None:
                 return [("(not clustered yet)",)]
-            return [(names.get(cluster, "(no clear topic)"),)]
+            # a page is listed under every topic it belongs to
+            return [(names.get(c, "(no clear topic)"),) for c in clusters]
 
         return paths
 
