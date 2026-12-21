@@ -4,7 +4,7 @@ Get control of sprawling browser sessions — dozens of windows, hundreds of
 "watch later" YouTube tabs. Every tab gets a persistent identity and a real title;
 pages you open are read locally so you can search them by words or by meaning; tags,
 stashes, a time-fitting planner, and suggested structure (topics, tabs opened together,
-duplicate pages) help you decide what to keep. Several machines can share one library.
+duplicate pages) help you decide what to keep. Everything runs on your own machine.
 
 ```
 ┌──────────── Firefox ────────────┐          ┌──────────── infocab server (Python) ─────────────┐
@@ -16,25 +16,109 @@ duplicate pages) help you decide what to keep. Several machines can share one li
 └─────────────────────────────────┘          └──────────────────────────────────────────────────┘
 ```
 
-## Quick start
+Each install is its own island: one server per machine, for that machine's Firefox.
+
+## Install on a new machine
+
+### 1. Prerequisites
+
+| What | Why | macOS | Linux |
+|---|---|---|---|
+| git, make | get and run it | `xcode-select --install` | `sudo apt install git make` (or your distro's) |
+| [uv](https://docs.astral.sh/uv/) | Python and dependencies (it downloads the right Python by itself) | `brew install uv` | `curl -LsSf https://astral.sh/uv/install.sh \| sh` |
+| Firefox ≥ 139 | the browser it manages | [firefox.com](https://www.firefox.com) | Mozilla's build or your distro's |
+| [llama.cpp](https://github.com/ggml-org/llama.cpp) *(recommended)* | `llama-server` for search by meaning and topics; everything else works without it | `brew install llama.cpp` | a [release build](https://github.com/ggml-org/llama.cpp/releases) or your distro's package; `llama-server` must be on `PATH` |
+| Node.js *(development only)* | extension tests and Mozilla's linter (`make check`) | `brew install node` | your distro's `nodejs` |
+| Chrome or Chromium *(development only)* | automated real-page checks (`make e2e-real`) | from google.com | `chromium` |
+
+### 2. Server
 
 ```sh
-make setup                                     # server dependencies (uv)
-brew install llama.cpp                         # optional: meaning search + topics
-uv run --project server infocab models install # optional: the embedding model (~330 MB, once)
-make serve                                     # http://127.0.0.1:8737
-make token                                     # auth token + dashboard login link
+git clone <this repository's URL> infocabulator
+cd infocabulator
+make setup        # dependencies (and Python) via uv
+make models       # the embedding model (~330 MB, once; skip if you skipped llama.cpp)
+make serve        # try it in the foreground: http://127.0.0.1:8737 — Ctrl-C to stop
 ```
 
-Load the extension: `about:debugging` → _This Firefox_ → _Load Temporary Add-on…_ →
-`extension/manifest.json`. In its options, paste the token. Full details, settings and
-troubleshooting: **[docs/runbook.md](docs/runbook.md)**.
+When it works, let it run by itself (starts at login, restarts on a crash, logs to a file):
+
+```sh
+make service      # macOS: a LaunchAgent; Linux: a systemd user unit
+```
+
+### 3. Extension
+
+1. Firefox → `about:debugging#/runtime/this-firefox` → **Load Temporary Add-on…** →
+   choose `extension/manifest.json` from this folder.
+2. `about:config`: set `extensions.webextensions.keepStorageOnUninstall` and
+   `extensions.webextensions.keepUuidOnUninstall` to `true` (keeps its settings and identity
+   across reloads).
+3. `make token` prints the token and a dashboard login link. In the extension's options
+   (`about:addons` → Infocabulator → Options) paste the token → **Save & connect**.
+
+A temporary add-on is removed when Firefox quits: after each Firefox restart, repeat step 1
+(nothing is lost — your library lives in the server). For a permanent install see
+[runbook §2C](docs/runbook.md#c-permanent-install-later).
+
+### 4. Check
+
+```sh
+make doctor       # ✓ / ! / ✗ for server, browsers, database, disk, backups, model,
+                  # reading, topics, history and the service — each with what to do
+```
+
+Open the dashboard with the link from `make token`. **System** shows the same checks;
+**⌘K / Ctrl-K** jumps anywhere.
+
+## Run and maintain
+
+| Task | Command |
+|---|---|
+| Is everything working? | `make doctor` (or the dashboard's System page) |
+| Back up now | `make backup` — automatic anyway: nightly, before expiring history, before upgrades |
+| List / restore backups | `uv run --project server infocab backups` · to restore: `… infocab service uninstall`, `… infocab restore FILE`, `make service` ([runbook §4c](docs/runbook.md#4c-backups-m91)) |
+| Upgrade | `git pull && make setup && make service`, then reload the extension in `about:debugging` |
+| Service status / remove | `uv run --project server infocab service status` · `… infocab service uninstall` |
+| Logs | `<data dir>/logs/server.log` (rotated) |
+| Export / import the library | `uv run --project server infocab export library.json` · `… infocab import library.json --mode merge` |
+| Move to another machine | export → copy the file → install there → import (or copy the latest backup and `infocab restore` it) |
+| Uninstall | `infocab service uninstall`, remove the extension in `about:addons`, delete this folder and the data dir |
+
+**Data dir:** macOS `~/Library/Application Support/infocabulator`, Linux
+`~/.local/share/infocabulator` — the database, backups, logs, models and the token.
+Override with `INFOCAB_DATA_DIR`. Every setting is an `INFOCAB_*` environment variable:
+[runbook §5](docs/runbook.md#5-defaults-worth-knowing).
+
+**Privacy:** the only outbound requests are YouTube oEmbed lookups for video titles and the
+one-time model download from Hugging Face. Page content never leaves the machine; private
+windows are never read. The server listens on `127.0.0.1` only and answers to local names
+only.
+
+Everything else — using it, settings, troubleshooting — is in
+**[docs/runbook.md](docs/runbook.md)**.
+
+## Development
+
+```sh
+make help         # every target
+make check        # ruff, server tests, extension tests, Mozilla's web-ext lint
+make e2e          # real server + simulated browser: every page and endpoint answers
+make e2e-real     # + real pages in headless Chrome, the real model, live updates, ⌘K
+make e2e-pages    # every page, full length, in all six themes (script errors fail)
+make e2e-firefox  # the real extension in a throwaway headless Firefox (refuses while a
+                  # Firefox update is staged; INFOCAB_FIREFOX=/path to choose a Firefox)
+make scale        # 800 tabs / 2 000 items: every page timed against its budget
+make coldstart    # a fresh clone in a temp folder installs, starts and passes its tests
+```
+
+Tooling lives in `server/devtools/` (`cd server && uv run python -m devtools --help`).
 
 ## Repository map
 
 | Path                         | What lives there                                                                                |
 | ---------------------------- | ----------------------------------------------------------------------------------------------- |
-| `docs/runbook.md`            | **How to run it**: server, models, extension, configuration, troubleshooting, release checklist |
+| `docs/runbook.md`            | **How to run it**: install, use, configuration, maintenance, troubleshooting, release checklist |
 | `docs/roadmap.md`            | **Project management source of truth** — milestones, status                                     |
 | `docs/plans/`                | Detailed iterative plan per milestone                                                           |
 | `docs/architecture.md`       | System design, module responsibilities, data model, flows                                       |
@@ -44,13 +128,3 @@ troubleshooting: **[docs/runbook.md](docs/runbook.md)**.
 | `CHANGELOG.md`               | What each release contains                                                                      |
 | `server/`                    | Python package `infocabulator` (uv project); `server/devtools/` end-to-end tooling              |
 | `extension/`                 | Firefox WebExtension (MV2, plain JS, no bundler)                                                |
-
-## Common commands
-
-```sh
-make check      # lint + server tests + extension tests + Mozilla web-ext lint
-make e2e        # real server + simulated browser: every page and endpoint
-make e2e-real   # + real pages (headless Chrome) and the real model; screenshots
-uv run --project server infocab export backup.json
-uv run --project server infocab import backup.json --mode merge
-```

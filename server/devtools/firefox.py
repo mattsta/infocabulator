@@ -13,6 +13,7 @@ import contextlib
 import gzip
 import json
 import os
+import shutil
 import signal
 import socket
 import subprocess
@@ -25,7 +26,25 @@ from typing import Any
 
 from .harness import free_port, wait_until
 
-FIREFOX = Path("/Applications/Firefox.app/Contents/MacOS/firefox")
+FIREFOX_CANDIDATES = (
+    "/Applications/Firefox.app/Contents/MacOS/firefox",  # macOS
+    "/usr/lib/firefox/firefox",  # Linux packages
+    "/usr/lib64/firefox/firefox",
+    "/opt/firefox/firefox",  # Mozilla's tarball
+    "firefox",
+)
+
+
+def find_firefox() -> Path | None:
+    """``INFOCAB_FIREFOX`` if set, else the usual macOS and Linux locations. (On Linux a
+    snap/flatpak Firefox can't be driven with a throwaway profile: use Mozilla's tarball.)"""
+    for candidate in filter(None, (os.environ.get("INFOCAB_FIREFOX"), *FIREFOX_CANDIDATES)):
+        path = Path(candidate) if "/" in candidate else Path(shutil.which(candidate) or "")
+        if str(path) not in ("", ".") and path.exists():
+            return path
+    return None
+
+
 EXTENSION_DIR = Path(__file__).resolve().parents[2] / "extension"
 EXTENSION_ID = "infocabulator@local"
 
@@ -256,13 +275,19 @@ class Firefox:
         return self.content(script)
 
 
-UPDATES = Path.home() / "Library/Caches/Mozilla/updates"
+def update_dirs() -> list[Path]:
+    """Where Firefox stages updates: macOS's cache, or ``updates/`` beside a Linux tarball
+    install (distribution packages update through the package manager instead)."""
+    dirs = [Path.home() / "Library/Caches/Mozilla/updates"]
+    if (firefox := find_firefox()) is not None:
+        dirs.append(firefox.resolve().parent / "updates")
+    return [d for d in dirs if d.exists()]
 
 
 def staged_update() -> str | None:
     """A Firefox update waiting to be applied, if any. Launching Firefox then starts its
     updater, which asks for the user's password — so we refuse to launch instead."""
-    for status in UPDATES.glob("**/update.status") if UPDATES.exists() else ():
+    for status in (s for d in update_dirs() for s in d.glob("**/update.status")):
         state = status.read_text().strip()
         if state and not state.startswith("failed"):
             return f"{state} ({status.parent})"
@@ -271,8 +296,9 @@ def staged_update() -> str | None:
 
 @contextlib.contextmanager
 def headless_firefox(start_timeout: float = 45) -> Iterator[Firefox]:
-    if not FIREFOX.exists():
-        raise SystemExit(f"Firefox not found at {FIREFOX}")
+    firefox = find_firefox()
+    if firefox is None:
+        raise SystemExit("Firefox not found (set INFOCAB_FIREFOX=/path/to/firefox)")
     if (pending := staged_update()) is not None:
         raise SystemExit(
             f"A Firefox update is staged: {pending}. Restart your Firefox to apply it first — "
@@ -286,7 +312,7 @@ def headless_firefox(start_timeout: float = 45) -> Iterator[Firefox]:
         )
         process = subprocess.Popen(
             [
-                str(FIREFOX),
+                str(firefox),
                 "--headless",
                 "--marionette",
                 "--no-remote",

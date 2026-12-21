@@ -2,13 +2,28 @@
 SERVER := uv run --project server
 WEB_EXT := npx --yes web-ext@8
 
-.PHONY: help setup serve token test lint fmt schema e2e e2e-real e2e-pages e2e-firefox scale ext-run ext-lint ext-test check
+.PHONY: help setup models doctor service backup coldstart serve token test lint fmt schema e2e e2e-real e2e-pages e2e-firefox scale ext-run ext-lint ext-test check
 
 help:  ## list targets
-	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-10s %s\n", $$1, $$2}'
+	@grep -E '^[a-z0-9-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-10s %s\n", $$1, $$2}'
 
 setup:  ## install server dependencies
 	cd server && uv sync
+
+models:  ## download the embedding model (~330 MB, once) and check it runs
+	$(SERVER) infocab models install && $(SERVER) infocab models check
+
+doctor:  ## is everything working? (server, database, backups, model, browsers, service)
+	$(SERVER) infocab doctor
+
+service:  ## run the server at login and restart it on crash (launchd / systemd user unit)
+	$(SERVER) infocab service install
+
+backup:  ## take a backup now (kept in <data dir>/backups)
+	$(SERVER) infocab backup
+
+coldstart:  ## fresh clone in a temp folder: install, start, dashboard, doctor, tests
+	cd server && uv run python -m devtools.coldstart --tests
 
 serve:  ## run the local server (http://127.0.0.1:8737)
 	$(SERVER) infocab serve

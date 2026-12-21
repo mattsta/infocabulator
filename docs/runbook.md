@@ -2,18 +2,28 @@
 
 ## 0. Prerequisites
 
-- macOS/Linux with [`uv`](https://docs.astral.sh/uv/) (manages Python for you)
+The README's **Install on a new machine** has the table with per-OS commands. In short:
+
+- macOS or Linux with git, make and [`uv`](https://docs.astral.sh/uv/) (uv downloads the
+  right Python by itself)
 - Firefox ≥ 139 (tab groups)
-- `make e2e-firefox` uses `/Applications/Firefox.app` with a throwaway profile
 - [`llama.cpp`](https://github.com/ggml-org/llama.cpp) for meaning search and topics:
-  `brew install llama.cpp` (provides `llama-server`). Without it everything else still works.
-- Node/npx only if you want `make ext-run`, `make ext-lint`, or to build/sign the extension
-- Google Chrome only for `make e2e-real` (automated real-page checks)
+  `llama-server` on `PATH` (macOS `brew install llama.cpp`; Linux a release build or your
+  distro's package). Without it everything else still works.
+- Development only: Node (`make check`, `make ext-run`), Chrome/Chromium (`make e2e-real`;
+  `INFOCAB_CHROME=/path` if it isn't found), and for `make e2e-firefox` a Firefox it can
+  drive with a throwaway profile — found in `/Applications` (macOS) or `/usr/lib/firefox`,
+  `/opt/firefox`, `PATH` (Linux); `INFOCAB_FIREFOX=/path` to choose. On Linux use Mozilla's
+  build, not a snap/flatpak.
+
+`make coldstart` proves these are all a new machine needs: it clones the repository into an
+empty temp folder, installs, starts the server with an empty data directory, opens the
+dashboard with the token, runs `doctor` and every test there.
 
 ## 1. Start the server
 
 ```sh
-cd infocabulator
+git clone <this repository's URL> infocabulator && cd infocabulator   # first time
 make setup        # first time only (and after dependency changes)
 make serve        # foreground; Ctrl-C to stop
 ```
@@ -28,6 +38,7 @@ make token                                    # prints token + dashboard login l
 ### 1b. Embedding model (first time)
 
 ```sh
+make models                                               # = install + check, below
 uv run --project server infocab models install            # the default model (~330 MB, once)
 uv run --project server infocab models install --from ~/somewhere/models   # or link files you have
 uv run --project server infocab models check              # each installed model runs
@@ -44,7 +55,7 @@ so nothing is lost; you just can't search until it's back.
 
 ### 1b′. Is everything working? (M9.4)
 
-`uv run --project server infocab doctor` — ✓/!/✗ per check (server, database, disk, backups,
+`make doctor` (= `uv run --project server infocab doctor`) — ✓/!/✗ per check (server, database, disk, backups,
 meaning model, catch-up, page captures, browsers and extension versions, topics, history,
 service) with what to do. The dashboard's **System** page shows the same.
 
@@ -238,6 +249,45 @@ uv run --project server infocab restore <file>   # stop the server first; the cu
                                                  # database is kept as a before-restore snapshot
 ```
 
+With the service installed, "stop the server" means removing the service (it restarts a
+stopped server): `infocab service uninstall` → `infocab restore <file>` → `make service`.
+`make backup` is the short form of `infocab backup`; the System page has **Back up now**.
+
+## 4d. Maintenance (upgrade, move, uninstall)
+
+**Where things are.** The data dir holds everything that is yours: `infocab.sqlite3` (the
+library), `backups/`, `logs/server.log`, `models/`, `token`. macOS:
+`~/Library/Application Support/infocabulator`; Linux: `~/.local/share/infocabulator`
+(`$XDG_DATA_HOME` respected); `INFOCAB_DATA_DIR` overrides. The checkout holds only code.
+
+**Upgrade.**
+
+```sh
+git pull
+make setup          # new dependencies, if any
+make service        # reinstall = restart on the new code (or restart `make serve`)
+make doctor         # versions, schema, model — the browser line flags an old extension
+```
+
+Then `about:debugging` → Infocabulator → **Reload** (accept any new permission). A schema
+change migrates the database on start, after taking a `before-migrate` backup.
+
+**Move to another machine (or a fresh install).** Either:
+
+- the whole library with everything: on the old machine `make backup` (or pick a file from
+  `infocab backups`), copy it over, install on the new machine (README), then
+  `infocab service uninstall` (if installed) → `infocab restore <file>` → `make service`; or
+- just the curation (tags, notes, stashes, plans) as portable JSON: `infocab export
+  library.json` there, `infocab import library.json --mode merge` here
+  ([interchange format](interchange-format.md)).
+
+Open tabs come from the browser itself, so a new machine's library fills from its own
+Firefox as soon as the extension connects.
+
+**Uninstall.** `uv run --project server infocab service uninstall`; remove the add-on in
+`about:addons`; delete the checkout; delete the data dir (back up first if you may want
+it again). Nothing else is written anywhere.
+
 ## 5. Defaults worth knowing
 
 | Setting                                     | Default                                                    | Change with                                                                     |
@@ -333,7 +383,9 @@ make e2e-pages   # every page, full length, in all six themes (script errors fai
 make e2e-firefox # the real extension in a real headless Firefox (throwaway profile,
                  #   updates off): connect via options, page + PDF capture, meaning search,
                  #   focus without duplicates, scroll resume, tab groups, reading unloaded
-                 #   tabs, YouTube transcript
+                 #   tabs, YouTube transcript, undo, background reading, sidebar theme
+make scale       # 800 tabs / 2 000 items: every page timed against its budget (§5b)
+make coldstart   # a fresh clone installs, starts, passes doctor and its tests
 ```
 
 The tooling lives in `server/devtools/` (`uv run python -m devtools --help`): a live

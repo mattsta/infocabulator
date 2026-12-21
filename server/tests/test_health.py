@@ -106,3 +106,25 @@ def test_system_page_and_api(client, container):
         "Backups",
         "Browsers",
     }
+
+
+def test_meaning_model_missing_file_is_a_failure(store, tmp_path):
+    """Regression: a fresh install with no model downloaded said ✓ Meaning model."""
+    from infocabulator.embedding.profiles import PROFILES
+    from infocabulator.services.health import FAIL, OK, Health
+    from infocabulator.storage.backups import BackupStore
+
+    class Embedder:
+        profile = PROFILES["embeddinggemma-300m"]
+        profile_name = profile.name
+
+    health = Health(store, tmp_path, BackupStore(tmp_path / "backups"), embedder=Embedder())
+    check = health.meaning()
+    assert check.status == FAIL and "not installed" in check.detail
+    gguf = Embedder.profile.gguf(tmp_path / "models")
+    gguf.parent.mkdir(parents=True)
+    gguf.write_bytes(b"")
+    import shutil
+
+    expected = OK if shutil.which("llama-server") else FAIL
+    assert health.meaning().status == expected

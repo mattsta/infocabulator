@@ -140,6 +140,23 @@ class Health:
                 "off — search by meaning and topics unavailable",
                 "brew install llama.cpp; infocab models install",
             )
+        name = self._embedder.profile_name
+        profile = getattr(self._embedder, "profile", None)  # the real (llama.cpp) embedder
+        if profile is not None:
+            if not profile.gguf(self._data_dir / "models").exists():
+                return Check(
+                    "Meaning model",
+                    FAIL,
+                    f"{name}: model file not installed — meaning search and topics are off",
+                    "infocab models install",
+                )
+            if shutil.which("llama-server") is None:
+                return Check(
+                    "Meaning model",
+                    FAIL,
+                    f"{name}: llama-server not found on PATH",
+                    "install llama.cpp (macOS: brew install llama.cpp) — see README",
+                )
         problem = getattr(self._backfill, "unavailable", None)
         if problem:
             return Check(

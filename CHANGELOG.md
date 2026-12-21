@@ -2,6 +2,23 @@
 
 Versions are shared by the server and the extension. Milestones: `docs/roadmap.md`.
 
+## 0.12.1 — 2026-12-21 · split a mixed topic; install anywhere
+
+- **Discover → Split…** for a topic that mixes unrelated pages: the ways its pages separate
+  by meaning, cleanest first, each group named and listed — choose one, or tick pages to make
+  them their own topic. Kept when topics refresh; new pages join the closest group; "Merge
+  split topics back" forgets them.
+- **Topic detail:** Broader / Automatic / Finer.
+- **README: install on a new machine** (macOS and Linux, per-OS prerequisites), run and
+  maintain (backups, restore, upgrade, move, uninstall, data dir); runbook §4d.
+- `make models | doctor | service | backup | coldstart`; `make coldstart` clones the
+  repository into an empty folder, installs, starts, opens the dashboard, runs doctor and the
+  tests — proof that nothing depends on the development machine.
+- Fixed: `doctor` said ✓ Meaning model when the model file wasn't installed or
+  `llama-server` was missing.
+- devtools run on Linux too (Chrome/Firefox found in the usual places; `INFOCAB_CHROME`,
+  `INFOCAB_FIREFOX`); `devtools.topic_split` shows what Split would offer, on a copy.
+
 ## 0.12.0 — 2026-12-21 · production readiness (M9)
 
 Never lose data

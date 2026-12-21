@@ -28,14 +28,20 @@ CANDIDATES = (
     "google-chrome",
     "chromium",
     "chromium-browser",
+    "google-chrome-stable",
 )
 
 
 def find_chrome() -> str:
-    for candidate in CANDIDATES:
+    """``INFOCAB_CHROME`` if set, else the usual macOS and Linux locations."""
+    import os
+
+    for candidate in filter(None, (os.environ.get("INFOCAB_CHROME"), *CANDIDATES)):
         if Path(candidate).exists() or shutil.which(candidate):
             return candidate
-    raise SystemExit("Chrome/Chromium not found; real-page checks need it")
+    raise SystemExit(
+        "Chrome/Chromium not found; real-page checks need it (or set INFOCAB_CHROME=/path)"
+    )
 
 
 class Chrome:
