@@ -513,13 +513,46 @@ def live(server: LiveServer, chrome: Chrome, out: Path) -> Report:
     return report
 
 
-CHECKS: dict[str, Callable[..., Report]] = {
-    "live": live,
-    "pages": pages,
-    "meaning": meaning,
-    "discover": discover,
-    "idle": idle,
-    "sweep": sweep,
-    "real-pages": real_pages,
-    "screenshots": screenshots,
+def palette(server: LiveServer, chrome: Chrome, out: Path) -> Report:
+    """⌘K, type, Enter — with real key events (M9.11)."""
+    report = Report("palette")
+    chrome.open(server.login_url("/ui"), settle=1.0)
+    chrome.key("k", code="KeyK", modifiers=4, key_code=75)  # ⌘K
+    wait_until(
+        lambda: chrome.evaluate("document.querySelector('dialog.palette')?.open"),
+        10,
+        "the palette to open",
+    )
+    chrome.type_text("disc")
+    first = "document.querySelector('.palette-list li .palette-label')?.textContent"
+    wait_until(lambda: chrome.evaluate(first) == "Discover", 10, "Discover to rank first")
+    chrome.capture(out / "palette.png")
+    chrome.key("Enter", code="Enter", key_code=13, text="\r")
+    wait_until(lambda: chrome.evaluate("location.pathname") == "/ui/discover", 10, "navigation")
+    report.note("⌘K → “disc” → Enter → /ui/discover")
+    return report
+
+
+@dataclass(frozen=True)
+class Spec:
+    """A check and what it needs; the runner provides exactly these."""
+
+    run: Callable[..., Report]
+    chrome: bool = False
+    models: bool = False
+    out: bool = False  # writes screenshots into --out
+    themes: bool = False
+
+
+SPECS: dict[str, Spec] = {
+    "sweep": Spec(sweep),
+    "idle": Spec(idle, models=True),
+    "real-pages": Spec(real_pages, chrome=True, models=True),
+    "screenshots": Spec(screenshots, chrome=True, out=True),
+    "discover": Spec(discover, chrome=True, models=True, out=True),
+    "meaning": Spec(meaning, chrome=True, models=True, out=True),
+    "pages": Spec(pages, chrome=True, models=True, out=True, themes=True),
+    "live": Spec(live, chrome=True, out=True),
+    "palette": Spec(palette, chrome=True, out=True),
 }
+CHECKS = SPECS  # names, for the command line

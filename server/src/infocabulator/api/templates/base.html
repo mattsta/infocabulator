@@ -13,6 +13,7 @@
   <script src="/static/live.js" defer></script>
   <script src="/static/open.js" defer></script>
   <script type="module" src="/static/notify.js"></script>
+  <script type="module" src="/static/palette.js"></script>
   {% if stats %}<script type="module" src="/static/live-events.js"></script>{% endif %}
 </head>
 <body class="eva-page">
@@ -50,6 +51,7 @@
         </div>
         {% endif %}
         <div class="cluster">
+        <span class="meta" title="Command palette">⌘K</span>
         <a class="eva-btn" data-variant="secondary" data-size="sm" href="/ui/activity" title="Recent actions, with Undo">Activity</a>
         <a class="eva-btn" data-variant="secondary" data-size="sm" href="/ui/system" title="Health checks, backups, service">System</a>
         <select id="theme" class="eva-input app-theme" aria-label="Theme">

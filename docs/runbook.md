@@ -144,6 +144,8 @@ kind:video site:youtube.com p:2 sort:-added`. `sort:` takes any column (`added`,
   Search finds words inside pages (`full`) and anything by **meaning** at every level
   except `skip`; each hit says why it matched. `mode:exact` / `mode:meaning` narrow it.
   Bulk actions (stash/unload/gather) only ever use exact matches.
+- **⌘K / Ctrl-K** anywhere: jump to a section, tag or saved view, bring up an open page, or run
+  an action (find topics, back up now, re-arrange the map, close duplicates).
 - **Live:** open dashboard pages update by themselves (header counts, reading progress, “new
   topics found”); results of actions appear as toasts — with **Undo** where it applies.
 - **Undo:** stashing, closing duplicates, keep-one-copy, closing a tab, tagging in bulk and

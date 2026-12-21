@@ -52,16 +52,13 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.WARNING, format="%(levelname)s %(name)s: %(message)s")
 
-    needs_chrome = {"real-pages", "screenshots", "discover", "meaning", "pages", "live"} & set(
-        args.checks
-    )
+    specs = {n: checks.SPECS[n] for n in args.checks if n in checks.SPECS}
     failed = []
     with contextlib.ExitStack() as stack:
-        models = bool(
-            {"real-pages", "firefox", "idle", "discover", "meaning", "pages"} & set(args.checks)
-        )
+        models = "firefox" in args.checks or any(s.models for s in specs.values())
         server = stack.enter_context(live_server(models=models, library=args.library))
-        chrome = stack.enter_context(headless_chrome()) if needs_chrome else None
+        need_chrome = any(s.chrome for s in specs.values())
+        chrome = stack.enter_context(headless_chrome()) if need_chrome else None
         for name in args.checks:
             if name == "firefox":
                 with headless_firefox() as ff:
@@ -70,25 +67,19 @@ def main(argv: list[str] | None = None) -> int:
                     failed += firefox_checks.run(server, ff, names)
                 continue
             print(f"== {name}", flush=True)
+            spec = specs.get(name)
+            if spec is None:  # never report a check as passed that didn't run
+                failed.append(name)
+                print(f"   FAILED: no such check {name!r}")
+                continue
+            positional = [server, chrome] if spec.chrome else [server]
+            keywords = {}
+            if spec.out:
+                keywords["out"] = args.out.resolve()
+            if spec.themes:
+                keywords["themes"] = tuple(t for t in args.themes.split(",") if t) or checks.THEMES
             try:
-                match name:
-                    case "sweep":
-                        checks.sweep(server)
-                    case "real-pages":
-                        checks.real_pages(server, chrome)
-                    case "live":
-                        checks.live(server, chrome, args.out.resolve())
-                    case "pages":
-                        themes = tuple(t for t in args.themes.split(",") if t) or checks.THEMES
-                        checks.pages(server, chrome, args.out.resolve(), themes)
-                    case "meaning":
-                        checks.meaning(server, chrome, args.out.resolve())
-                    case "discover":
-                        checks.discover(server, chrome, args.out.resolve())
-                    case "idle":
-                        checks.idle(server)
-                    case "screenshots":
-                        checks.screenshots(server, chrome, args.out.resolve())
+                spec.run(*positional, **keywords)
                 print(f"   ok: {name}")
             except checks.CheckFailed as error:
                 failed.append(name)

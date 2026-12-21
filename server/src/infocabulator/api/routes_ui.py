@@ -211,6 +211,28 @@ async def undo(request: Request, id: int = Form(...), back: str = Form("/ui")) -
     return _back(back, result.message)
 
 
+@router.get("/palette")
+def palette(request: Request, q: str = "") -> Response:
+    if not is_authorized(request):
+        return JSONResponse([], status_code=401)
+    from dataclasses import asdict
+
+    from ..services.palette import Palette
+
+    c = container_of(request)
+    return JSONResponse([asdict(e) for e in Palette(c.store, c.search).find(q)])
+
+
+@router.post("/backup")
+async def backup_now(request: Request) -> Response:
+    if not is_authorized(request):
+        return _locked(request)
+    c = container_of(request)
+    backup = await asyncio.to_thread(c.backups.snapshot, c.store.db, "manual", c.clock())
+    c.backups.rotate(c.clock())
+    return _back("/ui/system", f"Backed up ({backup.size / 1e6:.1f} MB)")
+
+
 @router.get("/system", response_class=HTMLResponse)
 def system(request: Request) -> Response:
     if not is_authorized(request):

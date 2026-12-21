@@ -83,6 +83,24 @@ class Chrome:
             pointerType="mouse",
         )
 
+    def key(
+        self, key: str, *, code: str = "", text: str = "", modifiers: int = 0, key_code: int = 0
+    ) -> None:
+        """A real key press (modifiers: 1 Alt, 2 Ctrl, 4 Meta, 8 Shift)."""
+        for kind in ("keyDown", "keyUp"):
+            self.call(
+                "Input.dispatchKeyEvent",
+                type=kind,
+                key=key,
+                code=code or key,
+                text=text if kind == "keyDown" else "",
+                modifiers=modifiers,
+                windowsVirtualKeyCode=key_code,
+            )
+
+    def type_text(self, text: str) -> None:
+        self.call("Input.insertText", text=text)
+
     def click_at(self, x: float, y: float) -> None:
         self.mouse("mouseMoved", x, y, buttons=0)
         self.mouse("mousePressed", x, y)

@@ -119,8 +119,8 @@ work to a misclick, tells you when something is wrong, and updates the screen as
       action is undoable; banners remain as a no-JS fallback
 - **Accept:** real input: keep-one → toast → Undo → tab back.
 
-#### 9.11 — Command palette · `planned`
-- [ ] `⌘K` / `Ctrl-K` anywhere: jump to sections, tags, saved views, open items (title +
+#### 9.11 — Command palette · `done` (2026-12-21)
+- [x] `⌘K` / `Ctrl-K` anywhere: jump to sections, tags, saved views, open items (title +
       meaning), and run actions (find topics, read now, back up now); server-side ranking,
       small client module; fully keyboard-driven
 - **Accept:** real input: ⌘K, type, Enter opens the chosen page / focuses the tab.
