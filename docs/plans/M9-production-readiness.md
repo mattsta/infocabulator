@@ -29,7 +29,7 @@ work to a misclick, tells you when something is wrong, and updates the screen as
       history-expiry pass that would delete something**
 - [x] CLI: `infocab backup` (now), `infocab backups` (list), `infocab restore FILE` (refuses
       while the server runs; keeps the current database as a snapshot first)
-- [ ] → 9.4 (System panel): last backup age + size on a System panel; warn when older than 2 days
+- [x] System page: last backup age + size on a System panel; warn when older than 2 days
 - Verified on a copy of the real database: 23 MB → 8.4 MB gzipped in < 1 s; restore passes
   `integrity_check` with all 715 items and keeps the previous database as `before-restore`.
 - **Accept:** a restored snapshot opens and passes `PRAGMA integrity_check`; rotation keeps
@@ -62,13 +62,13 @@ work to a misclick, tells you when something is wrong, and updates the screen as
 - **Accept:** generated plist/unit validated (`plutil -lint` on macOS); install/uninstall
       round-trip in a temporary home in tests; never touches the real home in tests.
 
-#### 9.4 — `infocab doctor` and a System panel · `planned`
-- [ ] Checks: server reachable, database integrity, migrations current, disk space, backup
+#### 9.4 — `infocab doctor` and a System panel · `done` (2026-12-21)
+- [x] Checks: server reachable, database integrity, migrations current, disk space, backup
       freshness, embedding model + llama-server, catch-up state, capture health (pages,
       PDFs, transcripts in the last 7 days), browsers connected and their extension versions,
       topic run age, history size and next expiry
-- [ ] `infocab doctor` prints ✓/!/✗ lines with what to do; exit code for scripts
-- [ ] Dashboard **System** page with the same checks (eva status plates / badges)
+- [x] `infocab doctor` prints ✓/!/✗ lines with what to do; exit code for scripts
+- [x] Dashboard **System** page with the same checks (eva status plates / badges)
 - **Accept:** each check has a failing and a passing test; the page renders in all themes.
 
 ### C · Keep derived data fresh and accurate
@@ -97,8 +97,8 @@ work to a misclick, tells you when something is wrong, and updates the screen as
 - **Accept:** a tab panned through 12 `?bbox=` URLs leaves 1 item; a curated or older item
   stays.
 
-#### 9.8 — Capture health · `planned`
-- [ ] Counters per source (page, PDF, transcript, YouTube description) per day; the System
+#### 9.8 — Capture health · `done` (2026-12-21)
+- [x] Counters per source (page, PDF, transcript, YouTube description) per day; the System
       page and doctor warn when a source that used to work goes quiet (e.g. transcripts 0 in 7
       days after earlier successes — YouTube changed its format again)
 - **Accept:** synthetic counters trigger and clear the warning.

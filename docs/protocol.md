@@ -16,7 +16,7 @@ Transport: one WebSocket per browser profile at
 ```jsonc
 { "type": "hello", "protocol": 1, "agent_id": "uuid", "browser": "Firefox 146.0", "label": "",
   "capabilities": ["tab_groups"],     // M3: optional browser features the server may use
-  "machine": "Studio Mac", "platform": "mac/aarch64" }   // M4: provenance
+  "machine": "Studio Mac", "platform": "mac/aarch64", "version": "0.11.1" }   // M4: provenance; M9.4: extension version (optional)
 
 { "type": "snapshot", "windows": [
   { "window_uid": "uuid", "focused": true, "incognito": false, "tabs": [

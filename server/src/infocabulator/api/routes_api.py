@@ -352,6 +352,20 @@ def revoke_device(request: Request, name: str) -> dict[str, bool]:
     return {"revoked": container_of(request).auth.revoke(name)}
 
 
+@router.get("/doctor")
+def doctor(request: Request) -> dict:
+    """The health checks (M9.4) — what `infocab doctor` prints."""
+    health = container_of(request).health
+    checks = health.checks()
+    return {
+        "version": __version__,
+        "status": health.worst(checks),
+        "checks": [
+            {"name": c.name, "status": c.status, "detail": c.detail, "fix": c.fix} for c in checks
+        ],
+    }
+
+
 @router.get("/sessions")
 def sessions(request: Request, include_closed: bool = False) -> list[AgentOut]:
     c = container_of(request)

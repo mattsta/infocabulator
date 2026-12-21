@@ -266,6 +266,18 @@ class ContentRepository:
         )
         return {r[0] for r in rows}
 
+    def capture_counts(self, since: datetime | None = None) -> dict[str, int]:
+        """Pages captured per source (page, pdf, transcript, youtube) — since a time, or
+        ever. Pipeline health (M9.8): a source that used to work and went quiet."""
+        if since is None:
+            rows = self._db.query("SELECT source, count(*) AS n FROM captures GROUP BY source")
+        else:
+            rows = self._db.query(
+                "SELECT source, count(*) AS n FROM captures WHERE captured_at >= ? GROUP BY source",
+                (dt_to_db(since),),
+            )
+        return {r["source"]: r["n"] for r in rows}
+
     def forget(self, keys: list[str]) -> None:
         """Drop the page-text index rows of deleted items (the other content tables
         cascade from items)."""

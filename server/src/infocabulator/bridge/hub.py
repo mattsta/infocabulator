@@ -45,6 +45,7 @@ class AgentConnection:
     agent_id: str
     sender: Sender
     capabilities: frozenset[str] = frozenset()
+    version: str = ""  # extension version from its hello (M9.4)
     focused_at: datetime | None = None  # last snapshot that had a focused window
     _pending: dict[str, asyncio.Future[CommandResult]] = field(default_factory=dict)
 
@@ -109,6 +110,10 @@ class AgentHub:
         if focused:
             return max(focused, key=lambda c: c.focused_at).agent_id
         return connections[0].agent_id if len(connections) == 1 else None
+
+    def version(self, agent_id: str) -> str:
+        connection = self._connections.get(agent_id)
+        return connection.version if connection else ""
 
     def capabilities(self, agent_id: str) -> frozenset[str]:
         connection = self._connections.get(agent_id)

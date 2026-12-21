@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% from "_ui.html" import page_head %}
+{% block title %}System · Infocabulator{% endblock %}
+{% block content %}
+{% call page_head('System', kicker='Health', desc='Is this install working, and if not, what to do. The same checks as `infocab doctor`.') %}
+  <span class="eva-badge" data-variant="{{ {'ok': 'mint', 'warn': 'amber', 'fail': 'emergency'}[worst] }}">{{ {'ok': 'all good', 'warn': 'needs attention', 'fail': 'something is wrong'}[worst] }}</span>
+{% endcall %}
+<div class="grid">
+  <section class="panel span-8">
+    <h2>Checks</h2>
+    <div class="eva-table-wrap"><table class="eva-table">
+      <tbody>
+      {% for c in checks %}
+        <tr>
+          <td style="width: 7rem"><span class="eva-badge" data-variant="{{ {'ok': 'mint', 'warn': 'amber', 'fail': 'emergency'}[c.status] }}">{{ c.mark }} {{ c.status }}</span></td>
+          <td style="width: 11rem"><strong>{{ c.name }}</strong></td>
+          <td>{{ c.detail }}{% if c.fix and c.status != 'ok' %}<div class="meta">→ {{ c.fix }}</div>{% endif %}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table></div>
+  </section>
+  <section class="panel span-4">
+    <h2>Install</h2>
+    <table class="kv">
+      <tr><th>Service</th><td>{{ service_line }}</td></tr>
+      <tr><th>Data</th><td class="mono small">{{ data_dir }}</td></tr>
+    </table>
+    <h4>Backups <span class="muted">{{ backups|length }} kept</span></h4>
+    {% if backups %}<ul class="plain">
+      {% for b in backups[:12] %}<li class="small"><span class="mono">{{ b.taken_at.strftime('%Y-%m-%d %H:%M') }}</span> · {{ b.reason }} · {{ '%.1f'|format(b.size / 1e6) }} MB</li>{% endfor %}
+    </ul>
+    {% if backups|length > 12 %}<p class="meta">and {{ backups|length - 12 }} older — `infocab backups` lists all</p>{% endif %}
+    {% else %}<p class="empty">None yet — the server takes one nightly.</p>{% endif %}
+    <p class="meta">Restore: stop the server, then <code>infocab restore &lt;file&gt;</code>.</p>
+  </section>
+</div>
+{% endblock %}

@@ -60,6 +60,8 @@ DASHBOARD_PAGES = [
     "/ui/meaning/structure?by=age",
     "/ui/meaning/compare",
     "/ui/meaning/model",
+    "/ui/system",
+    "/ui/activity",
 ]
 API_ENDPOINTS = [
     "/api/health",

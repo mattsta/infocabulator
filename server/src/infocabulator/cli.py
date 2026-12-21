@@ -56,6 +56,9 @@ def main(argv: list[str] | None = None) -> int:
         "--dry-run", action="store_true", help="install: only check the source exists"
     )
 
+    sub.add_parser(
+        "doctor", help="check this install: server, database, backups, model, captures …"
+    )
     sub.add_parser("backup", help="back up the database now (also nightly, automatically)")
     sub.add_parser("backups", help="list backups")
     restore = sub.add_parser("restore", help="replace the database with a backup (server stopped)")
@@ -78,6 +81,7 @@ def main(argv: list[str] | None = None) -> int:
         "schema": _schema,
         "models": _models,
         "backup": _backup,
+        "doctor": _doctor,
         "service": _service,
         "backups": _backups,
         "restore": _restore,
@@ -322,6 +326,75 @@ def _service(settings: Settings, args: argparse.Namespace) -> int:
     installed, line = service.status(settings, home)
     print(line)
     return 0 if installed else 1
+
+
+def _doctor(settings: Settings, args: argparse.Namespace) -> int:
+    """Ask the running server (it knows connected browsers); else check offline."""
+    import httpx
+
+    from .auth import OwnerToken
+    from .services.health import MARK
+
+    checks: list[dict]
+    if _server_running(settings):
+        token = OwnerToken.load_or_create(settings.token_path).token
+        reply = httpx.get(
+            f"{settings.base_url}/api/doctor",
+            timeout=30,
+            verify=False,
+            headers={"Authorization": f"Bearer {token}"},
+        )
+        reply.raise_for_status()
+        checks = [
+            {
+                "name": "Server",
+                "status": "ok",
+                "detail": f"running at {settings.base_url}",
+                "fix": "",
+            },
+            *reply.json()["checks"],
+        ]
+    else:
+        from .container import Container
+        from .services.health import Health
+
+        container = Container.build(settings)
+        health = Health(
+            container.store,
+            settings.data_dir,
+            container.backups,
+            embedder=container.embedder,
+            history_days=settings.history_days,
+        )
+        checks = [
+            {
+                "name": "Server",
+                "status": "fail",
+                "detail": "not running",
+                "fix": "infocab service install (or make serve)",
+            }
+        ]
+        checks += [
+            {"name": c.name, "status": c.status, "detail": c.detail, "fix": c.fix}
+            for c in health.checks()
+        ]
+    from . import service
+
+    installed, line = service.status(settings, Path.home())
+    checks.append(
+        {
+            "name": "Service",
+            "status": "ok" if installed else "warn",
+            "detail": line if installed else "not installed (runs only while `make serve` is open)",
+            "fix": "" if installed else "infocab service install",
+        }
+    )
+    width = max(len(c["name"]) for c in checks)
+    for c in checks:
+        print(f"{MARK[c['status']]} {c['name']:<{width}}  {c['detail']}")
+        if c["fix"] and c["status"] != "ok":
+            print(f"  {'':<{width}}  → {c['fix']}")
+    return 1 if any(c["status"] == "fail" for c in checks) else 0
 
 
 def _backup(settings: Settings, args: argparse.Namespace) -> int:

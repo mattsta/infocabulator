@@ -27,6 +27,7 @@ from .services.curation import CurationService, TriageService
 from .services.discovery import Discovery
 from .services.embedding import Backfill, Embedder, LlamaEmbedder
 from .services.explore import ExploreService
+from .services.health import Health
 from .services.housekeeping import Housekeeper
 from .services.ingest import Ingestor
 from .services.journal import ActionJournal
@@ -72,6 +73,7 @@ class Container:
     meaning: MeaningService
     backups: BackupStore
     journal: ActionJournal
+    health: Health
     llm: LocalLLM | None
     curation: CurationService
     triage: TriageService
@@ -130,6 +132,7 @@ class Container:
         topics = TopicService(store, embedder.profile_name if embedder else None, clock)
         actions = BrowserActions(store, hub, clock, settings.command_ttl_hours)
         journal = ActionJournal(store, actions, clock)
+        backfill = Backfill(store, embedder)
         playback = PlaybackTracker(store, clock, on_jobs_queued=worker.wake)
         attention = AttentionMeter(store, clock)
         curation = CurationService(store, clock)
@@ -152,7 +155,17 @@ class Container:
             review=ReviewService(store, curation, clock),
             ingest=Ingestor(store, clock, embedder),
             embedder=embedder,
-            backfill=Backfill(store, embedder),
+            backfill=backfill,
+            health=Health(
+                store,
+                settings.data_dir,
+                backups,
+                embedder=embedder,
+                backfill=backfill,
+                hub=hub,
+                history_days=settings.history_days,
+                clock=clock,
+            ),
             llama=llama,
             discovery=Discovery(store, clock),
             topics=topics,

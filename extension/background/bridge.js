@@ -50,6 +50,7 @@ export class ServerBridge {
         capabilities: capabilities(),
         machine: machineName,
         platform: `${platform.os}/${platform.arch}`,
+        version: browser.runtime.getManifest().version, // so the server can say "reload me" (M9.4)
       });
     });
     socket.addEventListener("message", (event) => this.#onMessage(event.data));

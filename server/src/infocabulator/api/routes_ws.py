@@ -63,7 +63,9 @@ async def agent_socket(websocket: WebSocket, token: str = "") -> None:
         )
         return
 
-    connection = AgentConnection(hello.agent_id, websocket, frozenset(hello.capabilities))
+    connection = AgentConnection(
+        hello.agent_id, websocket, frozenset(hello.capabilities), version=hello.version
+    )
     container.hub.register(connection)
     await connection.send(Welcome(server_version=__version__, instance_id=container.instance_id))
     log.info("agent %s connected (%s) %s", hello.agent_id, hello.browser, hello.capabilities)

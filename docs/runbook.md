@@ -42,6 +42,12 @@ The server must be running for search and sync. If it's down, the extension
 keeps retrying (1 s → 30 s backoff) and sends a full snapshot when it reconnects,
 so nothing is lost; you just can't search until it's back.
 
+### 1b′. Is everything working? (M9.4)
+
+`uv run --project server infocab doctor` — ✓/!/✗ per check (server, database, disk, backups,
+meaning model, catch-up, page captures, browsers and extension versions, topics, history,
+service) with what to do. The dashboard's **System** page shows the same.
+
 ### 1c. Run it as a service (M9.3)
 
 ```sh

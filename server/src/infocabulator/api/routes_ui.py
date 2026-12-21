@@ -211,6 +211,26 @@ async def undo(request: Request, id: int = Form(...), back: str = Form("/ui")) -
     return _back(back, result.message)
 
 
+@router.get("/system", response_class=HTMLResponse)
+def system(request: Request) -> Response:
+    if not is_authorized(request):
+        return _locked(request)
+    from .. import service
+
+    c = container_of(request)
+    checks = c.health.checks()
+    _, service_line = service.status(c.settings, Path.home())
+    return _page(
+        request,
+        "system.html",
+        checks=checks,
+        worst=c.health.worst(checks),
+        backups=c.backups.all(),
+        service_line=service_line,
+        data_dir=c.settings.data_dir,
+    )
+
+
 @router.get("/activity", response_class=HTMLResponse)
 def activity(request: Request) -> Response:
     if not is_authorized(request):

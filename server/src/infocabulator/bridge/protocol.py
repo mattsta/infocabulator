@@ -32,6 +32,8 @@ class Hello(_Message):
     # Provenance (additive, M4)
     machine: str = Field(default="", max_length=80)
     platform: str = Field(default="", max_length=40)
+    # Extension version (additive, M9.4): the doctor flags one older than the server
+    version: str = Field(default="", max_length=40)
 
 
 class TabState(_Message):

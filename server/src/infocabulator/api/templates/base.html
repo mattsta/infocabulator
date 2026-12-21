@@ -50,6 +50,7 @@
         {% endif %}
         <div class="cluster">
         <a class="eva-btn" data-variant="secondary" data-size="sm" href="/ui/activity" title="Recent actions, with Undo">Activity</a>
+        <a class="eva-btn" data-variant="secondary" data-size="sm" href="/ui/system" title="Health checks, backups, service">System</a>
         <select id="theme" class="eva-input app-theme" aria-label="Theme">
           {% for t, label in [('original', 'Original'), ('red', 'Red'), ('episode-bw', 'Episode B/W'), ('sound-only', 'Sound only'), ('modern', 'Modern'), ('mono', 'Mono')] %}
           <option value="{{ t }}" {{ 'selected' if t == theme }}>{{ label }}</option>{% endfor %}
