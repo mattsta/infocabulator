@@ -1,7 +1,7 @@
 // Run with: node --test extension/tests  (needs no browser)
 import assert from "node:assert/strict";
 import test from "node:test";
-import { clock, parseTimedText, parseTranscriptPanel, videoIdFrom } from "../background/transcripts.js";
+import { clock, parseTimedText, parseTranscriptPanel, secondsOf, videoIdFrom } from "../background/transcripts.js";
 
 test("clock formats seconds", () => {
   assert.equal(clock(75), "1:15");
@@ -24,6 +24,26 @@ test("transcript panel", () => {
   const body = JSON.stringify({ actions: [{ updateEngagementPanelAction: { content: { transcriptRenderer: { content: {
     transcriptSearchPanelRenderer: { body: { transcriptSegmentListRenderer: { initialSegments: [seg(0, "intro"), seg(754000, "zanzibar")] } } } } } } } }] });
   assert.equal(parseTranscriptPanel(body), "[0:00] intro\n[12:34] zanzibar");
+});
+
+test("transcript panel, get_panel shape (2026-12)", () => {
+  const seg = (stamp, t) => ({ transcriptSegmentViewModel: { simpleText: t, timestamp: stamp, style: "X" } });
+  const body = JSON.stringify({ content: { engagementPanelSectionListRenderer: { content: { sectionListRenderer: {
+    contents: [{ itemSectionRenderer: { contents: [
+      { macroMarkersPanelItemViewModel: { item: { timelineItemViewModel: { contentItems: [seg("0:18", "never  gonna")] } } } },
+      { macroMarkersPanelItemViewModel: { item: { timelineItemViewModel: { contentItems: [seg("1:02:05", "give you up")] } } } },
+    ] } }] } } } } });
+  assert.equal(parseTranscriptPanel(body), "[0:18] never gonna\n[1:02:05] give you up");
+});
+
+test("other panels served by get_panel yield nothing", () => {
+  assert.equal(parseTranscriptPanel(JSON.stringify({ content: { chapters: [{ title: "Intro" }] } })), "");
+});
+
+test("timestamps", () => {
+  assert.equal(secondsOf("0:18"), 18);
+  assert.equal(secondsOf("1:02:05"), 3725);
+  assert.equal(secondsOf("junk"), 0);
 });
 
 test("video ids", () => {

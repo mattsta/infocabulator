@@ -3,6 +3,7 @@
 ## 0. Prerequisites
 - macOS/Linux with [`uv`](https://docs.astral.sh/uv/) (manages Python for you)
 - Firefox ≥ 139 (tab groups)
+- `make e2e-firefox` uses `/Applications/Firefox.app` with a throwaway profile
 - [`llama.cpp`](https://github.com/ggml-org/llama.cpp) for meaning search and topics:
   `brew install llama.cpp` (provides `llama-server`). Without it everything else still works.
 - Node/npx only if you want `make ext-run`, `make ext-lint`, or to build/sign the extension
@@ -117,8 +118,9 @@ resolution starts in the background.
   *Linked to each other*. Accept as a tag, a browser tab group or a stash, or dismiss for good.
 - **Read unloaded tabs:** Content → *Read now* loads a few unloaded tabs at a time, reads them,
   unloads them again. Needed once after a restart for meaning search to cover everything.
-- **Transcripts & PDFs:** a video's transcript is kept when YouTube's own page fetches it (turn
-  captions on, or open "Show transcript"); hits jump to the moment (▶ 12:34). PDFs opened in
+- **Transcripts & PDFs:** a video's transcript is kept when YouTube's own page fetches it —
+  open **Show transcript** under the video once (reliable); captions on may also work; hits
+  jump to the moment (▶ 12:34). PDFs opened in
   Firefox are re-downloaded once by your browser and their text read.
 - **Models:** `uv run --project server infocab models check` (each embedding model runs) and
   `… models verify` (stored vectors are sound). Optional topic names from a local chat model:
@@ -217,7 +219,7 @@ Then:
 | Extension errors | `about:debugging` → Infocabulator → **Inspect** → Console |
 | Meaning search finds nothing / "meaning" missing | `infocab models check`; is `llama-server` installed? Content page shows how many items have vectors |
 | Discover → no topics | Needs ≥ 6 items with vectors; press *Read now* on Content after a restart, then *Find topics* |
-| Transcripts missing | Kept only when YouTube's own page loads them: turn captions on or open "Show transcript" once |
+| Transcripts missing | Kept only when YouTube's own page loads them: open "Show transcript" under the video once |
 | Start completely fresh | stop the server, delete the data directory (export first!) |
 
 ## 8. Release checklist
@@ -230,20 +232,24 @@ make e2e         # a real server + simulated browser: every page and endpoint an
 make e2e-real    # + real pages via headless Chrome and the real model: meaning search
                  #   finds the right pages, topics never mix subjects; screenshots
                  #   land in server/e2e-artifacts/ for a visual pass
+make e2e-firefox # the real extension in a real headless Firefox (throwaway profile,
+                 #   updates off): connect via options, page + PDF capture, meaning search,
+                 #   focus without duplicates, scroll resume, tab groups, reading unloaded
+                 #   tabs, YouTube transcript
 ```
 
 The tooling lives in `server/devtools/` (`uv run python -m devtools --help`): a live
 in-process server, a simulated browser speaking the wire protocol, and headless Chrome.
-It never launches Firefox (doing so can trigger Firefox's updater password prompt).
+The Firefox check runs its own Firefox with a throwaway profile and
+`app.update.disabledForTesting` (as Mozilla's harnesses do). If Firefox has an update
+waiting, restart your Firefox first — a pending update can still ask for your password.
 
-Manual, in your real Firefox (things automation can't reach):
+Manual, in your real Firefox (what automation can't reach):
 
-1. Reload the extension; accept the new permissions (all websites, network requests).
-2. Sidebar connects; dashboard header shows your windows and tabs.
-3. Open an article, scroll halfway, close it; *Open* from the dashboard resumes there.
-4. Content → *Read now* reads unloaded tabs and unloads them again.
-5. A YouTube video with captions on → its item page shows a transcript; a search hit
-   shows ▶ m:ss and jumps there.
-6. A PDF opened in Firefox appears on Content with its text searchable.
-7. Discover → *Find topics* → *Group in browser* creates a Firefox tab group.
-8. Clicking an open item focuses the existing tab (no duplicate).
+1. Reload the extension; accept the new permissions (all websites, network requests, tab
+   groups).
+2. Your real session syncs: dashboard header shows your windows and tabs.
+3. Content → *Read now* on your real backlog: steady progress, tabs unloaded afterwards.
+4. Captions without the panel: with CC on, does a transcript arrive? (Under automation
+   YouTube returned empty caption files even to its own player; "Show transcript" works.)
+5. Several machines (M4) on your real network.

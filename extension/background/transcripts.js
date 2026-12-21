@@ -2,6 +2,8 @@
 // attestation token (verified 2026-12-11: empty bodies / "Precondition check failed"),
 // so we *listen*: when YouTube's own page fetches captions (CC on) or a transcript
 // ("Show transcript"), Firefox's filterResponseData lets us read that response.
+// Verified in real Firefox 162 (make e2e-firefox, 2026-12-21): the panel path works; caption
+// (timedtext) responses came back empty to YouTube's own player under automation.
 
 export function clock(seconds) {
   const s = Math.max(0, Math.floor(seconds));
@@ -38,19 +40,37 @@ export function parseTimedText(body) {
   return lines.join("\n");
 }
 
-// The "Show transcript" panel: youtubei/v1/get_transcript response.
+// "m:ss" / "h:mm:ss" → seconds
+export function secondsOf(stamp) {
+  const parts = String(stamp ?? "").split(":").map(Number);
+  if (!parts.length || parts.some((n) => !Number.isFinite(n))) return 0;
+  return parts.reduce((total, n) => total * 60 + n, 0);
+}
+
+// The "Show transcript" panel. YouTube has shipped two shapes, so we search the response
+// for segments rather than follow one fixed path:
+// - youtubei/v1/get_transcript: transcriptSegmentRenderer {startMs, snippet.runs[].text}
+// - youtubei/v1/get_panel (seen 2026-12-21): transcriptSegmentViewModel {timestamp, simpleText}
+// get_panel also serves other panels; with no segments the result is "" and is ignored.
 export function parseTranscriptPanel(body) {
-  const data = JSON.parse(body);
-  const segments =
-    data?.actions?.[0]?.updateEngagementPanelAction?.content?.transcriptRenderer?.content
-      ?.transcriptSearchPanelRenderer?.body?.transcriptSegmentListRenderer?.initialSegments ?? [];
-  return segments
-    .map((s) => s.transcriptSegmentRenderer)
-    .filter(Boolean)
-    .map((r) => [Number(r.startMs ?? 0), clean((r.snippet?.runs ?? []).map((x) => x.text ?? "").join(""))])
-    .filter(([, text]) => text)
-    .map(([ms, text]) => `[${clock(ms / 1000)}] ${text}`)
-    .join("\n");
+  const lines = [];
+  const walk = (node) => {
+    if (Array.isArray(node)) return node.forEach(walk);
+    if (!node || typeof node !== "object") return;
+    const old = node.transcriptSegmentRenderer;
+    const modern = node.transcriptSegmentViewModel;
+    if (old) {
+      const text = clean((old.snippet?.runs ?? []).map((x) => x.text ?? "").join(""));
+      if (text) lines.push(`[${clock(Number(old.startMs ?? 0) / 1000)}] ${text}`);
+    } else if (modern) {
+      const text = clean(modern.simpleText ?? "");
+      if (text) lines.push(`[${clock(secondsOf(modern.timestamp))}] ${text}`);
+    } else {
+      Object.values(node).forEach(walk);
+    }
+  };
+  walk(JSON.parse(body));
+  return lines.join("\n");
 }
 
 export function videoIdFrom(url) {
@@ -78,7 +98,7 @@ export function listenForTranscripts(send) {
         filter.close();
         try {
           const body = new TextDecoder().decode(await new Blob(chunks).arrayBuffer());
-          const panel = details.url.includes("/get_transcript");
+          const panel = /\/youtubei\/v1\/get_(transcript|panel)/.test(details.url);
           const text = panel ? parseTranscriptPanel(body) : parseTimedText(body);
           if (!text) return;
           const tab = details.tabId >= 0 ? await browser.tabs.get(details.tabId) : null;
@@ -94,7 +114,13 @@ export function listenForTranscripts(send) {
         }
       };
     },
-    { urls: ["*://www.youtube.com/api/timedtext*", "*://www.youtube.com/youtubei/v1/get_transcript*"] },
+    {
+      urls: [
+        "*://www.youtube.com/api/timedtext*",
+        "*://www.youtube.com/youtubei/v1/get_transcript*",
+        "*://www.youtube.com/youtubei/v1/get_panel*",
+      ],
+    },
     ["blocking"],
   );
   return true;

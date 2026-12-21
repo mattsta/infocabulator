@@ -2,6 +2,17 @@
 
 Versions are shared by the server and the extension. Milestones: `docs/roadmap.md`.
 
+## 0.8.1 — 2026-12-21 · verified in real Firefox
+
+- **Fixed: tab groups never worked in real Firefox** — the manifest lacked the `tabGroups`
+  permission, so *Group in browser* reported "no tab-group API". Reload the extension and
+  accept the new permission.
+- **Fixed: YouTube transcripts** — YouTube's "Show transcript" now calls
+  `youtubei/v1/get_panel` with a new segment format; the extension reads both formats.
+- `make e2e-firefox`: the real extension in a real headless Firefox, 8 checks — connect,
+  page and PDF capture, meaning search, focus without duplicates, scroll resume, tab groups,
+  reading unloaded tabs, transcripts. All pass on Firefox 162.
+
 ## 0.8.0 — 2026-12-21 · M7 Know the pages
 
 First release checkpoint. Everything below is automated-tested; items marked in the

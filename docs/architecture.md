@@ -169,8 +169,10 @@ status, window). `services/curation.py` holds human edits
 ### 4.10 End-to-end tooling (`server/devtools/`)
 Not shipped in the package. `harness.py` runs the real app in-process (uvicorn in a thread,
 throwaway data dir) and speaks the wire protocol as a simulated browser; `chrome.py` drives
-headless Chrome over the DevTools protocol for real pages and screenshots; `checks.py` holds
-the named checks behind `make e2e` / `make e2e-real`.
+headless Chrome over the DevTools protocol for real pages and screenshots; `firefox.py`
+drives a real headless Firefox over Marionette (installs the extension, privileged tab
+control, response recording); `checks.py` / `firefox_checks.py` hold the named checks behind
+`make e2e`, `make e2e-real`, `make e2e-firefox`.
 
 ## 5. Security
 Server binds to 127.0.0.1 by default. Every request needs a token as

@@ -2,7 +2,7 @@
 SERVER := uv run --project server
 WEB_EXT := npx --yes web-ext@8
 
-.PHONY: help setup serve token test lint fmt schema e2e e2e-real ext-run ext-lint ext-test check
+.PHONY: help setup serve token test lint fmt schema e2e e2e-real e2e-firefox ext-run ext-lint ext-test check
 
 help:  ## list targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-10s %s\n", $$1, $$2}'
@@ -33,6 +33,9 @@ e2e:  ## real server + simulated browser: every page and endpoint answers (offli
 
 e2e-real:  ## real pages (headless Chrome) + real model: meaning search, topics, screenshots
 	cd server && uv run python -m devtools sweep real-pages screenshots
+
+e2e-firefox:  ## the real extension in a real headless Firefox (throwaway profile, updates off)
+	cd server && uv run python -m devtools firefox
 
 ext-run:  ## launch a throwaway Firefox profile with the extension loaded
 	$(WEB_EXT) run --source-dir extension --browser-console

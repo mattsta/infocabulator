@@ -3,6 +3,7 @@
 sweep         every page and endpoint answers (offline, fast) — `make e2e`
 real-pages    real pages + real model: meaning search and topics — `make e2e-real`
 screenshots   PNGs of the main pages into --out — part of `make e2e-real`
+firefox       the real extension in a real headless Firefox — `make e2e-firefox`
 """
 
 from __future__ import annotations
@@ -13,8 +14,9 @@ import logging
 import sys
 from pathlib import Path
 
-from . import checks
+from . import checks, firefox_checks
 from .chrome import headless_chrome
+from .firefox import headless_firefox
 from .harness import live_server
 
 
@@ -22,12 +24,17 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="devtools", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
-    parser.add_argument("checks", nargs="+", choices=list(checks.CHECKS))
+    parser.add_argument("checks", nargs="+", choices=[*checks.CHECKS, "firefox"])
     parser.add_argument(
         "--out",
         type=Path,
         default=Path("e2e-artifacts"),
         help="where screenshots go (default: ./e2e-artifacts)",
+    )
+    parser.add_argument(
+        "--only",
+        default="",
+        help="firefox: comma-separated check names (connect always runs first)",
     )
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.WARNING, format="%(levelname)s %(name)s: %(message)s")
@@ -35,9 +42,16 @@ def main(argv: list[str] | None = None) -> int:
     needs_chrome = {"real-pages", "screenshots"} & set(args.checks)
     failed = []
     with contextlib.ExitStack() as stack:
-        server = stack.enter_context(live_server(models="real-pages" in args.checks))
+        models = bool({"real-pages", "firefox"} & set(args.checks))
+        server = stack.enter_context(live_server(models=models))
         chrome = stack.enter_context(headless_chrome()) if needs_chrome else None
         for name in args.checks:
+            if name == "firefox":
+                with headless_firefox() as ff:
+                    wanted = [n for n in args.only.split(",") if n] or list(firefox_checks.CHECKS)
+                    names = ["connect", *(n for n in wanted if n != "connect")]
+                    failed += firefox_checks.run(server, ff, names)
+                continue
             print(f"== {name}", flush=True)
             try:
                 match name:
