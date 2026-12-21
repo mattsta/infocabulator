@@ -176,22 +176,25 @@ status, window). `services/curation.py` holds human edits
 (status, priority, notes, user titles, tags, window names, views) and triage order.
 
 ### 4.13 Interface (ADR-0015)
+
 The dashboard is built on eva-ui, vendored in `api/static/vendor/eva-ui/` (with self-hosted
 fonts in `vendor/fonts/`). `static/app.css` is our layout system on eva tokens: app shell,
 page anatomy (`_ui.html` → `page_head`), 12-column grid of panels, toolbars, tables. Every
 template uses eva components; the theme is a cookie rendered server-side.
 
 ### 4.12 Meaning (M8.2, ADR-0014)
+
 `services/meaning.py` is the meaning model over open pages: vectors → neighbours → topics →
 your structure. It computes the 2-D map layout, neighbours with matching sections, query
 placement, outliers, bridges, cross-tables and comparisons; `api/routes_meaning.py` renders the
 Map/Structure/Compare/Model pages and HTML fragments; `static/meaning.js` only draws the map
 and swaps fragments. Map positions are kept (`storage/map_positions.py`): new pages are placed
-by nearest neighbours, *Re-arrange* re-lays and Procrustes-aligns onto the old map; topics carry
+by nearest neighbours, _Re-arrange_ re-lays and Procrustes-aligns onto the old map; topics carry
 a `stable_id` across runs (member overlap) with stability hysteresis.
 
 ### 4.11 What is active (ADR-0013)
-`storage/active.py` is the one definition of *active* (open in an open window): `active_sql()`
+
+`storage/active.py` is the one definition of _active_ (open in an open window): `active_sql()`
 for SQL, `Store.active` for Python. The query model's `scope` defaults to `ACTIVE`; every view,
 count and background job starts from the active set. Housekeeping forgets untouched history
 after `history_days` via `Store.forget_history` (each repository removes what it owns).

@@ -17,18 +17,18 @@ Legend: `[x]` done · `[ ]` todo · `[~]` in progress / partial
 
 ## Status at a glance
 
-| #   | Milestone        | Theme                                                                      | Status                                       |
-| --- | ---------------- | -------------------------------------------------------------------------- | -------------------------------------------- |
-| M0  | Foundations      | Repo, docs, tooling, skeletons                                             | **Done**                                     |
-| M1  | See Everything   | Identity, sync, real titles, search, jump, archive v1                      | **Done — pending real-browser verification** |
-| M2  | Know the Content | Durations & progress from live pages, duplicates, dead links               | **Done — pending real-browser verification** |
-| M3  | Organize         | Tags, status, priority, named windows, triage, saved views, two-way bridge | **Done — pending real-browser verification** |
-| M4  | Many Machines    | LAN hub, machine provenance, cross-machine search, summon & remote control | **Done — pending real-network verification** |
-| M5  | Declutter        | Stash / unload / restore, gather, window restore                           | **Done — pending real-browser verification** |
-| M6  | Plan & Resurface | Time-fitting planner, activity history, resurfacing forgotten items        | **Done — pending real-browser verification** |
-| M7  | Know the pages   | Full page capture & extraction, then mechanical + semantic structure       | **Done — pending real-browser verification** |
-| M8  | Interface pass   | Modern UI libraries, richer visualizations, extension UX                   | In progress                                  |
-| M9  | Production readiness | Backups, undo, service, doctor, fresh topics, live UI, palette, scale (islands first) | Done 0.12.0 — awaiting local verification |
+| #   | Milestone            | Theme                                                                                 | Status                                       |
+| --- | -------------------- | ------------------------------------------------------------------------------------- | -------------------------------------------- |
+| M0  | Foundations          | Repo, docs, tooling, skeletons                                                        | **Done**                                     |
+| M1  | See Everything       | Identity, sync, real titles, search, jump, archive v1                                 | **Done — pending real-browser verification** |
+| M2  | Know the Content     | Durations & progress from live pages, duplicates, dead links                          | **Done — pending real-browser verification** |
+| M3  | Organize             | Tags, status, priority, named windows, triage, saved views, two-way bridge            | **Done — pending real-browser verification** |
+| M4  | Many Machines        | LAN hub, machine provenance, cross-machine search, summon & remote control            | **Done — pending real-network verification** |
+| M5  | Declutter            | Stash / unload / restore, gather, window restore                                      | **Done — pending real-browser verification** |
+| M6  | Plan & Resurface     | Time-fitting planner, activity history, resurfacing forgotten items                   | **Done — pending real-browser verification** |
+| M7  | Know the pages       | Full page capture & extraction, then mechanical + semantic structure                  | **Done — pending real-browser verification** |
+| M8  | Interface pass       | Modern UI libraries, richer visualizations, extension UX                              | In progress                                  |
+| M9  | Production readiness | Backups, undo, service, doctor, fresh topics, live UI, palette, scale (islands first) | Done 0.12.0 — awaiting local verification    |
 
 **Release checkpoint 0.9.0 (2026-12-21):** only open tabs matter by default everywhere; history expires (ADR-0013). Earlier: **0.8.1 (2026-12-21):** M0–M7 complete and verified in a real Firefox; see `CHANGELOG.md`. Automated gate: `make check`, `make e2e`, `make e2e-real`, `make e2e-firefox`; what remains manual is `docs/runbook.md` §8.
 | — | Unscheduled | Server-to-server federation (multiple hubs syncing) | Design notes only |

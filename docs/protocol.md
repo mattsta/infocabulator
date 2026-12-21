@@ -52,6 +52,7 @@ Snapshots are **complete state**, not deltas (ADR-0004). The server diffs.
   "reason": "load",
 } // load | navigate | idle | hidden
 
+
 // page_meta (YouTube) also carries "description": the current video's own description.
 ```
 

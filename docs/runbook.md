@@ -162,18 +162,18 @@ kind:video site:youtube.com p:2 sort:-added`. `sort:` takes any column (`added`,
   topics found”); results of actions appear as toasts — with **Undo** where it applies.
 - **Undo:** stashing, closing duplicates, keep-one-copy, closing a tab, tagging in bulk and
   deciding suggestions can be undone — the Undo button beside the result (or `u`), or
-  *Activity* (last 24 h). Closed tabs come back where they were, unloaded.
+  _Activity_ (last 24 h). Closed tabs come back where they were, unloaded.
 - **Themes:** the dashboard uses the eva-ui kit; pick one of six themes in the strip under the
   navigation (remembered per browser).
 - **Meaning:** your open tabs laid out by meaning. Pages keep their place (closing a tab moves
-  nothing else; new pages land among their neighbours; *Re-arrange* re-lays the map aligned to
-  the old one); colour choices are remembered; topics keep their identity across re-runs. *Map*: colour by topic, tag, site or age
+  nothing else; new pages land among their neighbours; _Re-arrange_ re-lays the map aligned to
+  the old one); colour choices are remembered; topics keep their identity across re-runs. _Map_: colour by topic, tag, site or age
   (click a legend entry to colour it — three at a time); click a dot for its topics and nearest
-  pages; Shift-drag around dots to tag, group or stash them; *Search by meaning* drops a ◆
-  among the pages it matches. With a page or search in focus, the *related above* slider draws
-  lines to every page above it, live. *Structure*: topics against your tags,
-  sites or when opened; bridges between topics; outliers. *Compare*: two pages side by side.
-  *Model*: coverage, re-run topics with other settings, how sure each topic is.
+  pages; Shift-drag around dots to tag, group or stash them; _Search by meaning_ drops a ◆
+  among the pages it matches. With a page or search in focus, the _related above_ slider draws
+  lines to every page above it, live. _Structure_: topics against your tags,
+  sites or when opened; bridges between topics; outliers. _Compare_: two pages side by side.
+  _Model_: coverage, re-run topics with other settings, how sure each topic is.
 - **Discover:** structure found for you (open tabs by default; switch to include closed tabs), applied only when you accept it — _Topics by meaning_
 - **A topic mixes unrelated pages?** Discover → **Split…** shows the ways its pages separate
   by meaning, cleanest first, each group named and listed — choose one, or tick pages to make
@@ -278,7 +278,7 @@ change migrates the database on start, after taking a `before-migrate` backup.
   `infocab backups`), copy it over, install on the new machine (README), then
   `infocab service uninstall` (if installed) → `infocab restore <file>` → `make service`; or
 - just the curation (tags, notes, stashes, plans) as portable JSON: `infocab export
-  library.json` there, `infocab import library.json --mode merge` here
+library.json` there, `infocab import library.json --mode merge` here
   ([interchange format](interchange-format.md)).
 
 Open tabs come from the browser itself, so a new machine's library fills from its own
@@ -290,26 +290,26 @@ it again). Nothing else is written anywhere.
 
 ## 5. Defaults worth knowing
 
-| Setting                                     | Default                                                    | Change with                                                                     |
-| ------------------------------------------- | ---------------------------------------------------------- | ------------------------------------------------------------------------------- |
-| Bind address / port                         | `127.0.0.1:8737`                                           | `INFOCAB_HOST`, `INFOCAB_PORT` (then update the extension options URL)          |
-| Data directory                              | `~/Library/Application Support/infocabulator` (macOS)      | `INFOCAB_DATA_DIR`                                                              |
-| Database / token                            | `infocab.sqlite3`, `token` (mode 0600) in the data dir     | delete `token` + restart to rotate, then re-paste                               |
-| YouTube oEmbed pacing                       | 1 request/s (+ jitter); 429/503 pauses all YouTube lookups | `INFOCAB_OEMBED_INTERVAL` (seconds, min 0.25)                                   |
-| Generic (non-YouTube) page-title fetching   | **off** — titles come from the live tab                    | `INFOCAB_RESOLVE_PAGES=1`                                                       |
-| Requests per host                           | ≤ 4/s (0.25 s spacing), 4 concurrent                       | code: `container.py`                                                            |
-| Retry schedule                              | 1 min × 4ⁿ, max 6 h, 6 attempts then `failed`              | code: `resolution/worker.py`                                                    |
-| Snapshot debounce                           | 750 ms, at most 5 s delay                                  | code: `extension/background/main.js`                                            |
-| Private windows                             | extension not allowed (Firefox default)                    | `about:addons` → Run in Private Windows                                         |
-| Embedding model (meaning search, topics)    | `embeddinggemma-300m` (in `<data dir>/models/`)            | `INFOCAB_EMBED_PROFILE` (`bge-m3`, `qwen3-embedding-0.6b`, or empty to disable) |
-| Page content kept                           | `digest`                                                   | Content page (global + per site)                                                |
-| Local chat model for topic names            | off                                                        | `INFOCAB_LLM_URL`, `INFOCAB_LLM_MODEL`                                          |
-| Hub bind address                            | `127.0.0.1` (this machine only)                            | `INFOCAB_HOST=0.0.0.0` (+ TLS)                                                  |
-| TLS                                         | off                                                        | `INFOCAB_TLS_CERT`, `INFOCAB_TLS_KEY`                                           |
-| Silent browser → its windows marked closed  | 72 h                                                       | `INFOCAB_STALE_AGENT_HOURS`                                                     |
-| Untouched closed items forgotten after | 30 days (`0` = keep forever) | `INFOCAB_HISTORY_DAYS` |
-| Queued commands for offline browsers expire | 24 h                                                       | `INFOCAB_COMMAND_TTL_HOURS`                                                     |
-| Host names the server answers to (M9.14) | IP addresses, `localhost`, this machine's name and `.local` | `INFOCAB_ALLOWED_HOSTS=hub.lan,other.name` |
+| Setting                                     | Default                                                     | Change with                                                                     |
+| ------------------------------------------- | ----------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| Bind address / port                         | `127.0.0.1:8737`                                            | `INFOCAB_HOST`, `INFOCAB_PORT` (then update the extension options URL)          |
+| Data directory                              | `~/Library/Application Support/infocabulator` (macOS)       | `INFOCAB_DATA_DIR`                                                              |
+| Database / token                            | `infocab.sqlite3`, `token` (mode 0600) in the data dir      | delete `token` + restart to rotate, then re-paste                               |
+| YouTube oEmbed pacing                       | 1 request/s (+ jitter); 429/503 pauses all YouTube lookups  | `INFOCAB_OEMBED_INTERVAL` (seconds, min 0.25)                                   |
+| Generic (non-YouTube) page-title fetching   | **off** — titles come from the live tab                     | `INFOCAB_RESOLVE_PAGES=1`                                                       |
+| Requests per host                           | ≤ 4/s (0.25 s spacing), 4 concurrent                        | code: `container.py`                                                            |
+| Retry schedule                              | 1 min × 4ⁿ, max 6 h, 6 attempts then `failed`               | code: `resolution/worker.py`                                                    |
+| Snapshot debounce                           | 750 ms, at most 5 s delay                                   | code: `extension/background/main.js`                                            |
+| Private windows                             | extension not allowed (Firefox default)                     | `about:addons` → Run in Private Windows                                         |
+| Embedding model (meaning search, topics)    | `embeddinggemma-300m` (in `<data dir>/models/`)             | `INFOCAB_EMBED_PROFILE` (`bge-m3`, `qwen3-embedding-0.6b`, or empty to disable) |
+| Page content kept                           | `digest`                                                    | Content page (global + per site)                                                |
+| Local chat model for topic names            | off                                                         | `INFOCAB_LLM_URL`, `INFOCAB_LLM_MODEL`                                          |
+| Hub bind address                            | `127.0.0.1` (this machine only)                             | `INFOCAB_HOST=0.0.0.0` (+ TLS)                                                  |
+| TLS                                         | off                                                         | `INFOCAB_TLS_CERT`, `INFOCAB_TLS_KEY`                                           |
+| Silent browser → its windows marked closed  | 72 h                                                        | `INFOCAB_STALE_AGENT_HOURS`                                                     |
+| Untouched closed items forgotten after      | 30 days (`0` = keep forever)                                | `INFOCAB_HISTORY_DAYS`                                                          |
+| Queued commands for offline browsers expire | 24 h                                                        | `INFOCAB_COMMAND_TTL_HOURS`                                                     |
+| Host names the server answers to (M9.14)    | IP addresses, `localhost`, this machine's name and `.local` | `INFOCAB_ALLOWED_HOSTS=hub.lan,other.name`                                      |
 
 ## 5b. Performance budgets (M9.13)
 
@@ -317,16 +317,16 @@ it again). Nothing else is written anywhere.
 meaning vectors with sections, 300 tagged) and times everything below; a page must also show
 its real content, so an empty fast page fails. Measured 2026-12-21 on the M-series dev machine:
 
-| What | Budget | Measured |
-|---|---|---|
-| Snapshot sync, 800 tabs | 3 s | 0.25 s |
-| Topic run | 60 s | 4.3 s |
-| Meaning map, first / cached | 20 s / 1 s | 0.73 s / 0.04 s |
-| Library, Explore, Discover, Clean-up, Content, System, Activity | 1–1.5 s | ≤ 0.04 s |
-| Search (Library by meaning, API) | 1.5 s / 1 s | 0.02 s |
-| Command palette | 0.5 s | 0.02 s |
-| Doctor | 1.5 s | 0.02 s |
-| Live events tick | 0.25 s | < 0.01 s |
+| What                                                            | Budget      | Measured        |
+| --------------------------------------------------------------- | ----------- | --------------- |
+| Snapshot sync, 800 tabs                                         | 3 s         | 0.25 s          |
+| Topic run                                                       | 60 s        | 4.3 s           |
+| Meaning map, first / cached                                     | 20 s / 1 s  | 0.73 s / 0.04 s |
+| Library, Explore, Discover, Clean-up, Content, System, Activity | 1–1.5 s     | ≤ 0.04 s        |
+| Search (Library by meaning, API)                                | 1.5 s / 1 s | 0.02 s          |
+| Command palette                                                 | 0.5 s       | 0.02 s          |
+| Doctor                                                          | 1.5 s       | 0.02 s          |
+| Live events tick                                                | 0.25 s      | < 0.01 s        |
 
 Run it before a release; a SLOW line fails the run.
 
@@ -351,23 +351,23 @@ Run it before a release; a SLOW line fails the run.
 
 ## 7. Troubleshooting
 
-| Symptom                                          | Check                                                                                                                     |
-| ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------- |
-| Server log busy right after start | Normal once: it gives every item a meaning vector (~600 items ≈ 10 s), then logs "embedding: caught up". Silent while idle (`make e2e-real` checks this) |
-| `unknown host` (HTTP 400) | You reached the server by a name it doesn't know (DNS-rebinding defence): use the IP or `localhost`, or add the name to `INFOCAB_ALLOWED_HOSTS` |
-| Sidebar: "Server not reachable"                  | Is `make serve` running? `curl …/api/health`                                                                              |
-| Sidebar: "Token rejected"                        | Re-paste `make token` output in options                                                                                   |
-| Bridge stays `connecting`                        | Server log; port matches options URL                                                                                      |
-| Bridge `error: expected hello with protocol …`   | Extension and server versions differ; reload the extension                                                                |
-| Durations missing                                | Expected for videos you haven't opened since installing. Open the tab; if still missing, reload the extension and the tab |
-| Titles stop filling in                           | Server log for `oembed: HTTP 429; pausing YouTube for …` — it resumes on its own                                          |
-| Progress not updating                            | Reload the extension after upgrading (content scripts only attach to tabs loaded after that); then reload the YouTube tab |
-| Titles not appearing                             | `/api/status` → `pending_jobs`; server log for oEmbed errors (e.g. offline)                                               |
-| Extension errors                                 | `about:debugging` → Infocabulator → **Inspect** → Console                                                                 |
-| Meaning search finds nothing / "meaning" missing | `infocab models check`; is `llama-server` installed? Content page shows how many items have vectors                       |
-| Discover → no topics                             | Needs ≥ 6 items with vectors; press _Read now_ on Content after a restart, then _Find topics_                             |
-| Transcripts missing                              | Kept only when YouTube's own page loads them: open "Show transcript" under the video once                                 |
-| Start completely fresh                           | stop the server, delete the data directory (export first!)                                                                |
+| Symptom                                          | Check                                                                                                                                                    |
+| ------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Server log busy right after start                | Normal once: it gives every item a meaning vector (~600 items ≈ 10 s), then logs "embedding: caught up". Silent while idle (`make e2e-real` checks this) |
+| `unknown host` (HTTP 400)                        | You reached the server by a name it doesn't know (DNS-rebinding defence): use the IP or `localhost`, or add the name to `INFOCAB_ALLOWED_HOSTS`          |
+| Sidebar: "Server not reachable"                  | Is `make serve` running? `curl …/api/health`                                                                                                             |
+| Sidebar: "Token rejected"                        | Re-paste `make token` output in options                                                                                                                  |
+| Bridge stays `connecting`                        | Server log; port matches options URL                                                                                                                     |
+| Bridge `error: expected hello with protocol …`   | Extension and server versions differ; reload the extension                                                                                               |
+| Durations missing                                | Expected for videos you haven't opened since installing. Open the tab; if still missing, reload the extension and the tab                                |
+| Titles stop filling in                           | Server log for `oembed: HTTP 429; pausing YouTube for …` — it resumes on its own                                                                         |
+| Progress not updating                            | Reload the extension after upgrading (content scripts only attach to tabs loaded after that); then reload the YouTube tab                                |
+| Titles not appearing                             | `/api/status` → `pending_jobs`; server log for oEmbed errors (e.g. offline)                                                                              |
+| Extension errors                                 | `about:debugging` → Infocabulator → **Inspect** → Console                                                                                                |
+| Meaning search finds nothing / "meaning" missing | `infocab models check`; is `llama-server` installed? Content page shows how many items have vectors                                                      |
+| Discover → no topics                             | Needs ≥ 6 items with vectors; press _Read now_ on Content after a restart, then _Find topics_                                                            |
+| Transcripts missing                              | Kept only when YouTube's own page loads them: open "Show transcript" under the video once                                                                |
+| Start completely fresh                           | stop the server, delete the data directory (export first!)                                                                                               |
 
 ## 8. Release checklist
 

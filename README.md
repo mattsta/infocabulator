@@ -22,14 +22,14 @@ Each install is its own island: one server per machine, for that machine's Firef
 
 ### 1. Prerequisites
 
-| What | Why | macOS | Linux |
-|---|---|---|---|
-| git, make | get and run it | `xcode-select --install` | `sudo apt install git make` (or your distro's) |
-| [uv](https://docs.astral.sh/uv/) | Python and dependencies (it downloads the right Python by itself) | `brew install uv` | `curl -LsSf https://astral.sh/uv/install.sh \| sh` |
-| Firefox ≥ 139 | the browser it manages | [firefox.com](https://www.firefox.com) | Mozilla's build or your distro's |
-| [llama.cpp](https://github.com/ggml-org/llama.cpp) *(recommended)* | `llama-server` for search by meaning and topics; everything else works without it | `brew install llama.cpp` | a [release build](https://github.com/ggml-org/llama.cpp/releases) or your distro's package; `llama-server` must be on `PATH` |
-| Node.js *(development only)* | extension tests and Mozilla's linter (`make check`) | `brew install node` | your distro's `nodejs` |
-| Chrome or Chromium *(development only)* | automated real-page checks (`make e2e-real`) | from google.com | `chromium` |
+| What                                                               | Why                                                                               | macOS                                  | Linux                                                                                                                        |
+| ------------------------------------------------------------------ | --------------------------------------------------------------------------------- | -------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| git, make                                                          | get and run it                                                                    | `xcode-select --install`               | `sudo apt install git make` (or your distro's)                                                                               |
+| [uv](https://docs.astral.sh/uv/)                                   | Python and dependencies (it downloads the right Python by itself)                 | `brew install uv`                      | `curl -LsSf https://astral.sh/uv/install.sh \| sh`                                                                           |
+| Firefox ≥ 139                                                      | the browser it manages                                                            | [firefox.com](https://www.firefox.com) | Mozilla's build or your distro's                                                                                             |
+| [llama.cpp](https://github.com/ggml-org/llama.cpp) _(recommended)_ | `llama-server` for search by meaning and topics; everything else works without it | `brew install llama.cpp`               | a [release build](https://github.com/ggml-org/llama.cpp/releases) or your distro's package; `llama-server` must be on `PATH` |
+| Node.js _(development only)_                                       | extension tests and Mozilla's linter (`make check`)                               | `brew install node`                    | your distro's `nodejs`                                                                                                       |
+| Chrome or Chromium _(development only)_                            | automated real-page checks (`make e2e-real`)                                      | from google.com                        | `chromium`                                                                                                                   |
 
 ### 2. Server
 
@@ -73,17 +73,17 @@ Open the dashboard with the link from `make token`. **System** shows the same ch
 
 ## Run and maintain
 
-| Task | Command |
-|---|---|
-| Is everything working? | `make doctor` (or the dashboard's System page) |
-| Back up now | `make backup` — automatic anyway: nightly, before expiring history, before upgrades |
-| List / restore backups | `uv run --project server infocab backups` · to restore: `… infocab service uninstall`, `… infocab restore FILE`, `make service` ([runbook §4c](docs/runbook.md#4c-backups-m91)) |
-| Upgrade | `git pull && make setup && make service`, then reload the extension in `about:debugging` |
-| Service status / remove | `uv run --project server infocab service status` · `… infocab service uninstall` |
-| Logs | `<data dir>/logs/server.log` (rotated) |
-| Export / import the library | `uv run --project server infocab export library.json` · `… infocab import library.json --mode merge` |
-| Move to another machine | export → copy the file → install there → import (or copy the latest backup and `infocab restore` it) |
-| Uninstall | `infocab service uninstall`, remove the extension in `about:addons`, delete this folder and the data dir |
+| Task                        | Command                                                                                                                                                                         |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Is everything working?      | `make doctor` (or the dashboard's System page)                                                                                                                                  |
+| Back up now                 | `make backup` — automatic anyway: nightly, before expiring history, before upgrades                                                                                             |
+| List / restore backups      | `uv run --project server infocab backups` · to restore: `… infocab service uninstall`, `… infocab restore FILE`, `make service` ([runbook §4c](docs/runbook.md#4c-backups-m91)) |
+| Upgrade                     | `git pull && make setup && make service`, then reload the extension in `about:debugging`                                                                                        |
+| Service status / remove     | `uv run --project server infocab service status` · `… infocab service uninstall`                                                                                                |
+| Logs                        | `<data dir>/logs/server.log` (rotated)                                                                                                                                          |
+| Export / import the library | `uv run --project server infocab export library.json` · `… infocab import library.json --mode merge`                                                                            |
+| Move to another machine     | export → copy the file → install there → import (or copy the latest backup and `infocab restore` it)                                                                            |
+| Uninstall                   | `infocab service uninstall`, remove the extension in `about:addons`, delete this folder and the data dir                                                                        |
 
 **Data dir:** macOS `~/Library/Application Support/infocabulator`, Linux
 `~/.local/share/infocabulator` — the database, backups, logs, models and the token.

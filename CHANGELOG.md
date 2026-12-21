@@ -22,24 +22,28 @@ Versions are shared by the server and the extension. Milestones: `docs/roadmap.m
 ## 0.12.0 — 2026-12-21 · production readiness (M9)
 
 Never lose data
+
 - **Backups:** nightly, before history expiry, before migrations and before a restore;
   rotated (7 daily, 4 weekly); `infocab backup | backups | restore`; "Back up now" on System.
 - **Undo** for stash, close duplicates, keep one, close tabs, tag and Discover decisions:
   tabs reopen in their window (new `reopen` command); Activity page lists recent actions.
 
 Runs by itself
+
 - `infocab service install|uninstall|status` — launchd (macOS) / systemd user unit, log file
   with rotation.
 - `infocab doctor` and the **System** page: browsers and extension version, database,
   disk, backups, meaning model, catch-up, page captures, topics, history.
 
 Fresh, accurate data
+
 - Topics refresh by themselves when the open tabs have changed (hourly at most).
 - **Background reading:** unloaded tabs are read a few at a time while you're away (Firefox
   idle state), toggle on Content.
 - Address churn (a map rewriting `?bbox=` on every pan) no longer fills history.
 
 Live and quick
+
 - Dashboard pages update live (server-sent events): header counts, reading progress, new
   topics.
 - Results appear as **toasts with Undo**.
@@ -47,6 +51,7 @@ Live and quick
 - The extension's sidebar and options use eva-ui; the dashboard's theme applies there too.
 
 Fast at scale, safer
+
 - `make scale`: 800 tabs / 2 000 items, every page timed against a budget (all ≤ 0.04 s;
   topic run 4.3 s; meaning map 0.73 s first).
 - Host check: requests by an unknown host name are refused (DNS rebinding);
@@ -154,13 +159,13 @@ One model, one page for everything meaning-based, over open tabs:
 
 - **Open tabs by default:** Discover looked at every item ever seen, including closed tabs.
   It now shows open tabs, with a switch to "Everything, including closed tabs"; topics are
-  found within the chosen scope, and every row says *open* or *closed*.
+  found within the chosen scope, and every row says _open_ or _closed_.
 - **Nothing hidden:** no more "… N more" in Discover or Explore — every member is listed.
   The same title on the same site (a map page saved at 12 `?bbox=` URLs) is one row with
   a count that expands to each URL.
 - **The dashboard is not part of your library:** its own pages (`127.0.0.1:8737/ui…`) are
   internal, like `about:` pages; existing ones are reclassified at startup.
-- **Linked to each other** now counts links between *different* sites only (links within a
+- **Linked to each other** now counts links between _different_ sites only (links within a
   site were menus — GitHub's header, X's sidebar — and tied whole sites together), says
   what it means, and reports a web of more than 12 pages instead of suggesting it.
 - **Opened together** says how many open tabs have a known opening time.

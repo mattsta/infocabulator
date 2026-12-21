@@ -23,24 +23,24 @@ model has settled.
 
 ## 8.2 Meaning workbench · `shipped (0.10.0), verified with real input` (2026-12-21)
 
-Today the meaning features are separate screens over the same vectors: *search by meaning*
-and *Similar to this* (embeddings), *Topics* on Discover and Explore (clustering). You can't
+Today the meaning features are separate screens over the same vectors: _search by meaning_
+and _Similar to this_ (embeddings), _Topics_ on Discover and Explore (clustering). You can't
 see why two pages are near each other, how sure a topic is, or how derived structure
 compares with your own tags.
 
 **One model, four layers** — each built on the one below, each explainable from it:
 
-| Layer | What it is | Evidence shown |
-|---|---|---|
-| 1. Vectors | Each open page: one overall vector + one per section (headings, transcript moments) | which section, how much of the page is read |
-| 2. Neighbours | Similarity between pages; a meaning search is a point among them | score, and the two sections that matched |
-| 3. Topics | Clusters over the neighbours: core members + "also fits" (multi-topic) | cohesion, stability, the bar, near misses, naming terms |
-| 4. Your structure | Tags, groups, stashes, accepted/dismissed suggestions | ground truth — compared against 2–3 |
+| Layer             | What it is                                                                          | Evidence shown                                          |
+| ----------------- | ----------------------------------------------------------------------------------- | ------------------------------------------------------- |
+| 1. Vectors        | Each open page: one overall vector + one per section (headings, transcript moments) | which section, how much of the page is read             |
+| 2. Neighbours     | Similarity between pages; a meaning search is a point among them                    | score, and the two sections that matched                |
+| 3. Topics         | Clusters over the neighbours: core members + "also fits" (multi-topic)              | cohesion, stability, the bar, near misses, naming terms |
+| 4. Your structure | Tags, groups, stashes, accepted/dismissed suggestions                               | ground truth — compared against 2–3                     |
 
 **One page, "Meaning"** (open tabs by default, ADR-0013):
 
 - **Map**: every open page as a dot in a 2-D layout of the same vectors (UMAP 2-D, computed
-  in Python); colour by *topic*, *tag*, *site* or *age* — switching topic↔tag shows derived
+  in Python); colour by _topic_, _tag_, _site_ or _age_ — switching topic↔tag shows derived
   vs ground truth at a glance; multi-topic pages drawn with a split ring.
 - **Click a page** → side panel: its topics (core / also fits via section …), nearest
   neighbours with scores and matching sections, its tags; actions: open/focus, tag, group.
@@ -63,6 +63,7 @@ click; a topic can be checked (why, how sure, what's just outside) and turned in
 two clicks; derived topics and tags can be compared on the same map.
 
 ### Iterations as built
+
 - 8.2a Meaning service (`services/meaning.py`): map layout (UMAP 2-D, PCA < 20), neighbours
   with the best matching sections, query placement (weighted centre of matches within 0.10 of
   the best), outliers, bridges, topics × tags/sites/age, compare; topic centres and per-topic
@@ -82,10 +83,11 @@ matches near the best); heat-table wording assumed light mode; Compare said litt
 pages (→ neighbourhoods).
 
 ### 8.2f Consistency over time (0.10.1)
+
 User: "I closed a tab and reloaded … everything shifted, all the colours shifted." Measured:
 a fresh layout after closing one page moved pages 68% of the map width on average; seeding
 UMAP with old positions still 17–33%; fresh + Procrustes alignment 9%. Built: kept positions
-(new pages placed by nearest neighbours; nothing moves until *Re-arrange*), fresh-and-aligned
+(new pages placed by nearest neighbours; nothing moves until _Re-arrange_), fresh-and-aligned
 re-arrangement with aspect-preserving normalisation (so alignment is exact for unchanged
 pages), fixed colour slots remembered in the browser, topic identity by member overlap, and
 stability hysteresis (35% to stay, 50% to appear). Verified: close a tab + reload → 0 of 86

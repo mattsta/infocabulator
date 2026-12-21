@@ -17,6 +17,6 @@ Consequences. Superseding a decision = new ADR + mark the old one _Superseded by
 | [0010](0010-full-page-content-capture.md)         | Capture full page content from every loaded page                      | Accepted |
 | [0011](0011-content-retention-levels.md)          | Content retention levels: process everything, keep only what's needed | Accepted |
 | [0012](0012-own-embedding-implementation.md)      | Our own embedding implementation, adapted from an earlier project      | Accepted |
-| [0013](0013-active-only-by-default.md)           | Only open tabs matter: active by default everywhere; history expires   | Accepted |
-| [0014](0014-small-visualization-modules.md)      | Small plain-JS visualization modules for the dashboard (amends 0001)   | Accepted |
-| [0015](0015-eva-ui-and-layout-system.md)         | eva-ui as the UI kit, with our own layout system (grid, page anatomy)   | Accepted |
+| [0013](0013-active-only-by-default.md)            | Only open tabs matter: active by default everywhere; history expires  | Accepted |
+| [0014](0014-small-visualization-modules.md)       | Small plain-JS visualization modules for the dashboard (amends 0001)  | Accepted |
+| [0015](0015-eva-ui-and-layout-system.md)          | eva-ui as the UI kit, with our own layout system (grid, page anatomy) | Accepted |
