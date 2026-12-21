@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% from "_ui.html" import page_head %}
+{% block title %}Split a topic · Infocabulator{% endblock %}
+{% macro page(k) %}{% set it = items.get(k) %}<li><span class="title">{{ it.display_title if it else k }}</span> <span class="meta">{{ (it.url|site) if it else '' }}</span></li>{% endmacro %}
+{% block content %}
+{{ page_head('Split “' ~ topic.title ~ '”', kicker='Discover · ' ~ keys|length ~ ' pages', desc='Ways these pages separate by meaning, cleanest first. Choose the one that matches how you think about them — or tick pages below to make them their own topic. Pages left out of every group go to "no clear topic". Your choice is kept when topics refresh; new pages join the closest group.') }}
+<div class="grid">
+  {% for o in options %}
+  <section class="panel span-12">
+    <form method="post" action="/ui/discover/split" class="panel-head">
+      <h2>{{ o.groups|length }} groups{% if o.loose %} + {{ o.loose|length }} left out{% endif %}
+        <span class="muted">separation {{ '%.2f'|format(o.score) }}{% if loop.first %} · cleanest{% endif %}</span></h2>
+      <input type="hidden" name="cluster" value="{{ topic.cluster }}"><input type="hidden" name="run_id" value="{{ run_id }}">
+      <input type="hidden" name="scope" value="{{ scope }}"><input type="hidden" name="option" value="{{ loop.index0 }}">
+      <button class="eva-btn" data-variant="primary" data-size="sm" type="submit">Use this split</button>
+    </form>
+    <div class="grid">
+      {% for name, group in o.groups %}
+      <div class="span-4"><h3>{{ name or 'no shared words' }} <span class="meta">{{ group|length }}</span></h3><ul class="plain">{% for k in group %}{{ page(k) }}{% endfor %}</ul></div>
+      {% endfor %}
+      {% if o.loose %}<div class="span-4"><h3 class="muted">Left out <span class="meta">{{ o.loose|length }}</span></h3><ul class="plain">{% for k in o.loose %}{{ page(k) }}{% endfor %}</ul></div>{% endif %}
+    </div>
+  </section>
+  {% else %}
+  <section class="panel span-12"><p class="empty">No clean way to split these pages by meaning — they are about as close to each other as to any sub-group. Pick pages yourself below, or try Topic detail → Finer on Discover.</p></section>
+  {% endfor %}
+  <section class="panel span-12">
+    <form method="post" action="/ui/discover/split">
+      <div class="panel-head"><h2>Choose yourself <span class="muted">the ticked pages become their own topic; the rest stay</span></h2>
+        <button class="eva-btn" data-variant="primary" data-size="sm" type="submit">Make the ticked pages their own topic</button></div>
+      <input type="hidden" name="cluster" value="{{ topic.cluster }}"><input type="hidden" name="run_id" value="{{ run_id }}"><input type="hidden" name="scope" value="{{ scope }}">
+      <ul class="plain">
+      {% for k in keys %}{% set it = items.get(k) %}
+        <li><label class="cluster"><input type="checkbox" name="key" value="{{ k }}"> <span class="title">{{ it.display_title if it else k }}</span> <span class="meta">{{ (it.url|site) if it else '' }}</span></label></li>
+      {% endfor %}
+      </ul>
+    </form>
+  </section>
+</div>
+{% endblock %}

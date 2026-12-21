@@ -313,7 +313,42 @@ def discover(server: LiveServer, chrome: Chrome, out: Path) -> Report:
         chrome.open(server.login_url(path))
         shot = chrome.screenshot(server.url + path, out / f"discover-{scope}.png", height=3000)
         report.note(f"screenshot {shot}")
+    _split(server, chrome, client, out, report)
     return report
+
+
+def _split(server: LiveServer, chrome: Chrome, client, out: Path, report: Report) -> None:
+    """Discover → Split… on the biggest topic: options render with every page, and using
+    the cleanest one gives more topics, kept through a refresh."""
+    c = server.container
+    run = c.store.topics.latest()
+    if run is None or not run.topics:
+        return
+    topic = max(run.topics, key=lambda t: len(t.members))
+    path = f"/ui/discover/split?cluster={topic.cluster}"
+    html = client.get(path).text
+    options = html.count("Use this split")
+    report.note(f"split {topic.title!r} ({len(topic.members)} pages): {options} option(s)")
+    report.expect(html.count('name="key"') == len(topic.members), "split page: a page is missing")
+    chrome.open(server.url + path)
+    shot = chrome.screenshot(server.url + path, out / "discover-split.png", height=3000)
+    report.note(f"screenshot {shot}")
+    if not options:
+        return
+    before = len(run.topics)
+    reply = client.post(
+        "/ui/discover/split",
+        data={"cluster": topic.cluster, "run_id": run.id, "option": 0, "scope": "open"},
+    )
+    report.expect("Split “" in reply.text, "using the cleanest split didn't report a split")
+    after = c.store.topics.latest()
+    c.topics.compute(None, c.store.topics.run_keys(after.id), "open")  # a refresh
+    refreshed = c.store.topics.latest()
+    report.note(
+        f"topics: {before} → {len(after.topics)} after the split → {len(refreshed.topics)} "
+        f"after a refresh ({len(refreshed.params.get('split', []))} from your split)"
+    )
+    c.topics.unsplit_all()
 
 
 MAP_GEOMETRY = """

@@ -29,7 +29,6 @@ from ..domain.tags import InvalidTagPath, normalize_tag_path
 from ..services.curation import ItemEdit, NotFound
 from ..services.discovery import SCOPES
 from ..services.explore import DIMENSION_LABELS, Dimension
-from ..services.topics import Params
 from .columns import COLUMNS, DEFAULT_COLUMNS, META_KEY, parse_columns
 from .deps import container_of, is_authorized, principal_of
 
@@ -1140,6 +1139,8 @@ def discover(request: Request, scope: str = "open") -> Response:
         explanations=explanations,
         topics_running=c.topics.running,
         topics_error=c.topics.last_error,
+        detail=c.topics.params().detail,
+        splits=len(c.topics.splits()),
         llm=c.llm is not None,
     )
 
@@ -1152,12 +1153,102 @@ async def discover_topics(request: Request, scope: str = Form("open")) -> Respon
     if not c.topics.running:
         keys = c.discovery.scope(scope)
         task = asyncio.create_task(
-            asyncio.to_thread(c.topics.compute, Params(), keys, "all" if scope == "all" else "open")
+            asyncio.to_thread(c.topics.compute, None, keys, "all" if scope == "all" else "open")
         )
         _background_jobs.add(task)
         task.add_done_callback(_background_jobs.discard)
         await asyncio.sleep(0)  # let the job flip `running` before the redirect renders
     return _back(_discover_url(scope), "Finding topics — this page refreshes when it's done")
+
+
+@router.get("/discover/split", response_class=HTMLResponse)
+async def discover_split_page(request: Request, cluster: int, scope: str = "open") -> Response:
+    """The ways a topic can be split — you choose (or pick pages yourself)."""
+    if not is_authorized(request):
+        return _locked(request)
+    c = container_of(request)
+    topic, options = await asyncio.to_thread(c.topics.split_options, cluster)
+    if topic is None:
+        return _back(_discover_url(scope), "That topic is gone — find topics again")
+    keys = [k for k, _ in topic.members]
+    return _page(
+        request,
+        "discover_split.html",
+        topic=topic,
+        options=options,
+        items=c.store.items.get_many(keys),
+        keys=keys,
+        run_id=c.store.topics.latest().id,
+        scope=scope,
+    )
+
+
+@router.post("/discover/split")
+async def discover_split(
+    request: Request,
+    cluster: int = Form(...),
+    run_id: int = Form(...),
+    option: int = Form(-1),
+    key: Annotated[list[str] | None, Form()] = None,
+    scope: str = Form("open"),
+) -> Response:
+    """Apply a split: one of the offered options, or the pages you ticked vs the rest."""
+    if not is_authorized(request):
+        return _locked(request)
+    c = container_of(request)
+    back = _discover_url(scope)
+    run = c.store.topics.latest()
+    if run is None or run.id != run_id or c.topics.running:
+        return _back(back, "Topics changed while you were choosing — open Split again")
+    topic, options = await asyncio.to_thread(c.topics.split_options, cluster)
+    if topic is None:
+        return _back(back, "That topic is gone — find topics again")
+    if option >= 0:
+        if option >= len(options):
+            return _back(back, "That option is gone — open Split again")
+        parts = [list(group) for _, group in options[option].groups]
+    else:
+        ticked = set(key or ())
+        parts = [sorted(ticked), [k for k, _ in topic.members if k not in ticked]]
+    return _back(back, await asyncio.to_thread(c.topics.split, cluster, parts))
+
+
+@router.post("/discover/detail")
+async def discover_detail(
+    request: Request, detail: str = Form(...), scope: str = Form("open")
+) -> Response:
+    """How detailed topics are (broader / automatic / finer); finds topics again."""
+    if not is_authorized(request):
+        return _locked(request)
+    c = container_of(request)
+    c.topics.set_detail(detail)
+    if not c.topics.running:
+        task = asyncio.create_task(
+            asyncio.to_thread(
+                c.topics.compute,
+                None,
+                c.discovery.scope(scope),
+                "all" if scope == "all" else "open",
+            )
+        )
+        _background_jobs.add(task)
+        task.add_done_callback(_background_jobs.discard)
+        await asyncio.sleep(0)
+    return _back(_discover_url(scope), "Finding topics at that level of detail")
+
+
+@router.post("/discover/unsplit")
+async def discover_unsplit(request: Request, scope: str = Form("open")) -> Response:
+    """Forget every split you made; topics are found again as the data has them."""
+    if not is_authorized(request):
+        return _locked(request)
+    c = container_of(request)
+    n = c.topics.unsplit_all()
+    run = c.store.topics.latest()
+    if run is not None and not c.topics.running:
+        scope_keys = c.store.topics.run_keys(run.id)
+        await asyncio.to_thread(c.topics.compute, None, scope_keys, run.params.get("scope", "open"))
+    return _back(_discover_url(scope), f"Merged back {n} split topic(s)")
 
 
 @router.post("/discover/act")

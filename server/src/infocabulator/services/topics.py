@@ -9,6 +9,7 @@ counted as a cluster), and the core is unit-tested on synthetic data.
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import threading
 import warnings
@@ -18,9 +19,10 @@ from dataclasses import asdict, dataclass, replace
 from datetime import datetime, timedelta
 
 import numpy as np
-from sklearn.cluster import HDBSCAN
+from sklearn.cluster import HDBSCAN, AgglomerativeClustering, SpectralClustering
 from sklearn.decomposition import PCA
 from sklearn.feature_extraction.text import ENGLISH_STOP_WORDS, CountVectorizer
+from sklearn.metrics import silhouette_samples, silhouette_score
 
 from ..domain.identity import site_of
 from ..domain.time import Clock, utcnow
@@ -77,15 +79,166 @@ class TopicDiagnostic:
     near_misses: tuple[tuple[str, float, str], ...]  # closest outside: (key, sim, section)
 
 
+DETAIL = {"broad": 2.0, "auto": 1.0, "fine": 0.5}  # topic size: × the automatic minimum
+
+
 @dataclass(frozen=True, slots=True)
 class Params:
     dims: int = 10
     min_cluster_size: int = 0  # 0 = automatic from the number of items
     min_samples: int = 1
     reducer: str = "umap"
+    detail: str = "auto"  # broad | auto | fine — scales the automatic minimum size
 
     def resolved_min_size(self, n: int) -> int:
-        return self.min_cluster_size or max(3, min(15, n // 40))
+        if self.min_cluster_size:
+            return self.min_cluster_size
+        auto = max(3, min(15, n // 40))
+        return max(3, min(30, round(auto * DETAIL.get(self.detail, 1.0))))
+
+
+SPLIT_MAX_PARTS = 4
+SPLIT_MIN_PART = 2
+SPLIT_MIN_SILHOUETTE = 0.0  # a split whose groups overlap more than they separate: not offered
+SPLIT_MAX_LOOSE = 1 / 3  # share of a topic's pages a split may leave without a group
+
+
+def _cuts(vectors: np.ndarray, k: int) -> list[np.ndarray]:
+    """Two views of "k groups": average linkage on cosine distance (distances), and spectral
+    clustering on the nearest-neighbour graph (who is whose neighbour — robust to "hub"
+    pages that are a little close to everything, like near-empty pages)."""
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")  # spectral warns about disconnected graphs: fine
+        return [
+            AgglomerativeClustering(n_clusters=k, metric="cosine", linkage="average").fit_predict(
+                vectors
+            ),
+            SpectralClustering(
+                n_clusters=k,
+                affinity="nearest_neighbors",
+                n_neighbors=min(5, len(vectors) - 1),
+                assign_labels="cluster_qr",
+                random_state=42,
+            ).fit_predict(vectors),
+        ]
+
+
+def split_candidates(vectors: np.ndarray) -> list[tuple[np.ndarray, float]]:
+    """Ways to split one topic's pages into 2–4 groups of at least ``SPLIT_MIN_PART`` pages.
+    A page that fits another group better than its own (negative silhouette) is left without
+    a group (-1, "no clear topic"), at most ``SPLIT_MAX_LOOSE`` of them. The score is the
+    silhouette of the grouped pages × the share of pages grouped (dropping the hard pages
+    would otherwise always look cleaner)."""
+    n = len(vectors)
+    out: list[tuple[np.ndarray, float]] = []
+    seen: set[frozenset[frozenset[int]]] = set()
+    for k in range(2, min(SPLIT_MAX_PARTS, n // SPLIT_MIN_PART) + 1):
+        for cut in _cuts(vectors, k):
+            if len(set(cut.tolist())) < 2:
+                continue
+            fit = silhouette_samples(vectors, cut, metric="cosine")
+            cut = np.where(fit < 0, -1, cut)
+            sizes = np.bincount(cut[cut >= 0], minlength=k)
+            groups = [g for g in np.argsort(-sizes) if sizes[g] >= SPLIT_MIN_PART]
+            labels = np.full(n, -1)
+            for new, g in enumerate(groups):
+                labels[cut == g] = new
+            if len(groups) < 2 or (labels < 0).sum() > n * SPLIT_MAX_LOOSE:
+                continue
+            # the same groups numbered differently are the same split
+            same = frozenset(
+                frozenset(np.flatnonzero(labels == g).tolist()) for g in range(len(groups))
+            )
+            if same in seen:
+                continue
+            seen.add(same)
+            kept = labels >= 0
+            separation = float(silhouette_score(vectors[kept], labels[kept], metric="cosine"))
+            out.append((labels, separation * kept.mean()))  # leaving pages out isn't free
+    return out
+
+
+@dataclass(frozen=True, slots=True)
+class SplitOption:
+    """One way to split a topic: named groups of pages, and pages left without a group."""
+
+    groups: tuple[tuple[str, tuple[str, ...]], ...]  # (name, page keys)
+    loose: tuple[str, ...]
+    score: float  # silhouette of the grouped pages: higher = cleaner
+
+
+@dataclass(frozen=True, slots=True)
+class SplitRecord:
+    """A split you chose: the topic's pages, and the groups you kept them in. Pages in none
+    of the groups were left without a topic."""
+
+    parent: frozenset[str]
+    parts: tuple[frozenset[str], ...]
+
+    def to_json(self) -> dict:
+        return {"parent": sorted(self.parent), "parts": [sorted(p) for p in self.parts]}
+
+    @classmethod
+    def from_json(cls, raw: dict) -> SplitRecord:
+        return cls(frozenset(raw["parent"]), tuple(frozenset(p) for p in raw["parts"]))
+
+
+def apply_splits(
+    labels: np.ndarray, keys: list[str], vectors: np.ndarray, splits: list[SplitRecord]
+) -> tuple[np.ndarray, dict[int, int]]:
+    """Re-apply the splits you chose to a fresh clustering, so a refresh keeps them.
+
+    A cluster that is "the same topic" as a split's parent (by shared pages) is divided into
+    that split's groups: pages you placed stay where you put them, pages you left out stay
+    out, and pages that are new to the topic join the group whose centre is closest.
+    A part you split again is handled the same way (checked again, up to 3 levels).
+    Returns new labels and {child cluster: the cluster it came from}."""
+    labels = labels.copy()
+    parent_of: dict[int, int] = {}
+    next_id = int(labels.max()) + 1 if len(labels) else 0
+    pending = [(int(c), 0) for c in sorted(set(labels.tolist()) - {-1})]
+    unused = list(splits)
+    while pending:
+        c, depth = pending.pop(0)
+        rows = np.flatnonzero(labels == c)
+        members = frozenset(keys[r] for r in rows)
+        record = next(
+            (
+                r
+                for r in unused
+                if len(members & r.parent) / len(members | r.parent) >= SAME_TOPIC_JACCARD
+            ),
+            None,
+        )
+        if record is None or depth >= 3:
+            continue
+        unused.remove(record)
+        placed = [np.array([r for r in rows if keys[r] in part]) for part in record.parts]
+        if sum(len(p) > 0 for p in placed) < 2:
+            continue  # the groups you chose aren't here any more
+        centres = np.stack(
+            [vectors[p].mean(axis=0) if len(p) else np.zeros(vectors.shape[1]) for p in placed]
+        )
+        new_ids = [c] + [None] * (len(placed) - 1)
+        root = parent_of.get(c, c)
+        parent_of[c] = root
+        for i in range(1, len(placed)):
+            new_ids[i] = next_id
+            parent_of[next_id] = root
+            next_id += 1
+        for r in rows:
+            key = keys[r]
+            where = next((i for i, part in enumerate(record.parts) if key in part), None)
+            if where is None and key in record.parent:
+                labels[r] = -1  # you left it out
+                continue
+            if where is None:  # new to this topic: the closest group
+                where = int(np.argmax(centres @ vectors[r]))
+            labels[r] = new_ids[where]
+        for cid in new_ids:
+            if (labels == cid).any():
+                pending.append((cid, depth + 1))
+    return labels, parent_of
 
 
 # --- the pure core (unit-tested) -------------------------------------------------------
@@ -368,9 +521,10 @@ class TopicService:
             await asyncio.sleep(REFRESH_CHECK_SECONDS)
 
     def compute(
-        self, params: Params = Params(), scope: set[str] | None = None, scope_name: str = "open"
+        self, params: Params | None = None, scope: set[str] | None = None, scope_name: str = "open"
     ) -> TopicRun | None:
         """Cluster the items (in ``scope``, if given) that have a vector; persist the run."""
+        params = params or self.params()
         if self._profile is None:
             self.last_error = "meaning search is disabled"
             return None
@@ -397,6 +551,9 @@ class TopicService:
                 )
 
             labels, stability = stable_labels(vectors, params, existing=continues)
+            labels, parent_of = apply_splits(labels, keys, vectors, self.splits())
+            for child, parent in parent_of.items():
+                stability.setdefault(child, stability.get(parent, 0.0))
             texts, titles = self._naming_texts(keys)
             names = topic_terms(texts, labels, titles=titles)
             topics = []
@@ -433,12 +590,90 @@ class TopicService:
                 "min_cluster_size": params.resolved_min_size(len(keys)),
                 "min_stability": MIN_STABILITY,
                 "scope": scope_name,
+                "split": sorted(parent_of),  # clusters that came from a split you asked for
             }
             self._store.topics.save(self._clock(), self._profile, resolved, topics, noise)
             self.last_error = None
             return self._store.topics.latest()
         finally:
             self.running = False
+
+    # --- splitting a topic you find mixed (kept across refreshes) ---------------------
+
+    SPLITS_KEY = "topic_splits"
+    MAX_SPLITS = 50
+
+    def splits(self) -> list[SplitRecord]:
+        raw = self._store.meta.get(self.SPLITS_KEY)
+        try:
+            return [SplitRecord.from_json(r) for r in json.loads(raw)] if raw else []
+        except (KeyError, TypeError, ValueError):
+            return []  # an older format: start again
+
+    def _save_splits(self, splits: list[SplitRecord]) -> None:
+        kept = splits[-self.MAX_SPLITS :]
+        self._store.meta.set(self.SPLITS_KEY, json.dumps([r.to_json() for r in kept]))
+
+    def split_options(self, cluster: int) -> tuple[Topic | None, list[SplitOption]]:
+        """The ways the latest run's topic ``cluster`` can be split, cleanest first; each
+        group named by the words its pages share. Deterministic for the same vectors."""
+        run = self._store.topics.latest()
+        topic = next((t for t in run.topics if t.cluster == cluster), None) if run else None
+        if topic is None or self._profile is None:
+            return None, []
+        matrix = self._store.vectors.matrix(self._profile, pooled=True)
+        index = {k: i for i, k in enumerate(matrix.keys)}
+        keys = [k for k, _ in topic.members if k in index]
+        if len(keys) < 2 * SPLIT_MIN_PART:
+            return topic, []
+        texts, titles = self._naming_texts(keys)
+        options = []
+        for labels, score in split_candidates(matrix.vectors[[index[k] for k in keys]]):
+            if score < SPLIT_MIN_SILHOUETTE:
+                continue
+            names = topic_terms(texts, labels, titles=titles)
+            groups = tuple(
+                (
+                    " · ".join(names.get(g, [])),
+                    tuple(keys[i] for i in np.flatnonzero(labels == g)),
+                )
+                for g in range(int(labels.max()) + 1)
+            )
+            loose = tuple(keys[i] for i in np.flatnonzero(labels == -1))
+            options.append(SplitOption(groups, loose, round(score, 3)))
+        options.sort(key=lambda o: -o.score)
+        return topic, options
+
+    def split(self, cluster: int, parts: list[list[str]]) -> str:
+        """Split the latest run's topic ``cluster`` into ``parts`` (pages of the topic in
+        none of them are left without a topic), remember it, and find topics again."""
+        run = self._store.topics.latest()
+        topic = next((t for t in run.topics if t.cluster == cluster), None) if run else None
+        if run is None or topic is None:
+            return "That topic is gone — find topics again"
+        members = frozenset(k for k, _ in topic.members)
+        chosen = tuple(frozenset(p) & members for p in parts)
+        chosen = tuple(p for p in chosen if p)
+        if len(chosen) < 2:
+            return "A split needs at least two groups"
+        self._save_splits([*self.splits(), SplitRecord(members, chosen)])
+        self.compute(None, self._store.topics.run_keys(run.id), run.params.get("scope", "open"))
+        return f"Split “{topic.title}” into {len(chosen)} topics"
+
+    def unsplit_all(self) -> int:
+        n = len(self.splits())
+        self._store.meta.set(self.SPLITS_KEY, "[]")
+        return n
+
+    # --- how detailed topics are ----------------------------------------------------
+
+    def params(self) -> Params:
+        detail = self._store.meta.get("topic_detail") or "auto"
+        return Params(detail=detail if detail in DETAIL else "auto")
+
+    def set_detail(self, detail: str) -> None:
+        if detail in DETAIL:
+            self._store.meta.set("topic_detail", detail)
 
     def _carry_identity(self, topics: list[Topic]) -> list[Topic]:
         """Give each topic the stable id (and any custom label) of the previous run's topic

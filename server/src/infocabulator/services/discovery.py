@@ -210,6 +210,8 @@ class Discovery:
                 outside += 1
                 continue
             stability = f" · stable {round(t.stability * 100)}%" if t.stability is not None else ""
+            if t.cluster in run.params.get("split", ()):
+                stability += " · split by you"
             extra = f" + {len(also)} that also fit" if also else ""
             out.append(
                 Suggestion(

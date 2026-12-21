@@ -164,6 +164,12 @@ kind:video site:youtube.com p:2 sort:-added`. `sort:` takes any column (`added`,
   sites or when opened; bridges between topics; outliers. *Compare*: two pages side by side.
   *Model*: coverage, re-run topics with other settings, how sure each topic is.
 - **Discover:** structure found for you (open tabs by default; switch to include closed tabs), applied only when you accept it — _Topics by meaning_
+- **A topic mixes unrelated pages?** Discover → **Split…** shows the ways its pages separate
+  by meaning, cleanest first, each group named and listed — choose one, or tick pages to make
+  them their own topic. Kept when topics refresh (new pages join the closest group); **Merge
+  N split topics back** forgets them. **Topic detail** (Broader / Automatic / Finer) changes
+  how big topics are everywhere. To see what Split would offer for every topic, without
+  changing anything: `cd server && uv run python -m devtools.topic_split [--topic WORDS]`.
   (press **Find topics**), _Opened together_, _Same content at different URLs_ (**Keep one copy**),
   _Linked to each other_. Accept as a tag, a browser tab group or a stash, or dismiss for good.
 - **Read unloaded tabs:** Content → _Read now_ loads a few unloaded tabs at a time, reads them,

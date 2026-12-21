@@ -48,6 +48,7 @@
     {% if group_agents %}<button class="eva-btn" data-variant="secondary" data-size="sm" name="action" value="group" title="Gather the open ones into a Firefox tab group">Group in browser</button>{% endif %}
     <button class="eva-btn" data-variant="secondary" data-size="sm" name="action" value="stash" title="Save the open ones in a stash with this name, then close them">Stash open tabs</button>
     {% if s.kind == 'same-content' %}<button class="eva-btn" data-variant="secondary" data-size="sm" name="action" value="keep-one" title="Keep the most recently viewed copy; close the others">Keep one copy</button>{% endif %}
+    {% if s.kind == 'topic' %}<a class="eva-btn" data-variant="secondary" data-size="sm" href="/ui/discover/split?cluster={{ s.ref }}{{ '&scope=all' if found.scope == 'all' }}" title="These pages are about more than one thing: see the ways they split and choose (kept when topics refresh)">Split…</a>{% endif %}
     {% if s.kind == 'topic' and llm %}<button class="eva-btn" data-variant="secondary" data-size="sm" name="action" value="name-llm" title="Ask the local language model for a better name">Name with local model</button>{% endif %}
     <button class="eva-btn" data-variant="emergency" data-size="sm" name="action" value="dismiss">Dismiss</button>
   </form>
@@ -74,6 +75,13 @@
       <form class="cluster" method="post" action="/ui/discover/topics">
         <input type="hidden" name="scope" value="{{ found.scope }}">
         {% if topics_error %}<span class="warn small">{{ topics_error }}</span>{% endif %}
+        <span class="meta">Topic detail</span>
+        <div class="eva-seg" role="group" aria-label="Topic detail">
+          {% for key, label in [('broad', 'Broader'), ('auto', 'Automatic'), ('fine', 'Finer')] %}
+            <button class="eva-seg-item" type="submit" formaction="/ui/discover/detail" name="detail" value="{{ key }}" {{ 'aria-pressed=true data-checked' if key == detail }} {{ 'disabled' if topics_running }}>{{ label }}</button>
+          {% endfor %}
+        </div>
+        {% if splits %}<button class="eva-btn" data-variant="secondary" data-size="sm" type="submit" formaction="/ui/discover/unsplit" title="Forget the splits you made">Merge {{ splits }} split topic{{ '' if splits == 1 else 's' }} back</button>{% endif %}
         <button class="eva-btn" data-variant="primary" type="submit" {{ 'disabled' if topics_running }}>{{ 'Finding topics…' if topics_running else 'Find topics in ' ~ scopes[found.scope]|lower }}</button>
       </form>
     </div>
