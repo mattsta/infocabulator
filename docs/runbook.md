@@ -191,6 +191,20 @@ Then:
 ⚠️ If you put a reverse proxy on the hub machine (nginx, `tailscale serve`, …) it must pass
 `X-Forwarded-For`; otherwise remote callers look local and the owner token would work remotely.
 
+## 4c. Backups (M9.1)
+
+The server backs up its database by itself: **nightly**, **before every schema migration**
+(an upgrade) and **before history expiry deletes anything**. Snapshots are consistent while
+the server runs, gzipped, in `<data dir>/backups/`. Kept: the newest of each of the last 7
+days and 4 weeks before that, plus the 5 newest "before-…" snapshots.
+
+```sh
+uv run --project server infocab backup           # now
+uv run --project server infocab backups          # list
+uv run --project server infocab restore <file>   # stop the server first; the current
+                                                 # database is kept as a before-restore snapshot
+```
+
 ## 5. Defaults worth knowing
 
 | Setting                                     | Default                                                    | Change with                                                                     |

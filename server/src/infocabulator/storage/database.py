@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import sqlite3
 import threading
-from collections.abc import Iterator, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
@@ -17,7 +17,14 @@ Params = Sequence[Any] | dict[str, Any]
 
 
 class Database:
-    def __init__(self, path: Path | str) -> None:
+    def __init__(
+        self,
+        path: Path | str,
+        before_migrate: Callable[[Database, int, int], None] | None = None,
+    ) -> None:
+        """``before_migrate(db, from_version, to_version)`` runs before an *existing*
+        database is migrated — used to take a backup first (M9.1)."""
+        self._before_migrate = before_migrate
         self._conn = sqlite3.connect(str(path), check_same_thread=False, isolation_level=None)
         self._conn.row_factory = sqlite3.Row
         self._lock = threading.RLock()
@@ -74,9 +81,16 @@ class Database:
         with self._lock:
             self._conn.close()
 
+    def backup(self, target: sqlite3.Connection) -> None:
+        """Copy this database into ``target`` (SQLite online backup: consistent while live)."""
+        with self._lock:
+            self._conn.backup(target)
+
     def _migrate(self) -> None:
         with self._lock:
             current = self._conn.execute("PRAGMA user_version").fetchone()[0]
+            if 0 < current < len(MIGRATIONS) and self._before_migrate is not None:
+                self._before_migrate(self, current, len(MIGRATIONS))
             for version, script in enumerate(MIGRATIONS[current:], start=current + 1):
                 self._conn.executescript(
                     f"BEGIN;\n{script}\nPRAGMA user_version = {version};\nCOMMIT;"

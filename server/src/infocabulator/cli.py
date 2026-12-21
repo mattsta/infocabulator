@@ -47,6 +47,12 @@ def main(argv: list[str] | None = None) -> int:
         "--dry-run", action="store_true", help="install: only check the source exists"
     )
 
+    sub.add_parser("backup", help="back up the database now (also nightly, automatically)")
+    sub.add_parser("backups", help="list backups")
+    restore = sub.add_parser("restore", help="replace the database with a backup (server stopped)")
+    restore.add_argument("path", type=Path, help="a file from `infocab backups`")
+    restore.add_argument("--yes", action="store_true", help="don't ask for confirmation")
+
     schema = sub.add_parser("schema", help="print the archive JSON Schema")
     schema.add_argument("--out", type=Path, help="write to a file instead of stdout")
 
@@ -62,6 +68,9 @@ def main(argv: list[str] | None = None) -> int:
         "revoke": _revoke,
         "schema": _schema,
         "models": _models,
+        "backup": _backup,
+        "backups": _backups,
+        "restore": _restore,
     }[args.command]
     return handler(settings, args)
 
@@ -262,6 +271,61 @@ def _models(settings: Settings, args: argparse.Namespace) -> int:
         report["invalid_vectors"] or report["pooled_mismatches"] or report["replay_mismatches"]
     )
     return 0 if clean else 1
+
+
+def _backup(settings: Settings, args: argparse.Namespace) -> int:
+    from .domain.time import utcnow
+    from .storage.backups import BackupStore
+
+    if not settings.db_path.exists():
+        print("no database yet")
+        return 1
+    store = BackupStore(settings.backup_dir)
+    backup = store.snapshot_file(settings.db_path, "manual", utcnow())
+    store.rotate(utcnow())
+    print(f"{backup.path}  ({backup.size / 1e6:.1f} MB)")
+    return 0
+
+
+def _backups(settings: Settings, args: argparse.Namespace) -> int:
+    from .storage.backups import BackupStore
+
+    found = BackupStore(settings.backup_dir).all()
+    for b in found:
+        print(f"{b.taken_at:%Y-%m-%d %H:%M} UTC  {b.reason:<28} {b.size / 1e6:6.1f} MB  {b.path}")
+    if not found:
+        print(f"no backups in {settings.backup_dir}")
+    return 0
+
+
+def _server_running(settings: Settings) -> bool:
+    import httpx
+
+    try:
+        return httpx.get(f"{settings.base_url}/api/health", timeout=1, verify=False).is_success
+    except httpx.HTTPError:
+        return False
+
+
+def _restore(settings: Settings, args: argparse.Namespace) -> int:
+    from .domain.time import utcnow
+    from .storage.backups import BackupStore
+
+    if _server_running(settings):
+        print("the server is running — stop it first (infocab service stop, or Ctrl-C)")
+        return 1
+    if not args.path.exists():
+        print(f"no such backup: {args.path}")
+        return 1
+    if not args.yes:
+        answer = input(f"Replace {settings.db_path} with {args.path.name}? [y/N] ")
+        if answer.strip().lower() not in ("y", "yes"):
+            return 1
+    safety = BackupStore(settings.backup_dir).restore(args.path, settings.db_path, utcnow())
+    print(f"restored {args.path.name}")
+    if safety:
+        print(f"the previous database is kept as {safety.path}")
+    return 0
 
 
 def _schema(settings: Settings, args: argparse.Namespace) -> int:

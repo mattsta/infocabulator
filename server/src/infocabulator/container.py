@@ -40,6 +40,7 @@ from .services.semantic import SemanticIndex
 from .services.session_sync import SessionSync
 from .services.topics import TopicService
 from .storage import Store
+from .storage.backups import BackupStore
 
 USER_AGENT = f"Mozilla/5.0 (compatible; infocabulator/{__version__})"
 
@@ -68,6 +69,7 @@ class Container:
     discovery: Discovery
     topics: TopicService
     meaning: MeaningService
+    backups: BackupStore
     llm: LocalLLM | None
     curation: CurationService
     triage: TriageService
@@ -90,7 +92,13 @@ class Container:
         clock: Clock = utcnow,
         embedder: Embedder | None = None,
     ) -> Container:
-        store = store or Store.open(settings.db_path)
+        backups = BackupStore(settings.backup_dir)
+        store = store or Store.open(
+            settings.db_path,
+            before_migrate=lambda db, old, new: backups.snapshot(
+                db, f"before-migration-{old}-to-{new}", clock()
+            ),
+        )
         set_own_ports({settings.port, DEFAULT_PORT})  # pages saved under the default port too
         if reclassified := store.items.mark_internal_where(is_own_server):
             log.info("reclassified %d of this dashboard's own pages as internal", reclassified)
@@ -153,8 +161,9 @@ class Container:
             actions=actions,
             declutter=Declutter(store, actions, clock),
             housekeeper=Housekeeper(
-                store, clock, settings.stale_agent_hours, settings.history_days
+                store, clock, settings.stale_agent_hours, settings.history_days, backups
             ),
+            backups=backups,
             worker=worker,
             http=http,
             instance_id=store.instance_id(),

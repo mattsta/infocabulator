@@ -50,6 +50,10 @@ class Settings:
         return self.data_dir / "models"
 
     @property
+    def backup_dir(self) -> Path:
+        return self.data_dir / "backups"
+
+    @property
     def token_path(self) -> Path:
         return self.data_dir / "token"
 

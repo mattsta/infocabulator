@@ -21,15 +21,17 @@ work to a misclick, tells you when something is wrong, and updates the screen as
 
 ### A · Never lose data
 
-#### 9.1 — Backups · `planned`
-- [ ] `services/backup.py`: consistent online snapshot of the SQLite database
+#### 9.1 — Backups · `done` (2026-12-21)
+- [x] `storage/backups.py`: consistent online snapshot of the SQLite database
       (`VACUUM INTO` a temp file → atomic rename), gzip, named by time and reason
-- [ ] Rotation: keep the last 7 daily, 4 weekly, and the 5 most recent "before" snapshots
-- [ ] Automatic: nightly (housekeeping), **before every schema migration**, **before every
+- [x] Rotation: keep the last 7 daily, 4 weekly, and the 5 most recent "before" snapshots
+- [x] Automatic: nightly (housekeeping), **before every schema migration**, **before every
       history-expiry pass that would delete something**
-- [ ] CLI: `infocab backup` (now), `infocab backups` (list), `infocab restore FILE` (refuses
+- [x] CLI: `infocab backup` (now), `infocab backups` (list), `infocab restore FILE` (refuses
       while the server runs; keeps the current database as a snapshot first)
-- [ ] Dashboard: last backup age + size on a System panel; warn when older than 2 days
+- [ ] → 9.4 (System panel): last backup age + size on a System panel; warn when older than 2 days
+- Verified on a copy of the real database: 23 MB → 8.4 MB gzipped in < 1 s; restore passes
+  `integrity_check` with all 715 items and keeps the previous database as `before-restore`.
 - **Accept:** a restored snapshot opens and passes `PRAGMA integrity_check`; rotation keeps
   exactly the documented set; a migration on an old database leaves a "before-migration"
   snapshot behind.

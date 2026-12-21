@@ -259,12 +259,14 @@ def test_stale_browsers_windows_close_and_expired_commands_drop(store, clock):
         "stale_windows_closed": 0,
         "commands_expired": 0,
         "history_forgotten": 0,
+        "backed_up": 0,
     }
     clock.advance(hours=73)
     assert keeper.run_once() == {
         "stale_windows_closed": 1,
         "commands_expired": 1,
         "history_forgotten": 0,
+        "backed_up": 0,
     }
     assert store.sessions.open_tab_count() == 0
     assert store.sessions.placements_in_window("old", "w"), "layout is kept"

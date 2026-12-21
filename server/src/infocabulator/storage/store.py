@@ -60,10 +60,10 @@ class Store:
         return forgotten
 
     @classmethod
-    def open(cls, path: Path | str) -> Store:
+    def open(cls, path: Path | str, before_migrate=None) -> Store:
         if isinstance(path, Path):
             path.parent.mkdir(parents=True, exist_ok=True)
-        return cls(Database(path))
+        return cls(Database(path, before_migrate))
 
     def instance_id(self) -> str:
         """Stable identity of this server's data (ADR-0006)."""
