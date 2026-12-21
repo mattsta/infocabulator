@@ -32,6 +32,13 @@ Improved on the way in (from the 2026-12-10 audit):
 - unit tests for the clustering core on synthetic data;
 - silhouette reported alongside coverage.
 
+## Implementation notes (M7, 2026-12-21)
+- Topics add a **stability filter** (bootstrap Jaccard ≥ 0.5) because HDBSCAN with
+  min_samples = 1 finds clumps in pure noise; names weight **title words ×2**.
+- Embedding is in the ingestion path (before retention), so `digest`/`vectors` items are
+  searchable by meaning without keeping text. EmbeddingGemma is the default (best separation
+  on a probe: +0.39 vs Qwen3 +0.18, bge-m3 +0.04).
+
 ## Consequences
 + We can tune everything for tabs/pages/transcripts without cross-repo coupling.
 − Fixes in one project don't flow to the other automatically.

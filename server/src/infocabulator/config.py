@@ -24,6 +24,9 @@ class Settings:
     tls_key: Path | None = None
     # Embeddings (M7.6): profile name, or "" to disable
     embed_profile: str = "embeddinggemma-300m"
+    # Optional local language model (OpenAI-compatible), M7.9 — off when empty
+    llm_url: str = ""
+    llm_model: str = "local"
     stale_agent_hours: float = 72.0
     command_ttl_hours: float = 24.0
 
@@ -65,6 +68,8 @@ class Settings:
             tls_cert=Path(env["INFOCAB_TLS_CERT"]) if env.get("INFOCAB_TLS_CERT") else None,
             tls_key=Path(env["INFOCAB_TLS_KEY"]) if env.get("INFOCAB_TLS_KEY") else None,
             embed_profile=env.get("INFOCAB_EMBED_PROFILE", "embeddinggemma-300m"),
+            llm_url=env.get("INFOCAB_LLM_URL", ""),
+            llm_model=env.get("INFOCAB_LLM_MODEL", "local"),
             stale_agent_hours=float(env.get("INFOCAB_STALE_AGENT_HOURS", 72)),
             command_ttl_hours=float(env.get("INFOCAB_COMMAND_TTL_HOURS", 24)),
         )

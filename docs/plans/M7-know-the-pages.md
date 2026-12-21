@@ -1,6 +1,6 @@
 # M7 — Know the pages, then find structure
 
-**Status:** in progress · **Owner:** Claude + user review · **ADRs:** 0008, 0010, 0011, 0012
+**Status:** done — pending real-browser verification · **Owner:** Claude + user review · **ADRs:** 0008, 0010, 0011, 0012
 
 ## Goal
 Every item becomes a real document: what the page actually said (text, structure,
@@ -183,21 +183,41 @@ Reference (sentence-transformers) agreement for these exact GGUF files is carrie
 an earlier project audit (0 mismatches / 43,056 vectors); re-running it here would need the
 multi-GB reference stack, so `verify` does self-consistency checks instead.
 
-### 7.7 — Mechanical structure · `planned`
-- [ ] Opened together (window + time), read/watched in sequence (activity log)
-- [ ] Same content at different URLs (hash / MinHash) → merge suggestions
-- [ ] Link graph between items; "links here" on the item page
+### 7.7 — Mechanical structure · `verified (automated + real pages)` (2026-12-21)
+- [x] **Opened together**: tabs opened in one window within 15 min of each other (≥ 3), from the
+      tab-open stamps
+- [x] **Same content at different URLs**: identical normalized text (hash) + near-duplicates
+      (MinHash, 16 bands × 4 rows LSH, Jaccard ≥ 0.8), groups merged → "Keep one copy"
+- [x] **Linked to each other**: connected groups of library items that link to one another
+- [x] Decisions table: accepted/dismissed per (kind, member set) — never suggested again
+- [x] Discover page with actions: Tag all, Group in browser, Stash open tabs, Keep one copy, Dismiss
 
-### 7.8 — Semantic structure · `planned`
-- [ ] Similar to this (meaning), across sites
-- [ ] UMAP → HDBSCAN clusters; c-TF-IDF names; explain panel (site/channel shares, typical
-      items); per-cluster stability (bootstrap Jaccard; noise excluded)
-- [ ] Discovery UI: "these N look like one topic" → accept as tag / group / stash, or dismiss
-- [ ] Unit tests for the clustering core on synthetic data
+### 7.8 — Semantic structure · `verified (automated + real model)` (2026-12-21)
+- [x] Similar to this (pooled vectors) — shipped with 7.3
+- [x] Topics: UMAP (cosine, min_dist 0; PCA below 20 items) → HDBSCAN (min_samples 1, eom,
+      automatic min size) → **stability filter**: clusters that don't reappear in ≥ 50% of 80%
+      resamples (bootstrap Jaccard, noise never counted) become "no clear topic"
+- [x] Names: c-TF-IDF over documents, **title words count double**, citation clutter ignored,
+      ties prefer the longer phrase
+- [x] Explain: site and channel shares; "mostly one site" only when far above the library's mix
+- [x] Persisted runs (last 5), background "Find topics", Explore → Topic dimension
+- [x] Core unit-tested on synthetic data (three separated groups → three stable topics; random
+      noise → no confident topics; naming regressions)
 
-### 7.9 — Summaries & labels · `planned`
-- [ ] Extractive summaries and key phrases (local, no LLM)
-- [ ] Optional local-LLM labels with JSON-schema output; off by default
+**Findings (real pages, real model):** 12 Wikipedia/Python-docs pages in four subjects → astronomy,
+Italian food and Python concurrency found in **1.0 s**; the three optimization pages were held back
+by the stability filter but surfaced under *Linked to each other*. Fixed along the way: HDBSCAN with
+min_samples 1 found 9 "topics" in pure noise (→ stability filter); names were API words like
+"return · timeout" (→ title weighting gave "parallelism"); a ported naming loop stopped instead of
+skipping (→ food topic lost its name; regression test); the one-site warning fired on every topic
+in a Wikipedia-heavy library (→ relative to the library's own mix).
+
+### 7.9 — Summaries & labels · `verified (automated)` (2026-12-21)
+- [x] Extractive summaries (the page's own sentences covering its key phrases, slight preference
+      for the opening) — kept at `full` only, since they are page text
+- [x] Optional local language model (OpenAI-compatible: llama-server / Ollama / LM Studio) names
+      topics: JSON-schema output, temperature 0, ≤ 5 words; off unless `INFOCAB_LLM_URL` is set
+- [ ] Real local-LLM run (no chat model is installed here; client tested against a mock)
 
 ## Risks & open questions
 | Risk / question | Mitigation / decision point |
@@ -211,6 +231,7 @@ multi-GB reference stack, so `verify` does self-consistency checks instead.
 | Models: link or copy from an earlier project | **user to decide** in 7.0 |
 
 ## Change log
+- 2026-12-21 — 7.7–7.9 done: Discover (facts + topics), summaries, optional local-model names.
 - 2026-12-11 — 7.5 done: read unloaded tabs a few at a time.
 - 2026-12-11 — 7.2 finished: PDFs; transcripts via passive capture (YouTube blocks direct downloads).
 - 2026-12-11 — 7.4 done: reading time, reading position, resume for articles.

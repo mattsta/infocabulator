@@ -234,6 +234,19 @@ class BrowserActions:
             "",
         )
 
+    async def group_items(self, agent_id: str, keys: list[str], title: str) -> Outcome:
+        """Native tab group of this browser's open tabs showing any of ``keys``."""
+        if TAB_GROUPS not in self._hub.capabilities(agent_id):
+            return Outcome(delivered=False, ok=False, error="this browser has no tab-group API")
+        tabs = self._store.sessions.open_tabs_of_items(agent_id, keys)
+        if not tabs:
+            return Outcome(delivered=False, ok=False, error="none of them are open here")
+        color = GROUP_COLORS[sum(map(ord, title)) % len(GROUP_COLORS)]
+        return await self._send(
+            agent_id,
+            Command(op="group_tabs", tab_uids=[t.tab_uid for t in tabs], title=title, color=color),
+        )
+
     # -- across browsers / machines (M4) -------------------------------------------------
     async def summon(self, item_key: str, to_agent: str, *, close_elsewhere: bool) -> MoveReport:
         """Open an item in ``to_agent`` where you left off; optionally close it everywhere else."""

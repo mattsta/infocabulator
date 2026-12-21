@@ -50,6 +50,7 @@ class ContentView:
     headings: tuple[str, ...] = ()
     phrases: tuple[str, ...] = ()
     schema_types: tuple[str, ...] = ()
+    summary: str | None = None
 
 
 class ContentRepository:
@@ -132,7 +133,7 @@ class ContentRepository:
                     (item_key, source, text_hash, minhash(extracted.text)),
                 )
             if retention.keeps_meta:
-                self._store_meta(item_key, source, extracted)
+                self._store_meta(item_key, source, extracted, retention.keeps_text)
                 self._db.executemany(
                     "INSERT OR IGNORE INTO links (from_key, to_url, to_key) VALUES (?, ?, ?)",
                     [(item_key, link, identify(link).key) for link in extracted.links],
@@ -144,10 +145,10 @@ class ContentRepository:
                 )
             self._index(item_key, source, extracted, retention)
 
-    def _store_meta(self, item_key: str, source: str, e: Extracted) -> None:
+    def _store_meta(self, item_key: str, source: str, e: Extracted, keep_summary: bool) -> None:
         self._db.execute(
             "INSERT INTO content_meta (item_key, source, title, author, published, description, "
-            "site_name, headings, phrases, schema_types) VALUES (?,?,?,?,?,?,?,?,?,?)",
+            "site_name, headings, phrases, schema_types, summary) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
             (
                 item_key,
                 source,
@@ -159,6 +160,7 @@ class ContentRepository:
                 json.dumps(list(e.headings)),
                 json.dumps(list(e.phrases)),
                 json.dumps(list(e.schema_types)),
+                e.summary if keep_summary else None,  # page sentences: `full` only
             ),
         )
 
@@ -206,7 +208,7 @@ class ContentRepository:
         rows = self._db.query(
             """
             SELECT c.*, t.text, m.title, m.author, m.published, m.description, m.site_name,
-                   m.headings, m.phrases, m.schema_types
+                   m.headings, m.phrases, m.schema_types, m.summary
             FROM captures c
             LEFT JOIN content_text t USING (item_key, source)
             LEFT JOIN content_meta m USING (item_key, source)
@@ -291,6 +293,7 @@ def _view(r) -> ContentView:
         headings=tuple(json.loads(r["headings"] or "[]")),
         phrases=tuple(json.loads(r["phrases"] or "[]")),
         schema_types=tuple(json.loads(r["schema_types"] or "[]")),
+        summary=r["summary"],
     )
 
 

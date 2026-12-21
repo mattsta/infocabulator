@@ -51,7 +51,7 @@ class ReviewService:
         now = self._clock()
         items = [
             i
-            for i in self._store.finder.find(query, 2000)
+            for i in self._store.finder.find(query, 2000, now=now)
             if i.snoozed_until is None or i.snoozed_until <= now
         ]
         return items[:limit], len(items)
@@ -75,14 +75,14 @@ class ReviewService:
         finished = list(self._store.items.get_many(finished_keys).values())
         stalled = [
             i
-            for i in finder.find(parse_query("viewed:>14d sort:+viewed"), 2000)
+            for i in finder.find(parse_query("viewed:>14d sort:+viewed"), 2000, now=now)
             if i.progress_ratio is not None
             and 0 < i.progress_ratio < 0.9
             and i.status not in (ItemStatus.DONE, ItemStatus.DROPPED)
         ]
         weeks = self._store.events.weekly(week_ago)
         return Digest(
-            new=finder.find(parse_query("added:7d sort:added"), 15),
+            new=finder.find(parse_query("added:7d sort:added"), 15, now=now),
             finished=finished[:15],
             stalled=stalled[:15],
             oldest=finder.find(parse_query("is:inbox sort:+viewed"), 10),

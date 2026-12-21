@@ -140,13 +140,18 @@ window-focus changes (stretches capped unless playing). `domain/planning.py` hol
 the pure maths (remaining time, value, knapsack, first-fit-decreasing week plan);
 `services/planner.py` and `services/review.py` feed the Plan and Review pages.
 
-### 4.9 Page content (M7, planned — ADR-0010/0011/0012)
+### 4.9 Page content and structure (M7 — ADR-0010/0011/0012)
 One ingestion pipeline for pages, transcripts and PDFs: the extension ships the rendered
 page; the server extracts, normalizes, chunks, embeds and derives **in memory**, then a
 per-site **retention level** (`full` / `digest` / `vectors` / `skip`) decides what is
 written. Captured content and derived data live in their own tables, separate from
 browser facts. Local embeddings run on `llama-server` with official GGUF models, adapted
-from an earlier project of the author's. Detailed plan: `docs/plans/M7-know-the-pages.md`.
+from an earlier project of the author's: `embedding/` (profiles, supervised llama-server, chunker),
+`services/embedding.py` (chunk → embed, backfill), `services/semantic.py` (meaning search,
+similar items), `services/topics.py` (UMAP → HDBSCAN → stability filter → names),
+`services/discovery.py` (facts-based suggestions + decisions). Search is hybrid: exact matches,
+then words inside pages, then meaning; bulk browser actions use exact matches only.
+Detailed plan: `docs/plans/M7-know-the-pages.md`.
 
 ### 4.6 Query language & organizing (M3)
 `domain/query.py` parses `terms #tag is:queued is:open kind:video p:2 sort:length`

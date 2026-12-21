@@ -1,0 +1,307 @@
+"""Topics by meaning (M7.8): cluster item vectors, name, explain, measure stability.
+
+Pipeline (the earlier project's swept default, ADR-0012): UMAP (cosine, min_dist 0) to a
+few dimensions → HDBSCAN (min_samples 1, eom) → c-TF-IDF names over documents.
+Improvements from the audit: stability per cluster (bootstrap Jaccard, noise never
+counted as a cluster), and the core is unit-tested on synthetic data.
+"""
+
+from __future__ import annotations
+
+import logging
+import threading
+import warnings
+from collections import Counter
+from dataclasses import asdict, dataclass
+
+import numpy as np
+from sklearn.cluster import HDBSCAN
+from sklearn.decomposition import PCA
+from sklearn.feature_extraction.text import ENGLISH_STOP_WORDS, CountVectorizer
+
+from ..domain.identity import site_of
+from ..domain.time import Clock, utcnow
+from ..storage import Store
+from ..storage.topics import Topic, TopicRun
+
+log = logging.getLogger(__name__)
+_NUMBA = threading.Lock()  # numba's threading layer must not be entered twice at once
+STABILITY_RUNS = 5
+SUBSAMPLE = 0.8
+MIN_STABILITY = 0.5  # clusters that don't reappear in most resamples aren't shown as topics
+# Web furniture and citation clutter (Wikipedia references, DOIs) that names nothing.
+_STOP = list(
+    ENGLISH_STOP_WORDS
+    | {
+        "www",
+        "com",
+        "https",
+        "http",
+        "html",
+        "youtube",
+        "video",
+        "wikipedia",
+        "edit",
+        "bibcode",
+        "doi",
+        "isbn",
+        "issn",
+        "jstor",
+        "s2cid",
+        "pmc",
+        "pmid",
+        "arxiv",
+        "oclc",
+        "citeseerx",
+        "retrieved",
+        "archived",
+        "original",
+        "pdf",
+        "lib",
+    }
+)
+TITLE_WEIGHT = 2.0  # a title is the author saying what the page is about
+
+
+@dataclass(frozen=True, slots=True)
+class Params:
+    dims: int = 10
+    min_cluster_size: int = 0  # 0 = automatic from the number of items
+    min_samples: int = 1
+    reducer: str = "umap"
+
+    def resolved_min_size(self, n: int) -> int:
+        return self.min_cluster_size or max(3, min(15, n // 40))
+
+
+# --- the pure core (unit-tested) -------------------------------------------------------
+
+
+def reduce(vectors: np.ndarray, dims: int, reducer: str, seed: int = 42) -> np.ndarray:
+    n = len(vectors)
+    if n <= dims + 2:
+        return vectors
+    if reducer == "umap" and n >= 20:
+        with warnings.catch_warnings(), _NUMBA:
+            warnings.simplefilter("ignore")
+            from umap import UMAP
+
+            return UMAP(
+                n_neighbors=min(15, n - 1),
+                n_components=dims,
+                min_dist=0.0,
+                metric="cosine",
+                random_state=seed,
+                n_jobs=1,
+            ).fit_transform(vectors)
+    return PCA(n_components=min(dims, n - 1), random_state=seed).fit_transform(vectors)
+
+
+def cluster_labels(vectors: np.ndarray, params: Params, seed: int = 42) -> np.ndarray:
+    """Cluster id per row (-1 = no clear topic)."""
+    if len(vectors) < 6:
+        return np.full(len(vectors), -1)
+    reduced = reduce(vectors, params.dims, params.reducer, seed)
+    return HDBSCAN(
+        min_cluster_size=params.resolved_min_size(len(vectors)),
+        min_samples=params.min_samples,
+        cluster_selection_method="eom",
+        copy=True,
+    ).fit_predict(reduced)
+
+
+def cluster_stability(
+    vectors: np.ndarray, labels: np.ndarray, params: Params, runs: int = STABILITY_RUNS
+) -> dict[int, float]:
+    """Per cluster: mean best-match Jaccard against clusterings of 80% subsamples.
+
+    Noise points are never treated as a cluster (unlike ARI with -1 as a label).
+    """
+    clusters = {c: set(np.flatnonzero(labels == c)) for c in set(labels.tolist()) - {-1}}
+    if not clusters:
+        return {}
+    rng = np.random.default_rng(7)
+    scores: dict[int, list[float]] = {c: [] for c in clusters}
+    n = len(vectors)
+    for run in range(runs):
+        idx = np.sort(rng.choice(n, size=max(6, int(n * SUBSAMPLE)), replace=False))
+        sub = cluster_labels(vectors[idx], params, seed=100 + run)
+        sub_clusters = [set(idx[sub == c]) for c in set(sub.tolist()) - {-1}]
+        for c, members in clusters.items():
+            present = members & set(idx)
+            if not present:
+                continue
+            best = max((len(present & s) / len(present | s) for s in sub_clusters), default=0.0)
+            scores[c].append(best)
+    return {c: float(np.mean(v)) if v else 0.0 for c, v in scores.items()}
+
+
+def stable_labels(
+    vectors: np.ndarray, params: Params, min_stability: float = MIN_STABILITY
+) -> tuple[np.ndarray, dict[int, float]]:
+    """Cluster, then demote clusters below ``min_stability`` to "no clear topic" (-1).
+
+    HDBSCAN with min_samples=1 finds small clumps even in random data; requiring a
+    cluster to reappear across resamples removes those (tested on pure noise).
+    """
+    labels = cluster_labels(vectors, params)
+    stability = cluster_stability(vectors, labels, params)
+    for cluster, score in stability.items():
+        if score < min_stability:
+            labels[labels == cluster] = -1
+    return labels, {c: s for c, s in stability.items() if s >= min_stability}
+
+
+def topic_terms(
+    texts: list[str], labels: np.ndarray, top: int = 3, titles: list[str] | None = None
+) -> dict[int, list[str]]:
+    """c-TF-IDF over documents: share of members containing a term × log(1 + N / df).
+
+    With ``titles``, a member whose *title* contains the term counts ``TITLE_WEIGHT``
+    times more (verified on real pages: "parallelism" beat API words like "return").
+    """
+    topics = sorted(set(labels.tolist()) - {-1})
+    if not topics:
+        return {}
+    vectorizer = CountVectorizer(
+        stop_words=_STOP,
+        token_pattern=r"(?u)\b[^\W\d_][\w+#-]{2,}\b",
+        binary=True,
+        ngram_range=(1, 2),
+        max_features=20000,
+    )
+    try:
+        present = vectorizer.fit_transform(
+            [
+                f"{title} {text}"
+                for title, text in zip(titles or [""] * len(texts), texts, strict=True)
+            ]
+        )
+    except ValueError:
+        return {t: [] for t in topics}
+    in_title = vectorizer.transform(titles) if titles else present.multiply(0)
+    df = np.asarray(present.sum(axis=0)).ravel()
+    idf = np.log(1 + present.shape[0] / np.maximum(df, 1))
+    vocab = vectorizer.get_feature_names_out()
+    out = {}
+    for t in topics:
+        rows = np.flatnonzero(labels == t)
+        share = np.asarray(present[rows].sum(axis=0)).ravel() / max(len(rows), 1)
+        title_share = np.asarray(in_title[rows].sum(axis=0)).ravel() / max(len(rows), 1)
+        weights = (share + TITLE_WEIGHT * title_share) * idf
+        chosen: list[str] = []
+        lengths = np.array([len(v.split()) for v in vocab])
+        for j in np.lexsort((-lengths, -weights))[:500]:  # by weight; ties → longer phrase
+            if weights[j] <= 0:
+                break
+            if share[j] * len(rows) < min(2, len(rows)):
+                continue  # a name must be shared by at least two members
+            term = str(vocab[j])
+            if any(term in c or c in term for c in chosen):  # "bin packing" vs "packing"
+                continue
+            chosen.append(term)
+            if len(chosen) == top:
+                break
+        out[t] = chosen
+    return out
+
+
+# --- the service --------------------------------------------------------------------------
+
+
+@dataclass(frozen=True, slots=True)
+class Explanation:
+    sites: list[tuple[str, float]]  # top sites with share of members
+    channels: list[tuple[str, float]]
+    single_site: bool  # ≥ 90% from one site: maybe grouping by place, not topic
+
+
+class TopicService:
+    def __init__(self, store: Store, profile: str | None, clock: Clock = utcnow) -> None:
+        self._store = store
+        self._profile = profile
+        self._clock = clock
+        self.running = False
+        self.last_error: str | None = None
+
+    def compute(self, params: Params = Params()) -> TopicRun | None:
+        """Cluster every item that has a vector, then persist the run."""
+        if self._profile is None:
+            self.last_error = "meaning search is disabled"
+            return None
+        self.running = True
+        try:
+            matrix = self._store.vectors.matrix(self._profile, pooled=True)
+            keys = matrix.keys
+            if len(keys) < 6:
+                self.last_error = "need at least 6 items with vectors"
+                return None
+            vectors = matrix.vectors
+            labels, stability = stable_labels(vectors, params)
+            texts, titles = self._naming_texts(keys)
+            names = topic_terms(texts, labels, titles=titles)
+            topics = []
+            for c in sorted(set(labels.tolist()) - {-1}):
+                rows = np.flatnonzero(labels == c)
+                centroid = vectors[rows].mean(axis=0)
+                centroid /= np.linalg.norm(centroid) or 1.0
+                typicality = vectors[rows] @ centroid
+                order = np.argsort(-typicality)
+                topics.append(
+                    Topic(
+                        cluster=int(c),
+                        name=" · ".join(names.get(c, [])) or f"topic {c + 1}",
+                        label="",
+                        cohesion=round(float(typicality.mean()), 3),
+                        stability=round(stability.get(c, 0.0), 2),
+                        members=tuple(
+                            (keys[rows[i]], round(float(typicality[i]), 3)) for i in order
+                        ),
+                    )
+                )
+            noise = [keys[i] for i in np.flatnonzero(labels == -1)]
+            resolved = {
+                **asdict(params),
+                "min_cluster_size": params.resolved_min_size(len(keys)),
+                "min_stability": MIN_STABILITY,
+            }
+            self._store.topics.save(self._clock(), self._profile, resolved, topics, noise)
+            self.last_error = None
+            return self._store.topics.latest()
+        finally:
+            self.running = False
+
+    def explain(self, topic: Topic, baseline: Counter | None = None) -> Explanation:
+        """Where a topic's items come from. ``single_site`` flags a topic that is far more
+        one-site than the library as a whole (then it may be grouping by place, not topic)."""
+        items = self._store.items.get_many(k for k, _ in topic.members)
+        sites = Counter(site_of(i.url) or "(other)" for i in items.values())
+        channels = Counter(i.channel for i in items.values() if i.channel)
+        n = max(len(items), 1)
+        top_sites = [(s, round(c / n, 2)) for s, c in sites.most_common(3)]
+        concentrated = bool(top_sites) and top_sites[0][1] >= 0.9
+        if concentrated and baseline:
+            overall = baseline[top_sites[0][0]] / max(sum(baseline.values()), 1)
+            concentrated = overall <= 0.5  # the whole library is mostly this site: no signal
+        return Explanation(
+            sites=top_sites,
+            channels=[(s, round(c / n, 2)) for s, c in channels.most_common(3)],
+            single_site=concentrated,
+        )
+
+    def site_baseline(self, run: TopicRun) -> Counter:
+        keys = [k for t in run.topics for k, _ in t.members]
+        return Counter(
+            site_of(i.url) or "(other)" for i in self._store.items.get_many(keys).values()
+        )
+
+    def _naming_texts(self, keys: list[str]) -> tuple[list[str], list[str]]:
+        items = self._store.items.get_many(keys)
+        meta = {
+            r["item_key"]: " ".join(filter(None, [r["description"], r["headings"], r["phrases"]]))
+            for r in self._store.db.query(
+                "SELECT item_key, description, headings, phrases FROM content_meta"
+            )
+        }
+        titles = [(items[k].title or "") if k in items else "" for k in keys]
+        return [meta.get(k, "") for k in keys], titles

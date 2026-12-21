@@ -96,6 +96,17 @@ resolution starts in the background.
   Search finds words inside pages (`full`) and anything by **meaning** at every level
   except `skip`; each hit says why it matched. `mode:exact` / `mode:meaning` narrow it.
   Bulk actions (stash/unload/gather) only ever use exact matches.
+- **Discover:** structure found for you, applied only when you accept it — *Topics by meaning*
+  (press **Find topics**), *Opened together*, *Same content at different URLs* (**Keep one copy**),
+  *Linked to each other*. Accept as a tag, a browser tab group or a stash, or dismiss for good.
+- **Read unloaded tabs:** Content → *Read now* loads a few unloaded tabs at a time, reads them,
+  unloads them again. Needed once after a restart for meaning search to cover everything.
+- **Transcripts & PDFs:** a video's transcript is kept when YouTube's own page fetches it (turn
+  captions on, or open "Show transcript"); hits jump to the moment (▶ 12:34). PDFs opened in
+  Firefox are re-downloaded once by your browser and their text read.
+- **Models:** `uv run --project server infocab models check` (each embedding model runs) and
+  `… models verify` (stored vectors are sound). Optional topic names from a local chat model:
+  `INFOCAB_LLM_URL=http://127.0.0.1:8080/v1` (any OpenAI-compatible local server).
 - **Explore:** the same items as trees — by tag, domain, channel, date added, status, window.
 - **Organize:** ✎ next to any item; *Triage* for one-at-a-time inbox decisions (keys
   `q` queue, `w` watching, `d` done, `x` drop, `3` important, `s` skip, `t` type tags);
@@ -149,6 +160,9 @@ Then:
 | Retry schedule | 1 min × 4ⁿ, max 6 h, 6 attempts then `failed` | code: `resolution/worker.py` |
 | Snapshot debounce | 750 ms, at most 5 s delay | code: `extension/background/main.js` |
 | Private windows | extension not allowed (Firefox default) | `about:addons` → Run in Private Windows |
+| Embedding model (meaning search, topics) | `embeddinggemma-300m` (in `<data dir>/models/`) | `INFOCAB_EMBED_PROFILE` (`bge-m3`, `qwen3-embedding-0.6b`, or empty to disable) |
+| Page content kept | `digest` | Content page (global + per site) |
+| Local chat model for topic names | off | `INFOCAB_LLM_URL`, `INFOCAB_LLM_MODEL` |
 | Hub bind address | `127.0.0.1` (this machine only) | `INFOCAB_HOST=0.0.0.0` (+ TLS) |
 | TLS | off | `INFOCAB_TLS_CERT`, `INFOCAB_TLS_KEY` |
 | Silent browser → its windows marked closed | 72 h | `INFOCAB_STALE_AGENT_HOURS` |

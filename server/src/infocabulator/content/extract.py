@@ -21,6 +21,7 @@ import lxml.html  # noqa: E402
 import trafilatura  # noqa: E402
 
 from .keyphrases import key_phrases  # noqa: E402
+from .summary import summarize  # noqa: E402
 
 MAX_LINKS = 500
 MAX_HEADINGS = 60
@@ -41,6 +42,7 @@ class Extracted:
     og: dict[str, str] = field(default_factory=dict)
     schema_types: tuple[str, ...] = ()  # schema.org @type values from JSON-LD
     phrases: tuple[str, ...] = ()
+    summary: str = ""  # extractive (M7.9); kept at `full` only
 
     @property
     def word_count(self) -> int:
@@ -90,7 +92,8 @@ def extract_html(html: str, url: str, *, language: str | None = None) -> Extract
         links=_links(doc, url),
         og=og,
         schema_types=tuple(dict.fromkeys(t for item in jsonld for t in _types(item))),
-        phrases=tuple(key_phrases(" ".join(filter(None, [text, description])))),
+        phrases=(phrases := tuple(key_phrases(" ".join(filter(None, [text, description]))))),
+        summary=summarize(text, phrases),
     )
 
 

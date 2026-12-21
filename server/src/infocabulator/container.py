@@ -22,10 +22,12 @@ from .resolution.worker import ResolutionWorker
 from .resolution.youtube import YouTubeOEmbedResolver
 from .services.activity import AttentionMeter
 from .services.curation import CurationService, TriageService
+from .services.discovery import Discovery
 from .services.embedding import Backfill, Embedder, LlamaEmbedder
 from .services.explore import ExploreService
 from .services.housekeeping import Housekeeper
 from .services.ingest import Ingestor
+from .services.llm import LocalLLM
 from .services.overview import SessionOverview
 from .services.planner import PlannerService
 from .services.playback import PlaybackTracker
@@ -33,6 +35,7 @@ from .services.review import ReviewService
 from .services.search import SearchService
 from .services.semantic import SemanticIndex
 from .services.session_sync import SessionSync
+from .services.topics import TopicService
 from .storage import Store
 
 USER_AGENT = f"Mozilla/5.0 (compatible; infocabulator/{__version__})"
@@ -56,6 +59,9 @@ class Container:
     embedder: Embedder | None
     backfill: Backfill
     llama: LlamaServer | None
+    discovery: Discovery
+    topics: TopicService
+    llm: LocalLLM | None
     curation: CurationService
     triage: TriageService
     actions: BrowserActions
@@ -114,7 +120,7 @@ class Container:
             ),
             hub=hub,
             search=search,
-            explore=ExploreService(search),
+            explore=ExploreService(search, store.topics),
             overview=SessionOverview(store),
             sync=SessionSync(store, clock, on_jobs_queued=worker.wake),
             playback=playback,
@@ -126,6 +132,9 @@ class Container:
             embedder=embedder,
             backfill=Backfill(store, embedder),
             llama=llama,
+            discovery=Discovery(store, clock),
+            topics=TopicService(store, embedder.profile_name if embedder else None, clock),
+            llm=LocalLLM(settings.llm_url, settings.llm_model) if settings.llm_url else None,
             triage=TriageService(store),
             actions=actions,
             declutter=Declutter(store, actions, clock),

@@ -65,7 +65,7 @@ class Declutter:
         )
 
     async def stash_matching(self, agent_id: str, query: ItemQuery, into: str) -> StashReport:
-        items = self._store.finder.find(query, 5000)
+        items = self._store.finder.find(query, 5000, now=self._clock())
         tabs = self._store.sessions.open_tabs_of_items(agent_id, [i.key for i in items])
         return await self._stash(agent_id, tabs, into or LOOSE, "")
 
@@ -177,7 +177,7 @@ class Declutter:
         return len(tabs), await self._actions.gather(agent_id, [t.tab_uid for t in tabs], name)
 
     def _matching_tabs(self, agent_id: str, query: ItemQuery) -> list[Placement]:
-        items = self._store.finder.find(query, 5000)
+        items = self._store.finder.find(query, 5000, now=self._clock())
         return self._store.sessions.open_tabs_of_items(agent_id, [i.key for i in items])
 
     async def close_duplicates(self, item_key: str | None = None) -> tuple[int, list[Outcome]]:
@@ -204,6 +204,35 @@ class Declutter:
             await self._actions.close_tabs(agent_id, uids) for agent_id, uids in by_agent.items()
         ]
         return sum(len(u) for u in by_agent.values()), outcomes
+
+    async def keep_one_of(self, keys: list[str]) -> tuple[int, list[Outcome]]:
+        """Same content at different URLs: keep the most recently viewed item's tabs,
+        close the open tabs of the others (in every browser)."""
+        items = self._store.items.get_many(keys)
+        if not items:
+            return 0, []
+        keep = max(items.values(), key=lambda i: (i.last_viewed_at or _EPOCH, i.added_at))
+        by_agent: dict[str, list[str]] = {}
+        for views in self._store.sessions.placements_for_items(
+            [k for k in keys if k != keep.key]
+        ).values():
+            for v in views:
+                if v.window_open:
+                    by_agent.setdefault(v.placement.agent_id, []).append(v.placement.tab_uid)
+        outcomes = [await self._actions.close_tabs(a, uids) for a, uids in by_agent.items()]
+        return sum(len(u) for u in by_agent.values()), outcomes
+
+    async def stash_items(self, keys: list[str], into: str) -> int:
+        """Stash every open tab showing any of ``keys``, in every browser."""
+        by_agent: dict[str, list[str]] = {}
+        for views in self._store.sessions.placements_for_items(keys).values():
+            for v in views:
+                if v.window_open:
+                    by_agent.setdefault(v.placement.agent_id, []).append(v.placement.tab_uid)
+        total = 0
+        for agent_id, uids in by_agent.items():
+            total += (await self.stash_tabs(agent_id, uids, into=into)).stashed
+        return total
 
     # -- housekeeping ------------------------------------------------------------------------------
     def forget_window(self, agent_id: str, window_uid: str) -> bool:

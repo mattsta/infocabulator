@@ -30,12 +30,14 @@ class Dimension(StrEnum):
     OPENED = "opened"
     VIEWED = "viewed"
     PUBLISHED = "published"
+    TOPIC = "topic"
     STATUS = "status"
     WINDOW = "window"
 
 
 DIMENSION_LABELS = {
     Dimension.TAG: "Tag hierarchy",
+    Dimension.TOPIC: "Topic (by meaning — latest run on Discover)",
     Dimension.SITE: "Domain → subdomain → section (YouTube: channel)",
     Dimension.CHANNEL: "Channel",
     Dimension.VIEWED: "Last viewed (browser) — year → month → day",
@@ -98,13 +100,14 @@ class Tree:
 
 
 class ExploreService:
-    def __init__(self, search: SearchService) -> None:
+    def __init__(self, search: SearchService, topics=None) -> None:
         self._search = search
+        self._topics = topics  # TopicRepository, for the topic dimension
 
     def tree(self, query: ItemQuery, dimension: Dimension) -> Tree:
         page = self._search.page(query, MAX_ITEMS)
         root = Node(name="All", path=())
-        paths_of = _DIMENSIONS[dimension]
+        paths_of = _DIMENSIONS.get(dimension) or self._by_topic()
         for hit in page.hits:
             root._add(hit)
             for path in paths_of(hit):
@@ -114,6 +117,19 @@ class ExploreService:
                     node._add(hit)
                 node.hits.append(hit)
         return Tree(root, dimension, truncated=page.total > len(page.hits))
+
+    def _by_topic(self) -> Callable[[SearchHit], Iterable[tuple[str, ...]]]:
+        run = self._topics.latest() if self._topics is not None else None
+        names = {t.cluster: t.title for t in run.topics} if run else {}
+        topic_of = self._topics.topic_of(run.id) if run else {}
+
+        def paths(hit: SearchHit) -> Iterable[tuple[str, ...]]:
+            cluster = topic_of.get(hit.item.key)
+            if cluster is None:
+                return [("(not clustered yet)",)]
+            return [(names.get(cluster, "(no clear topic)"),)]
+
+        return paths
 
 
 # --- dimensions: hit → paths ----------------------------------------------------------

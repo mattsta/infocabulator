@@ -91,6 +91,7 @@ class ItemFinder:
         limit: int,
         ranked_keys: Sequence[str] | None = None,
         offset: int = 0,
+        now: datetime | None = None,
     ) -> list[Item]:
         """Items matching the query (terms and filters).
 
@@ -101,7 +102,7 @@ class ItemFinder:
             ranked_keys = self.ranked_keys(query)
         if ranked_keys is not None and not ranked_keys:
             return []
-        where, params = self._where(query, ranked_keys)
+        where, params = self._where(query, ranked_keys, now)
         sort = query.effective_sort
         sql = f"SELECT {_columns_prefixed(_COLUMNS)} FROM items i WHERE {where}"
         if sort.field is SortField.RELEVANCE and ranked_keys is not None:
@@ -115,16 +116,25 @@ class ItemFinder:
         sql += f" ORDER BY ({expr}) IS NULL, ({expr}) {direction}, i.added_at DESC LIMIT ? OFFSET ?"
         return [_from_row(r) for r in self._db.query(sql, [*params, limit, offset])]
 
-    def count(self, query: ItemQuery, ranked_keys: Sequence[str] | None = None) -> int:
+    def count(
+        self,
+        query: ItemQuery,
+        ranked_keys: Sequence[str] | None = None,
+        now: datetime | None = None,
+    ) -> int:
         if ranked_keys is None:
             ranked_keys = self.ranked_keys(query)
         if ranked_keys is not None and not ranked_keys:
             return 0
-        where, params = self._where(query, ranked_keys)
+        where, params = self._where(query, ranked_keys, now)
         return self._db.scalar(f"SELECT count(*) FROM items i WHERE {where}", params)
 
     @staticmethod
-    def _where(query: ItemQuery, ranked_keys: Sequence[str] | None) -> tuple[str, list[object]]:
+    def _where(
+        query: ItemQuery, ranked_keys: Sequence[str] | None, now: datetime | None = None
+    ) -> tuple[str, list[object]]:
+        """``now`` anchors relative dates (``added:7d``); services pass their clock."""
+        now = now or datetime.now(UTC)
         clauses = ["i.kind != 'internal'"]
         params: list[object] = []
         if ranked_keys is not None:
@@ -159,7 +169,7 @@ class ItemFinder:
             exists = "EXISTS (SELECT 1 FROM stash_items s WHERE s.item_key = i.key)"
             clauses.append(exists if query.is_stashed else f"NOT {exists}")
         for date in query.dates:
-            cutoff = dt_to_db(datetime.now(UTC) - timedelta(days=date.days))
+            cutoff = dt_to_db(now - timedelta(days=date.days))
             column = _DATE_COLUMN[date.field]
             if date.older:
                 clauses.append(f"{column} < ?")

@@ -26,7 +26,7 @@ Legend: `[x]` done · `[ ]` todo · `[~]` in progress / partial
 | M4 | Many Machines | LAN hub, machine provenance, cross-machine search, summon & remote control | **Done — pending real-network verification** |
 | M5 | Declutter | Stash / unload / restore, gather, window restore | **Done — pending real-browser verification** |
 | M6 | Plan & Resurface | Time-fitting planner, activity history, resurfacing forgotten items | **Done — pending real-browser verification** |
-| M7 | Know the pages | Full page capture & extraction, then mechanical + semantic structure | In progress |
+| M7 | Know the pages | Full page capture & extraction, then mechanical + semantic structure | **Done — pending real-browser verification** |
 | M8 | Interface pass | Modern UI libraries, richer visualizations, extension UX | In progress |
 | — | Unscheduled | Server-to-server federation (multiple hubs syncing) | Design notes only |
 
@@ -338,7 +338,7 @@ more than 30 days.
 
 ---
 
-## M7 — Know the pages, then find structure
+## M7 — Know the pages, then find structure ✅ (pending real-browser verification)
 
 **Goal:** every item is a real document, not a title — then find structure you didn't
 create by hand, both *mechanical* (browser facts) and *semantic* (meaning), and keep

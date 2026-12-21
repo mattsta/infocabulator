@@ -50,6 +50,7 @@
         {% if v.published %}· published {{ v.published.strftime('%Y-%m-%d') }}{% endif %}
         {% if v.schema_types %}· {{ v.schema_types|join(', ') }}{% endif %}</p>
       {% if v.description %}<p>{{ v.description }}</p>{% endif %}
+      {% if v.summary %}<p class="summary"><span class="muted small">Summary (the page's own sentences):</span> {{ v.summary }}</p>{% endif %}
       {% if v.phrases %}<p>{% for ph in v.phrases %}<a class="tag" href="{{ query_url('/ui', q=ph) }}">{{ ph }}</a> {% endfor %}</p>{% endif %}
       {% if v.headings %}<details><summary class="muted small">{{ v.headings|length }} headings</summary><ul>{% for h in v.headings %}<li>{{ h }}</li>{% endfor %}</ul></details>{% endif %}
       {% if v.text %}<details><summary class="muted small">Text ({{ v.capture.word_count }} words)</summary><div class="captured-text">{{ v.text }}</div></details>{% endif %}

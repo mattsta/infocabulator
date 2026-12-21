@@ -283,4 +283,41 @@ MIGRATIONS: list[str] = [
     );
     CREATE INDEX vectors_profile ON vectors(profile, chunk);
     """,
+    # 12 — M7.7–7.9: discovery decisions, topic runs, summaries
+    """
+    CREATE TABLE decisions (
+        kind         TEXT NOT NULL,      -- together | same-content | linked | topic
+        members_hash TEXT NOT NULL,      -- sha256 of the sorted member keys
+        status       TEXT NOT NULL,      -- accepted | dismissed
+        label        TEXT NOT NULL DEFAULT '',
+        decided_at   TEXT NOT NULL,
+        PRIMARY KEY (kind, members_hash)
+    );
+    CREATE TABLE topic_runs (
+        id         INTEGER PRIMARY KEY,
+        created_at TEXT NOT NULL,
+        profile    TEXT NOT NULL,
+        params     TEXT NOT NULL,         -- JSON
+        items      INTEGER NOT NULL,
+        noise      INTEGER NOT NULL
+    );
+    CREATE TABLE topics (
+        run_id    INTEGER NOT NULL REFERENCES topic_runs(id) ON DELETE CASCADE,
+        cluster   INTEGER NOT NULL,
+        name      TEXT NOT NULL,          -- c-TF-IDF terms
+        label     TEXT NOT NULL DEFAULT '',  -- optional LLM label
+        cohesion  REAL NOT NULL,
+        stability REAL,
+        PRIMARY KEY (run_id, cluster)
+    );
+    CREATE TABLE topic_members (
+        run_id     INTEGER NOT NULL REFERENCES topic_runs(id) ON DELETE CASCADE,
+        cluster    INTEGER NOT NULL,       -- -1 = no clear topic
+        item_key   TEXT NOT NULL REFERENCES items(key) ON DELETE CASCADE,
+        typicality REAL NOT NULL,          -- cosine to the cluster centroid
+        PRIMARY KEY (run_id, item_key)
+    );
+    CREATE INDEX topic_members_cluster ON topic_members(run_id, cluster);
+    ALTER TABLE content_meta ADD COLUMN summary TEXT;   -- kept at `full` only
+    """,
 ]

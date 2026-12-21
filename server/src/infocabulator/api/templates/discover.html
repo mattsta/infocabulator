@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% block title %}Discover · Infocabulator{% endblock %}
+{% macro members(keys, limit=12) %}
+  <ol class="plan">
+  {% for key in keys[:limit] %}{% set h = hits.get(key) %}{% if h %}
+    <li><a href="{{ h.item.resume_url|href }}" target="_blank" rel="noopener noreferrer" {{ open_attrs(h.item.key) }}>{{ h.item.display_title }}</a>
+      <a class="edit" href="{{ query_url('/ui/item', key=h.item.key) }}">✎</a>
+      <span class="muted small">{{ h.item.channel or (h.item.url|site) }}{% if h.is_open %} · open{% endif %}{% for t in h.item.tags %} · #{{ t }}{% endfor %}</span></li>
+  {% endif %}{% endfor %}
+  {% if keys|length > limit %}<li class="muted small">… {{ keys|length - limit }} more</li>{% endif %}
+  </ol>
+{% endmacro %}
+{% macro actions(s) %}
+  <form class="row" method="post" action="/ui/discover/act">
+    <input type="hidden" name="id" value="{{ s.id }}">
+    <input name="label" value="{{ s.name }}" placeholder="Name" size="22">
+    <button name="action" value="tag" title="Add this tag to every item">Tag all</button>
+    {% for agent_id in group_agents %}<input type="hidden" name="agent_id" value="{{ agent_id }}">{% endfor %}
+    {% if group_agents %}<button name="action" value="group" title="Gather the open ones into a Firefox tab group">Group in browser</button>{% endif %}
+    <button name="action" value="stash" title="Save the open ones in a stash with this name, then close them">Stash open tabs</button>
+    {% if s.kind == 'same-content' %}<button name="action" value="keep-one" title="Keep the most recently viewed copy; close the others">Keep one copy</button>{% endif %}
+    {% if s.kind == 'topic' and llm %}<button name="action" value="name-llm" title="Ask the local language model for a better name">Name with local model</button>{% endif %}
+    <button name="action" value="dismiss" class="danger">Dismiss</button>
+  </form>
+{% endmacro %}
+{% block content %}
+{% if topics_running %}<meta http-equiv="refresh" content="3">{% endif %}
+<h1>Discover</h1>
+<p class="muted">Structure found for you — never applied until you accept it. <em>Topics</em> come from meaning;
+the other groups come from facts (when tabs were opened, identical text, links).</p>
+
+<section class="panel">
+  <h3>Topics by meaning
+    <span class="muted small">{% if run %}last found {{ run.created_at|ago_text }} · {{ run.items }} items · {{ run.topics|length }} topics · {{ run.noise }} without a clear topic{% else %}not computed yet{% endif %}</span></h3>
+  <form class="row" method="post" action="/ui/discover/topics">
+    <button type="submit" {{ 'disabled' if topics_running }}>{{ 'Finding topics…' if topics_running else ('Find topics again' if run else 'Find topics') }}</button>
+    {% if topics_error %}<span class="warn small">{{ topics_error }}</span>{% endif %}
+  </form>
+  {% for s in groups['topic'] %}{% set ex = explanations.get(s.ref) %}
+    <div class="suggestion">
+      <h4>{{ s.name }} <span class="muted small">{{ s.why }}</span></h4>
+      {% if ex %}<p class="muted small">from {% for site, share in ex.sites %}{{ site }} {{ (share * 100)|round|int }}%{{ ', ' if not loop.last }}{% endfor %}
+        {% if ex.channels %} · channels {% for ch, share in ex.channels %}{{ ch }} {{ (share * 100)|round|int }}%{{ ', ' if not loop.last }}{% endfor %}{% endif %}
+        {% if ex.single_site %} · <span class="warn">mostly one site — may be grouping by place, not topic</span>{% endif %}</p>{% endif %}
+      {{ members(s.keys) }}
+      {{ actions(s) }}
+    </div>
+  {% else %}
+    {% if run %}<p class="muted small">No undecided topics.</p>{% endif %}
+  {% endfor %}
+</section>
+
+{% for kind in ['together', 'same-content', 'linked'] %}
+<section class="panel">
+  <h3>{{ titles[kind] }} <span class="muted small">{{ groups[kind]|length }}</span></h3>
+  {% for s in groups[kind] %}
+    <div class="suggestion">
+      <h4 class="muted small">{{ s.why }}</h4>
+      {{ members(s.keys, 8) }}
+      {{ actions(s) }}
+    </div>
+  {% else %}
+    <p class="muted small">Nothing found yet.</p>
+  {% endfor %}
+</section>
+{% endfor %}
+{% endblock %}

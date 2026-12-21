@@ -7,6 +7,7 @@ everything works without it (ADR-0001).
 
 from __future__ import annotations
 
+import asyncio
 import re
 import sqlite3
 from datetime import UTC, datetime
@@ -939,3 +940,106 @@ async def read_unloaded(
     if outcome.ok:
         return _back("/ui/content", "Reading unloaded tabs — a few at a time")
     return _back("/ui/content", f"Not started: {outcome.error}")
+
+
+# --- discover (M7.7–7.9) ----------------------------------------------------------------
+
+_KIND_TITLES = {
+    "topic": "Topics by meaning",
+    "together": "Opened together",
+    "same-content": "Same content at different URLs",
+    "linked": "Linked to each other",
+}
+_background_jobs: set = set()
+
+
+@router.get("/discover", response_class=HTMLResponse)
+def discover(request: Request) -> Response:
+    if not is_authorized(request):
+        return _locked(request)
+    c = container_of(request)
+    groups = c.discovery.all()
+    keys = {k for suggestions in groups.values() for s in suggestions for k in s.keys}
+    hits = {h.item.key: h for h in c.search.hydrate(list(c.store.items.get_many(keys).values()))}
+    run = c.store.topics.latest()
+    baseline = c.topics.site_baseline(run) if run is not None else None
+    explanations = {t.cluster: c.topics.explain(t, baseline) for t in run.topics} if run else {}
+    return _page(
+        request,
+        "discover.html",
+        groups=groups,
+        titles=_KIND_TITLES,
+        hits=hits,
+        run=run,
+        explanations=explanations,
+        topics_running=c.topics.running,
+        topics_error=c.topics.last_error,
+        llm=c.llm is not None,
+    )
+
+
+@router.post("/discover/topics")
+async def discover_topics(request: Request) -> Response:
+    if not is_authorized(request):
+        return _locked(request)
+    c = container_of(request)
+    if not c.topics.running:
+        task = asyncio.create_task(asyncio.to_thread(c.topics.compute))
+        _background_jobs.add(task)
+        task.add_done_callback(_background_jobs.discard)
+        await asyncio.sleep(0)  # let the job flip `running` before the redirect renders
+    return _back("/ui/discover", "Finding topics — this page refreshes when it's done")
+
+
+@router.post("/discover/act")
+async def discover_act(
+    request: Request,
+    id: str = Form(...),
+    action: str = Form(...),
+    label: str = Form(""),
+    agent_id: str = Form(""),
+) -> Response:
+    if not is_authorized(request):
+        return _locked(request)
+    c = container_of(request)
+    pool = [s for suggestions in c.discovery.all().values() for s in suggestions]
+    suggestion = c.discovery.find(id, pool)
+    if suggestion is None:
+        return _back("/ui/discover", "That suggestion is gone (already decided or changed)")
+    keys = list(suggestion.keys)
+    name = label.strip() or suggestion.name
+    if action == "dismiss":
+        c.discovery.decide(suggestion, "dismissed")
+        return _back("/ui/discover", "Dismissed — it won't be suggested again for these items")
+    if action == "tag":
+        if not name:
+            return _back("/ui/discover", "Give the tag a name")
+        for key in keys:
+            c.curation.edit_item(key, ItemEdit(add_tags=(name,)))
+        c.discovery.decide(suggestion, "accepted", name)
+        return _back("/ui/discover", f"Tagged {len(keys)} items #{name}")
+    if action == "group":
+        outcome = await c.actions.group_items(agent_id, keys, name or "group")
+        if outcome.ok:
+            c.discovery.decide(suggestion, "accepted", name)
+            return _back("/ui/discover", f"Grouped as “{name}” in the browser")
+        return _back("/ui/discover", f"Not grouped: {outcome.error}")
+    if action == "stash":
+        n = await c.declutter.stash_items(keys, name or "Discovered")
+        c.discovery.decide(suggestion, "accepted", name)
+        return _back("/ui/discover", f"Stashed {n} open tab(s) in “{name or 'Discovered'}”")
+    if action == "keep-one":
+        closed, _ = await c.declutter.keep_one_of(keys)
+        c.discovery.decide(suggestion, "accepted")
+        return _back("/ui/discover", f"Kept one; closed {closed} duplicate tab(s)")
+    if action == "name-llm" and c.llm is not None and suggestion.ref is not None:
+        run = c.store.topics.latest()
+        items = c.store.items.get_many(keys[:8])
+        label = await asyncio.to_thread(
+            c.llm.label_topic, suggestion.name, [i.display_title for i in items.values()]
+        )
+        if run is not None and label:
+            c.store.topics.set_label(run.id, suggestion.ref, label)
+            return _back("/ui/discover", f"Named “{label}”")
+        return _back("/ui/discover", "The local model gave no label")
+    return _back("/ui/discover", f"Unknown action {action}")

@@ -8,6 +8,7 @@ from pathlib import Path
 from .content import ContentRepository
 from .database import Database
 from .devices import DeviceRepository
+from .discovery import DiscoveryRepository
 from .events import EventRepository
 from .item_query import ItemFinder
 from .items import ItemRepository
@@ -18,6 +19,7 @@ from .search_index import SearchIndex
 from .sessions import SessionRepository
 from .stashes import StashRepository
 from .tags import TagRepository
+from .topics import TopicRepository
 from .vectors import VectorRepository
 from .views import ViewRepository
 
@@ -37,6 +39,8 @@ class Store:
         self.stashes = StashRepository(db)
         self.events = EventRepository(db)
         self.vectors = VectorRepository(db)
+        self.discovery = DiscoveryRepository(db)
+        self.topics = TopicRepository(db)
         self.content = ContentRepository(db, self.meta)
         self.finder = ItemFinder(db, self.index, self.content)
 

@@ -74,7 +74,7 @@ class PlannerService:
 
     # -- planning -------------------------------------------------------------------------
     def _pool(self, query_text: str) -> tuple[list[Candidate], int]:
-        items = self._store.finder.find(parse_query(query_text), POOL_LIMIT)
+        items = self._store.finder.find(parse_query(query_text), POOL_LIMIT, now=self._clock())
         pool = candidates(items, self.rate, self._clock())
         plannable_unknown = sum(
             1
