@@ -132,11 +132,11 @@ work to a misclick, tells you when something is wrong, and updates the screen as
 
 ### E · Fast at real scale
 
-#### 9.13 — Load test and budgets · `planned`
-- [ ] `devtools scale`: synthetic 800 open tabs in 40 windows, 2 000 items with vectors and
+#### 9.13 — Load test and budgets · `done` (2026-12-21)
+- [x] `devtools scale`: synthetic 800 open tabs in 40 windows, 2 000 items with vectors and
       sections, captures, tags; time snapshot sync, Library, Explore, Discover, Meaning map
       (first + cached), topic run, doctor, search by meaning
-- [ ] Budgets in the check (fail when exceeded); fix whatever exceeds them
+- [x] Budgets in the check (fail when exceeded); fix whatever exceeds them
 - **Accept:** budgets documented in the runbook and enforced by the check.
 
 #### 9.14 — Host check for the local server · `planned`
@@ -160,6 +160,8 @@ work to a misclick, tells you when something is wrong, and updates the screen as
 
 ## Change log
 
+- 2026-12-21 — 9.13: every budget met with a wide margin (largest: topic run 4.3 s of 60 s); no
+  fixes needed. The check also asserts each page's content, so a fast empty page can't pass.
 - 2026-12-21 — 9.3–9.10 done (service, doctor, topic refresh, background reading, churn, capture
   health, live dashboard, toasts). Found and fixed: a close the browser never confirmed was
   journaled (Undo would have duplicated the tab).

@@ -254,6 +254,25 @@ uv run --project server infocab restore <file>   # stop the server first; the cu
 | Untouched closed items forgotten after | 30 days (`0` = keep forever) | `INFOCAB_HISTORY_DAYS` |
 | Queued commands for offline browsers expire | 24 h                                                       | `INFOCAB_COMMAND_TTL_HOURS`                                                     |
 
+## 5b. Performance budgets (M9.13)
+
+`make scale` builds a synthetic library (800 open tabs in 40 windows, 1 200 history items,
+meaning vectors with sections, 300 tagged) and times everything below; a page must also show
+its real content, so an empty fast page fails. Measured 2026-12-21 on the M-series dev machine:
+
+| What | Budget | Measured |
+|---|---|---|
+| Snapshot sync, 800 tabs | 3 s | 0.25 s |
+| Topic run | 60 s | 4.3 s |
+| Meaning map, first / cached | 20 s / 1 s | 0.73 s / 0.04 s |
+| Library, Explore, Discover, Clean-up, Content, System, Activity | 1–1.5 s | ≤ 0.04 s |
+| Search (Library by meaning, API) | 1.5 s / 1 s | 0.02 s |
+| Command palette | 0.5 s | 0.02 s |
+| Doctor | 1.5 s | 0.02 s |
+| Live events tick | 0.25 s | < 0.01 s |
+
+Run it before a release; a SLOW line fails the run.
+
 ## 6. What to expect on the first big sync
 
 - ~800 tabs → one snapshot (~150 KB), processed in well under a second.
