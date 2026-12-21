@@ -15,6 +15,8 @@
   const queryForm = document.getElementById("query-form");
   const slider = document.getElementById("threshold");
   const sliderOut = document.getElementById("threshold-out");
+  const relatedCount = document.getElementById("related-count");
+  const IDLE_HINT = relatedCount.textContent;
 
   const NOT_A_GROUP = new Set(["(no clear topic)", "(untagged)"]);
   const AGE_BINS = [[1, "today"], [3, "≤ 3 days"], [7, "≤ a week"], [30, "≤ a month"], [Infinity, "older"]];
@@ -28,7 +30,8 @@
     scale: 1, tx: 0, ty: 0,
     hover: null,
     selected: new Set(),
-    query: null, // {x, y, scores: Map}
+    // What "related" is measured against: a clicked page or a placed search.
+    related: null, // {key?, x?, y?, scores: Map(key → similarity)}
     threshold: Number(slider.value),
     drag: null, // {kind: "pan"|"lasso", x, y, moved, path}
   };
@@ -49,6 +52,7 @@
   remember();
   modeSelect.value = state.mode;
   const byKey = new Map(data.points.map((p) => [p.k, p]));
+  const topicName = new Map((data.groups.topic || []).map((g) => [g.id, g.label])); // stable id → name
 
   let palette = readPalette();
   matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { palette = readPalette(); draw(); });
@@ -106,11 +110,13 @@
     if (!W) return;
     ctx.clearRect(0, 0, W, H);
     const order = [...data.points].sort((a, b) => focused(a) - focused(b)); // focused on top
+    if (state.related) drawLinks();
+    const rel = state.related;
     for (const p of order) {
       const [x, y] = toScreen(p.x, p.y);
       if (x < -20 || y < -20 || x > W + 20 || y > H + 20) continue;
-      const score = state.query ? state.query.scores.get(p.k) : null;
-      ctx.globalAlpha = state.query && !(score >= state.threshold) ? 0.35 : 1;
+      const below = rel && p.k !== rel.key && !(rel.scores.get(p.k) >= state.threshold);
+      ctx.globalAlpha = below ? 0.3 : 1;
       const colour = colourOf(p);
       ctx.beginPath(); ctx.arc(x, y, R, 0, Math.PI * 2);
       if (p.n > 0) { // read: filled, with a 2px surface ring so overlaps stay distinct
@@ -131,7 +137,7 @@
     }
     ctx.globalAlpha = 1;
     if (state.mode === "topic") drawLabels();
-    if (state.query && state.query.x != null) drawQuery();
+    if (state.related && state.related.key == null && state.related.x != null) drawQuery();
     if (state.drag?.kind === "lasso") drawLasso();
   }
 
@@ -159,8 +165,31 @@
     }
   }
 
+  // Lines from the page (or search) in focus to every page above the threshold — what
+  // the slider changes, live. Closer = stronger line.
+  function anchorXY() {
+    const rel = state.related;
+    if (rel.key != null) { const p = byKey.get(rel.key); return p ? toScreen(p.x, p.y) : null; }
+    return rel.x != null ? toScreen(rel.x, rel.y) : null;
+  }
+  function drawLinks() {
+    const from = anchorXY();
+    if (!from) return;
+    const span = Math.max(1 - state.threshold, 0.01);
+    for (const [k, score] of state.related.scores) {
+      if (score < state.threshold || k === state.related.key) continue;
+      const p = byKey.get(k);
+      if (!p) continue;
+      const [x, y] = toScreen(p.x, p.y);
+      ctx.globalAlpha = 0.2 + 0.6 * Math.min(1, (score - state.threshold) / span);
+      ctx.beginPath(); ctx.moveTo(...from); ctx.lineTo(x, y);
+      ctx.lineWidth = 1; ctx.strokeStyle = palette.fg; ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+  }
+
   function drawQuery() {
-    const [x, y] = toScreen(state.query.x, state.query.y);
+    const [x, y] = toScreen(state.related.x, state.related.y);
     ctx.beginPath();
     ctx.moveTo(x, y - 9); ctx.lineTo(x + 9, y); ctx.lineTo(x, y + 9); ctx.lineTo(x - 9, y); ctx.closePath();
     ctx.fillStyle = palette.fg; ctx.fill();
@@ -214,12 +243,25 @@
   async function showPage(key) {
     state.selected = new Set([key]);
     draw();
-    const response = await fetch(`/ui/meaning/page?key=${encodeURIComponent(key)}`, { credentials: "same-origin" });
-    panel.innerHTML = await response.text();
+    const opts = { credentials: "same-origin" };
+    const [fragment, scores] = await Promise.all([
+      fetch(`/ui/meaning/page?key=${encodeURIComponent(key)}`, opts).then((r) => r.text()),
+      fetch(`/ui/meaning/similar?key=${encodeURIComponent(key)}`, opts).then((r) => r.json()),
+    ]);
+    panel.innerHTML = fragment;
+    setRelated({ key, scores: new Map(Object.entries(scores)) });
+  }
+
+  function setRelated(related) {
+    state.related = related;
+    slider.disabled = !related;
+    applyThreshold();
+    draw();
   }
 
   async function showSelection(keys) {
     state.selected = new Set(keys);
+    setRelated(null);
     draw();
     if (!keys.length) return;
     const body = new URLSearchParams();
@@ -231,21 +273,25 @@
   async function placeQuery(text) {
     const response = await fetch(`/ui/meaning/query?q=${encodeURIComponent(text)}`, { credentials: "same-origin" });
     const result = await response.json();
-    state.query = { x: result.x, y: result.y, scores: new Map(result.hits.map((h) => [h.k, h.score])) };
     panel.innerHTML = result.unavailable ? `<p class="warn">${result.unavailable}</p>` : result.html;
-    applyThreshold();
-    draw();
+    state.selected.clear();
+    setRelated({ x: result.x, y: result.y, scores: new Map(result.hits.map((h) => [h.k, h.score])) });
   }
 
   function applyThreshold() {
-    sliderOut.textContent = state.threshold.toFixed(2);
+    const th = state.threshold.toFixed(2);
+    sliderOut.textContent = th;
+    if (!state.related) { relatedCount.textContent = IDLE_HINT; return; }
+    let related = 0;
+    for (const [k, score] of state.related.scores) if (score >= state.threshold && k !== state.related.key) related += 1;
+    const what = state.related.key != null ? "this page" : "the search";
+    relatedCount.textContent = `${related} page${related === 1 ? "" : "s"} related to ${what} above ${th}`;
     let shown = 0;
     for (const li of panel.querySelectorAll("li[data-score]")) {
       li.hidden = Number(li.dataset.score) < state.threshold;
       if (!li.hidden) shown += 1;
     }
-    const count = panel.querySelector("[data-above]");
-    if (count) count.textContent = `${shown} above ${state.threshold.toFixed(2)} (move the slider to see more or fewer)`;
+    for (const el of panel.querySelectorAll("[data-above]")) el.textContent = `${shown} above ${th}`;
   }
 
   function centreOn(key) {
@@ -281,7 +327,8 @@
       tooltip.textContent = "";
       const title = document.createElement("strong"); title.textContent = hit.t;
       const meta = document.createElement("div");
-      meta.textContent = [hit.s, (hit.g.topic || []).join(", "), hit.n ? `${hit.n} sections` : "title only"].join(" · ");
+      const topics = (hit.g.topic || []).map((id) => topicName.get(id) || id).join(", ");
+      meta.textContent = [hit.s, topics, hit.n ? `${hit.n} sections` : "title only"].join(" · ");
       tooltip.append(title, meta);
       tooltip.style.left = `${Math.min(x + 14, W - 330)}px`; tooltip.style.top = `${y + 14}px`;
     } else tooltip.hidden = true;
@@ -296,7 +343,7 @@
     if (!drag.moved) {
       const [x, y] = local(e);
       const hit = nearest(x, y);
-      if (hit) showPage(hit.k); else { state.selected.clear(); draw(); }
+      if (hit) showPage(hit.k); else clearAll();
     }
   });
   canvas.addEventListener("pointerleave", () => { tooltip.hidden = true; state.hover = null; draw(); });
@@ -329,9 +376,9 @@
   document.getElementById("clear").addEventListener("click", clearAll);
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") clearAll(); });
   function clearAll() {
-    state.query = null; state.selected.clear(); state.drag = null;
+    state.selected.clear(); state.drag = null;
     panel.innerHTML = '<p class="muted">Click a page on the map, draw around a few, or place a search.</p>';
-    draw();
+    setRelated(null);
   }
   // "show" links in the table and panels centre the map on that page
   document.addEventListener("click", (e) => {

@@ -12,20 +12,22 @@
 <body>
   <header class="top">
     <a class="brand" href="/ui">Infocabulator</a>
-    <nav>
-      <a href="/ui">Library</a>
-      <a href="/ui/explore">Explore</a>
-      <a href="/ui/discover">Discover</a>
-      <a href="/ui/meaning">Meaning</a>
-      <a href="/ui/triage">Triage</a>
-      <a href="/ui/plan">Plan</a>
-      <a href="/ui/review">Review</a>
-      <a href="/ui/tags">Tags</a>
-      <a href="/ui/sessions">Sessions</a>
-      <a href="/ui/stash">Stash</a>
-      <a href="/ui/cleanup">Clean-up</a>
-      <a href="/ui/content">Content</a>
-      <a href="/ui/devices">Devices</a>
+    {# the section you're in is marked (aria-current) — item pages belong to Library #}
+    {% macro section(href, label) %}{% set path = request.url.path %}{% set here = (path == '/ui' or path.startswith('/ui/item')) if href == '/ui' else (path == href or path.startswith(href ~ '/')) %}<a href="{{ href }}"{% if here %} aria-current="page"{% endif %}>{{ label }}</a>{% endmacro %}
+    <nav aria-label="Sections">
+      {{ section('/ui', 'Library') }}
+      {{ section('/ui/explore', 'Explore') }}
+      {{ section('/ui/discover', 'Discover') }}
+      {{ section('/ui/meaning', 'Meaning') }}
+      {{ section('/ui/triage', 'Triage') }}
+      {{ section('/ui/plan', 'Plan') }}
+      {{ section('/ui/review', 'Review') }}
+      {{ section('/ui/tags', 'Tags') }}
+      {{ section('/ui/sessions', 'Sessions') }}
+      {{ section('/ui/stash', 'Stash') }}
+      {{ section('/ui/cleanup', 'Clean-up') }}
+      {{ section('/ui/content', 'Content') }}
+      {{ section('/ui/devices', 'Devices') }}
     </nav>
     {% if stats %}
     <p class="stats">

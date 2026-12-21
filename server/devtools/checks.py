@@ -358,6 +358,24 @@ def meaning(server: LiveServer, chrome: Chrome, out: Path) -> Report:
     report.note(f"click → page panel for {key}")
     chrome.capture(out / "meaning-click.png")
 
+    # the slider is live for the clicked page: fewer pages related as the bar rises
+    report.expect(
+        not chrome.evaluate("document.getElementById('threshold').disabled"),
+        "the slider stays disabled with a page in focus",
+    )
+    counts = {}
+    for value in (0.35, 0.75):
+        chrome.evaluate(
+            f"{{ const s = document.getElementById('threshold'); s.value = '{value}';"
+            "s.dispatchEvent(new Event('input')); }"
+        )
+        counts[value] = chrome.evaluate("document.getElementById('related-count').textContent")
+        chrome.capture(out / f"meaning-related-{value:.2f}.png")
+    first = int(counts[0.35].split()[0])
+    last = int(counts[0.75].split()[0])
+    report.note(f"slider 0.35 → {counts[0.35]!r}; 0.75 → {counts[0.75]!r}")
+    report.expect(first > last, "moving the slider did not change what is related")
+
     xs = sorted(p[1] for p in geo["points"])
     ys = sorted(p[2] for p in geo["points"])
     x0, x1 = xs[len(xs) // 4], xs[len(xs) // 2]
@@ -378,8 +396,8 @@ def meaning(server: LiveServer, chrome: Chrome, out: Path) -> Report:
     chrome.capture(out / "meaning-query.png")
 
     chrome.evaluate(
-        "const m = document.getElementById('mode'); m.value = 'tag';"
-        "m.dispatchEvent(new Event('change'));"
+        "{ const m = document.getElementById('mode'); m.value = 'tag';"
+        "m.dispatchEvent(new Event('change')); }"
     )
     chrome.capture(out / "meaning-by-tag.png")
     for path, name in [

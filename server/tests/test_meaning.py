@@ -365,3 +365,50 @@ def test_existing_topics_survive_a_lower_stability_bar(monkeypatch):
     assert set(fresh.tolist()) == {1, -1} and kept == {1: 0.60}  # 0.40 is too weak to appear
     held, kept = t.stable_labels(vectors, t.Params(), existing=lambda c, rows: c == 0)
     assert set(held.tolist()) == {0, 1, -1} and kept == {0: 0.40, 1: 0.60}  # … but not to stay
+
+
+# --- review feedback: current section, a slider that does something ----------------------------
+
+
+@pytest.mark.parametrize(
+    ("path", "section"),
+    [
+        ("/ui", "Library"),
+        ("/ui/meaning/model", "Meaning"),
+        ("/ui/meaning", "Meaning"),
+        ("/ui/tags", "Tags"),
+        ("/ui/explore?by=site", "Explore"),
+    ],
+)
+def test_the_current_section_is_marked(client, seeded_app, path, section):
+    import re
+
+    html = client.get(path).text
+    current = re.findall(r'<a href="[^"]+" aria-current="page">([^<]+)</a>', html)
+    assert current[0] == section  # first marked link is the top navigation
+
+
+def test_item_pages_belong_to_library(client, seeded_app):
+    _, truth = seeded_app
+    html = client.get("/ui/item", params={"key": key(0, truth)}).text
+    assert '<a href="/ui" aria-current="page">Library</a>' in html
+
+
+def test_similarities_drive_the_slider(client, seeded_app):
+    _, truth = seeded_app
+    scores = client.get("/ui/meaning/similar", params={"key": key(0, truth)}).json()
+    assert len(scores) == 29 and key(0, truth) not in scores
+    same = [s for k, s in scores.items() if truth[int(k.rsplit("/", 1)[1])] == truth[0]]
+    other = [s for k, s in scores.items() if truth[int(k.rsplit("/", 1)[1])] != truth[0]]
+    assert min(same) > max(other)  # a threshold between them separates the groups
+    html = client.get("/ui/meaning").text
+    assert 'id="threshold"' in html and "disabled" in html.split('id="threshold"')[1].split(">")[0]
+
+
+def test_table_names_topics_not_ids(client, seeded_app):
+    import re
+
+    html = client.get("/ui/meaning").text
+    table = html.split("pages on the map (table)")[1]
+    assert not re.search(r"<td>t\d+</td>", table)  # stable ids never shown to people
+    assert "rust" in table and "pasta" in table

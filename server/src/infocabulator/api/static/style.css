@@ -25,6 +25,7 @@ a { color: inherit; }
 header.top { display: flex; gap: 1.5rem; align-items: baseline; padding: .8rem 1.5rem; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
 .brand { font-weight: 700; text-decoration: none; }
 nav a { margin-right: 1rem; text-decoration: none; color: var(--accent); }
+nav a[aria-current="page"] { color: var(--fg); font-weight: 600; border-bottom: 2px solid var(--accent); padding-bottom: 2px; }
 .stats { margin: 0 0 0 auto; color: var(--muted); }
 main { padding: 1rem 1.5rem 3rem; max-width: 1400px; }
 .search { display: flex; gap: .5rem; margin-bottom: 1rem; }

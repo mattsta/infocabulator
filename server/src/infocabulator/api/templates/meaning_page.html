@@ -10,10 +10,10 @@
   {% if detail.topics %}<ul class="plain">
     {% for m in detail.topics %}<li><strong>{{ m.name }}</strong> <span class="muted small">{{ 'core member' if m.via == 'core' else 'also fits' }}{% if m.section %} via “{{ m.section }}”{% endif %} · {{ '%.2f'|format(m.score) }}</span></li>{% endfor %}
   </ul>{% else %}<p class="muted small">No clear topic.</p>{% endif %}
-  <h4>Nearest open pages</h4>
+  <h4>Nearest open pages <span class="muted small" data-above></span></h4>
   <ol class="plan">
   {% for n in detail.neighbours %}{% set nh = hits.get(n.key) %}{% if nh %}
-    <li>{{ link(nh) }} <span class="muted small">{{ '%.2f'|format(n.score) }}{% if n.mine %} · “{{ n.mine }}” ↔ “{{ n.theirs }}” {{ '%.2f'|format(n.section_score) }}{% endif %}</span>
+    <li data-score="{{ n.score }}">{{ link(nh) }} <span class="muted small">{{ '%.2f'|format(n.score) }}{% if n.mine %} · “{{ n.mine }}” ↔ “{{ n.theirs }}” {{ '%.2f'|format(n.section_score) }}{% endif %}</span>
       <a class="small" href="/ui/meaning/compare?a={{ key|urlencode }}&b={{ n.key|urlencode }}">compare</a>
       <a class="small" href="#" data-show-key="{{ n.key }}">show</a></li>
   {% endif %}{% endfor %}

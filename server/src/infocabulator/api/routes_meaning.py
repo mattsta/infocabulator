@@ -63,6 +63,7 @@ def meaning_map(request: Request) -> Response:
         "meaning.html",
         tab="map",
         meaning_map=m,
+        topic_names={g.id: g.label for g in m.groups["topic"]},
         data_json=json.dumps(data, ensure_ascii=False).replace("</", "<\\/"),
         coverage=c.meaning.coverage(),
         run=c.store.topics.latest(),
@@ -79,6 +80,13 @@ def meaning_page(request: Request, key: str) -> Response:
     detail = c.meaning.page(key)
     keys = [key, *(n.key for n in detail.neighbours)] if detail else [key]
     return _fragment(request, "meaning_page.html", detail=detail, key=key, hits=_hits(c, keys))
+
+
+@router.get("/similar")
+def meaning_similar(request: Request, key: str) -> Response:
+    if not is_authorized(request):
+        return JSONResponse({"error": "not signed in"}, status_code=401)
+    return JSONResponse(container_of(request).meaning.similarities(key))
 
 
 @router.post("/selection", response_class=HTMLResponse)

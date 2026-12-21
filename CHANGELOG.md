@@ -2,6 +2,17 @@
 
 Versions are shared by the server and the extension. Milestones: `docs/roadmap.md`.
 
+## 0.10.2 — 2026-12-21 · a slider that does something; where you are
+
+- **"Related above" works live** for whatever is in focus — a clicked page or a placed search:
+  lines join it to every page above the threshold, the rest fade, a count reads "14 pages
+  related to this page above 0.50", and the panel's list filters — all while dragging. With
+  nothing in focus the slider is disabled and says what to do (it used to look live and do
+  nothing unless a search was placed).
+- **The current section is marked** in the top navigation (bold, underlined, `aria-current`);
+  item pages count as Library.
+- Fixed: the map tooltip and table showed topic ids ("t2") instead of names.
+
 ## 0.10.1 — 2026-12-21 · a map that stays put
 
 Closing a tab used to reshuffle the whole map and its colours (measured: pages moved 68% of

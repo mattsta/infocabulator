@@ -413,6 +413,17 @@ class MeaningService:
             phrases=tuple(dict.fromkeys(p for v in views for p in v.phrases))[:12],
         )
 
+    def similarities(self, key: str) -> dict[str, float]:
+        """How related every other open page is to ``key`` (overall vectors) — what the
+        map's "related above" slider filters live."""
+        vectors = self._vectors()
+        if key not in vectors.keys:
+            return {}
+        scores = vectors.pooled @ vectors.pooled[vectors.keys.index(key)]
+        return {
+            k: round(float(s), 3) for k, s in zip(vectors.keys, scores, strict=True) if k != key
+        }
+
     def place_query(self, text: str) -> QueryPlacement:
         """Where a meaning search lands among your open pages, and what it matches."""
         text = text.strip()

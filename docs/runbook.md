@@ -130,7 +130,8 @@ kind:video site:youtube.com p:2 sort:-added`. `sort:` takes any column (`added`,
   the old one); colour choices are remembered; topics keep their identity across re-runs. *Map*: colour by topic, tag, site or age
   (click a legend entry to colour it — three at a time); click a dot for its topics and nearest
   pages; Shift-drag around dots to tag, group or stash them; *Search by meaning* drops a ◆
-  among the pages it matches (slider: how related). *Structure*: topics against your tags,
+  among the pages it matches. With a page or search in focus, the *related above* slider draws
+  lines to every page above it, live. *Structure*: topics against your tags,
   sites or when opened; bridges between topics; outliers. *Compare*: two pages side by side.
   *Model*: coverage, re-run topics with other settings, how sure each topic is.
 - **Discover:** structure found for you (open tabs by default; switch to include closed tabs), applied only when you accept it — _Topics by meaning_
