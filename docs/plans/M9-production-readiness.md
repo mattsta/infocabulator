@@ -91,11 +91,11 @@ work to a misclick, tells you when something is wrong, and updates the screen as
 - **Accept:** fake-browser test: reads proceed while idle, pause on activity, stop on errors;
   real Firefox: a lazy tab gets read by the trickle.
 
-#### 9.7 — No history from address churn · `planned`
-- [ ] When a tab's address changes only in query/fragment on the same page path (map apps,
+#### 9.7 — No history from address churn · `done` (2026-12-21)
+- [x] When a tab's address changes only in query/fragment on the same page path (map apps,
       filters), the previous item is forgotten immediately **if** it was untouched, seen only
       in that tab and existed for under 10 minutes
-- [ ] Never for identities where the query *is* the page (YouTube `v=`, playlists)
+- [x] Never for identities where the query *is* the page (YouTube `v=`, playlists)
 - **Accept:** a tab panned through 12 `?bbox=` URLs leaves 1 item; a curated or older item
   stays.
 

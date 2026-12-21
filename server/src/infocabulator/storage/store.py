@@ -51,6 +51,12 @@ class Store:
         self.action_log = ActionLog(db)
         self.active = ActiveItems(db)  # the one definition of "open now"
 
+    def forget_items(self, keys: list[str]) -> None:
+        """Delete items and everything about them (each repository removes what it owns)."""
+        if keys:
+            self.content.forget(keys)
+            self.items.delete(keys)
+
     def forget_history(self, seen_before: datetime, batch: int = 500) -> int:
         """Delete untouched closed items last open before ``seen_before`` (see
         ItemRepository.untouched_history). Returns how many were forgotten."""

@@ -4,9 +4,10 @@ from __future__ import annotations
 
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
+from datetime import timedelta
 
 from ..domain.durations import start_offset
-from ..domain.identity import identify
+from ..domain.identity import identify, same_page_new_query
 from ..domain.models import Agent, Item, ObservedWindow, Placement, TitleSource, WindowRecord
 from ..domain.time import Clock, utcnow
 from ..domain.titles import clean_title, is_meaningful_title
@@ -21,6 +22,7 @@ class SyncReport:
     new_items: int
     updated_items: int
     queued_jobs: int
+    churned: int = 0  # address-churn items forgotten (M9.7)
 
 
 class SessionSync:
@@ -33,6 +35,15 @@ class SessionSync:
         self._store = store
         self._clock = clock
         self._on_jobs_queued = on_jobs_queued
+
+    def _forget_churn(self, before: dict[str, str], placements: list[Placement], now) -> int:
+        """A tab whose address only changed in query/fragment (map panning, filters) leaves
+        its previous address behind as an item; forget it if it was brand new and untouched,
+        so history doesn't fill with every intermediate URL (M9.7)."""
+        candidates = _churned_keys(before, placements)
+        gone = self._store.items.disposable(candidates, now - CHURN_WINDOW)
+        self._store.forget_items(gone)
+        return len(gone)
 
     def apply_snapshot(self, agent: Agent, windows: Sequence[ObservedWindow]) -> SyncReport:
         now = self._clock()
@@ -104,16 +115,32 @@ class SessionSync:
                 placements,
             )
 
+        churned = self._forget_churn(before, placements, now)
         if queued:
             self._on_jobs_queued()
         new_items = sum(1 for key in current if key not in originals)
         return SyncReport(
+            churned=churned,
             windows=len(windows),
             tabs=len(placements),
             new_items=new_items,
             updated_items=len(changed) - new_items,
             queued_jobs=queued,
         )
+
+
+CHURN_WINDOW = timedelta(minutes=10)
+
+
+def _churned_keys(before: dict[str, str], placements: list[Placement]) -> list[str]:
+    """Items a tab moved away from by changing only its address's query/fragment."""
+    now_open = {p.item_key for p in placements}
+    out = []
+    for p in placements:
+        old = before.get(p.tab_uid)
+        if old and old not in now_open and same_page_new_query(old, p.item_key):
+            out.append(old)
+    return list(dict.fromkeys(out))
 
 
 def _session_events(

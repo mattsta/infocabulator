@@ -124,6 +124,23 @@ class ItemRepository:
         )
         return [r[0] for r in rows]
 
+    def disposable(self, keys: list[str], added_after: datetime) -> list[str]:
+        """Of ``keys``: closed items added after ``added_after`` that were never curated
+        (no tags, notes, priority, status change, stash) — safe to forget (M9.7)."""
+        if not keys:
+            return []
+        rows = self._db.query(
+            f"""
+            SELECT i.key FROM items i
+            WHERE i.key IN ({placeholders(len(keys))}) AND NOT {active_sql()}
+              AND i.added_at > ? AND i.status = 'inbox' AND i.priority = 0 AND i.notes = ''
+              AND NOT EXISTS (SELECT 1 FROM item_tags t WHERE t.item_key = i.key)
+              AND NOT EXISTS (SELECT 1 FROM stash_items s WHERE s.item_key = i.key)
+            """,
+            [*keys, dt_to_db(added_after)],
+        )
+        return [r[0] for r in rows]
+
     def delete(self, keys: list[str]) -> None:
         """Delete items; their placements, tags, vectors, captures, events … cascade."""
         if not keys:

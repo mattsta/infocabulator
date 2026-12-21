@@ -110,6 +110,19 @@ def identify(url: str) -> Identity:
     return Identity(key=f"url:{normalized}", kind=ItemKind.PAGE, canonical_url=normalized)
 
 
+def same_page_new_query(old_key: str, new_key: str) -> bool:
+    """True when two item keys are the same web page whose address only changed in its
+    query or fragment (a map's ?bbox=, a filter) — address churn, not a new page (M9.7).
+    Only ordinary pages: for YouTube and playlists the query *is* the identity."""
+    if not (old_key.startswith("url:") and new_key.startswith("url:")) or old_key == new_key:
+        return False
+    try:
+        old, new = urlsplit(old_key[4:]), urlsplit(new_key[4:])
+    except ValueError:
+        return False
+    return (old.scheme, old.netloc, old.path) == (new.scheme, new.netloc, new.path)
+
+
 def site_of(url: str | None) -> str | None:
     """Host without a leading ``www.`` (``None`` for non-http URLs)."""
     if not url:
