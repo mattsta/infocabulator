@@ -56,7 +56,9 @@ def agent(clock: FakeClock, agent_id: str = "agent-1") -> Agent:
 @pytest.fixture
 def container(tmp_path, clock):
     c = Container.build(
-        Settings(data_dir=tmp_path, embed_profile=""),  # never touch a real llama-server
+        Settings(
+            data_dir=tmp_path, embed_profile="", allowed_hosts=("testserver",)
+        ),  # never touch a real llama-server
         store=Store.open(":memory:"),
         resolvers=[],
         clock=clock,

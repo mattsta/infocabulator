@@ -239,17 +239,21 @@ class Firefox:
             url_prefix,
         )
 
-    def in_tab(self, url_prefix: str, script: str) -> Any:
-        """Run content JS in the tab whose URL starts with ``url_prefix``."""
+    def switch_to(self, url_prefix: str) -> None:
+        """Select the tab whose URL starts with ``url_prefix`` and point content scripts,
+        navigation and screenshots at it."""
         self.select_tab(url_prefix)
-        handles = self.m.call("WebDriver:GetWindowHandles")
-        for handle in handles:
+        for handle in self.m.call("WebDriver:GetWindowHandles"):
             self.m.call("WebDriver:SwitchToWindow", handle=handle)
             self.context("content")
-            url = self.m.call("WebDriver:GetCurrentURL")
-            if url.startswith(url_prefix):
-                return self.content(script)
+            if self.m.call("WebDriver:GetCurrentURL").startswith(url_prefix):
+                return
         raise MarionetteError(f"no tab at {url_prefix}")
+
+    def in_tab(self, url_prefix: str, script: str) -> Any:
+        """Run content JS in the tab whose URL starts with ``url_prefix``."""
+        self.switch_to(url_prefix)
+        return self.content(script)
 
 
 UPDATES = Path.home() / "Library/Caches/Mozilla/updates"

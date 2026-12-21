@@ -342,31 +342,36 @@ def background_reading(server: LiveServer, ff: Firefox) -> Report:
 
 def sidebar_in_eva(server: LiveServer, ff: Firefox) -> Report:
     report = Report("firefox: sidebar in eva, theme shared with the dashboard")
-    ff.navigate(ff.extension_url("sidebar/sidebar.html"))
-    theme = "return document.querySelector('.eva-shell').dataset.theme"
-    report.expect(ff.content(theme) == "original", "sidebar didn't start in the default theme")
-    ff.fill("#query", "Risotto")
-    wait_until(
-        lambda: ff.content("return document.querySelectorAll('#results li').length") > 0,
-        15,
-        "search results in the sidebar",
-    )
-    ff.screenshot(ARTIFACTS / "sidebar-original.png")
     client = server.dashboard()
+    hits = client.get("/api/search", params={"q": "is:open"}).json()
+    report.expect(bool(hits), "no open page to search for")
+    word = max(hits[0]["item"]["display_title"].split(), key=len)
+    # its own tab: navigating the selected tab would close a page other checks rely on
+    sidebar = ff.extension_url("sidebar/sidebar.html")
+    ff.open_tab(sidebar, select=True)
+    wait_until(lambda: any(t["url"] == sidebar for t in ff.tabs()), 10, "the sidebar tab")
+    ff.switch_to(sidebar)
+    theme = "return document.querySelector('.eva-shell').dataset.theme"
+    results = "return document.querySelectorAll('#results li').length"
+
+    def search() -> None:
+        wait_until(lambda: ff.content("return !!document.querySelector('#query')"), 10, "sidebar")
+        ff.fill("#query", word)
+        wait_until(lambda: ff.content(results) > 0, 15, f"sidebar results for {word!r}")
+
+    wait_until(
+        lambda: ff.content("return !!document.querySelector('.eva-shell')"), 10, "the sidebar"
+    )
+    report.expect(ff.content(theme) == "original", "sidebar didn't start in the default theme")
+    search()
+    ff.screenshot(ARTIFACTS / "sidebar-original.png")
     client.post("/ui/theme", data={"theme": "modern"})
-    ff.navigate(ff.extension_url("sidebar/sidebar.html"))
-    wait_until(
-        lambda: ff.content(theme) == "modern", 10, "the sidebar to take the dashboard's theme"
-    )
-    ff.fill("#query", "Risotto")
-    wait_until(
-        lambda: ff.content("return document.querySelectorAll('#results li').length") > 0,
-        15,
-        "results again",
-    )
+    ff.navigate(ff.extension_url("sidebar/sidebar.html"))  # this tab is the sidebar's own
+    wait_until(lambda: ff.content(theme) == "modern", 10, "the sidebar to take the theme")
+    search()
     ff.screenshot(ARTIFACTS / "sidebar-modern.png")
     client.post("/ui/theme", data={"theme": "original"})
-    report.note("sidebar searched in eva; switched to Modern when the dashboard did")
+    report.note(f"searched {word!r} in eva; switched to Modern when the dashboard did")
     return report
 
 

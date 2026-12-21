@@ -139,8 +139,8 @@ work to a misclick, tells you when something is wrong, and updates the screen as
 - [x] Budgets in the check (fail when exceeded); fix whatever exceeds them
 - **Accept:** budgets documented in the runbook and enforced by the check.
 
-#### 9.14 — Host check for the local server · `planned`
-- [ ] Reject requests whose Host is not this server's address (defence against DNS
+#### 9.14 — Host check for the local server · `done` (2026-12-21)
+- [x] Reject requests whose Host is not this server's address (defence against DNS
       rebinding even on localhost); configurable allowlist
 - **Accept:** tests for allowed/blocked hosts; extension and dashboard unaffected.
 
@@ -160,6 +160,9 @@ work to a misclick, tells you when something is wrong, and updates the screen as
 
 ## Change log
 
+- 2026-12-21 — 9.14 done; all 14 iterations complete. Gates green: make check, e2e, e2e-real,
+  e2e-firefox (11 checks in real Firefox), e2e-pages, scale. Released as 0.12.0. Next: the
+  user's local verification (service install, a day of real use), then other machines.
 - 2026-12-21 — 9.13: every budget met with a wide margin (largest: topic run 4.3 s of 60 s); no
   fixes needed. The check also asserts each page's content, so a fast empty page can't pass.
 - 2026-12-21 — 9.3–9.10 done (service, doctor, topic refresh, background reading, churn, capture

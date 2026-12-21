@@ -16,6 +16,7 @@ from .. import __version__
 from ..config import Settings
 from ..container import Container
 from . import routes_api, routes_live, routes_meaning, routes_ui, routes_ws
+from .hosts import HostCheck
 
 
 def create_app(
@@ -61,6 +62,7 @@ def create_app(
     app.include_router(routes_ui.router)
     app.include_router(routes_meaning.router)
     app.include_router(routes_live.router)
+    app.add_middleware(HostCheck)
     app.mount("/static", StaticFiles(directory=Path(__file__).parent / "static"), name="static")
 
     @app.get("/", include_in_schema=False)

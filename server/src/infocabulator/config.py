@@ -32,6 +32,8 @@ class Settings:
     # open (0 = keep forever). Only open tabs matter; history must not grow without bound.
     history_days: float = 30.0
     command_ttl_hours: float = 24.0
+    # Host names (besides IPs, localhost and this machine's name) the server answers to (M9.14)
+    allowed_hosts: tuple[str, ...] = ()
 
     @property
     def tls(self) -> bool:
@@ -80,6 +82,9 @@ class Settings:
             stale_agent_hours=float(env.get("INFOCAB_STALE_AGENT_HOURS", 72)),
             history_days=max(0.0, float(env.get("INFOCAB_HISTORY_DAYS", 30))),
             command_ttl_hours=float(env.get("INFOCAB_COMMAND_TTL_HOURS", 24)),
+            allowed_hosts=tuple(
+                h.strip() for h in env.get("INFOCAB_ALLOWED_HOSTS", "").split(",") if h.strip()
+            ),
         )
 
 

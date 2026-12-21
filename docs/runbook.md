@@ -253,6 +253,7 @@ uv run --project server infocab restore <file>   # stop the server first; the cu
 | Silent browser → its windows marked closed  | 72 h                                                       | `INFOCAB_STALE_AGENT_HOURS`                                                     |
 | Untouched closed items forgotten after | 30 days (`0` = keep forever) | `INFOCAB_HISTORY_DAYS` |
 | Queued commands for offline browsers expire | 24 h                                                       | `INFOCAB_COMMAND_TTL_HOURS`                                                     |
+| Host names the server answers to (M9.14) | IP addresses, `localhost`, this machine's name and `.local` | `INFOCAB_ALLOWED_HOSTS=hub.lan,other.name` |
 
 ## 5b. Performance budgets (M9.13)
 
@@ -297,6 +298,7 @@ Run it before a release; a SLOW line fails the run.
 | Symptom                                          | Check                                                                                                                     |
 | ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------- |
 | Server log busy right after start | Normal once: it gives every item a meaning vector (~600 items ≈ 10 s), then logs "embedding: caught up". Silent while idle (`make e2e-real` checks this) |
+| `unknown host` (HTTP 400) | You reached the server by a name it doesn't know (DNS-rebinding defence): use the IP or `localhost`, or add the name to `INFOCAB_ALLOWED_HOSTS` |
 | Sidebar: "Server not reachable"                  | Is `make serve` running? `curl …/api/health`                                                                              |
 | Sidebar: "Token rejected"                        | Re-paste `make token` output in options                                                                                   |
 | Bridge stays `connecting`                        | Server log; port matches options URL                                                                                      |
