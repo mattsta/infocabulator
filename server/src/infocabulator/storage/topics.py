@@ -132,6 +132,13 @@ class TopicRepository:
             topics=topics,
         )
 
+    def run_keys(self, run_id: int) -> set[str]:
+        """Every page a run looked at (members and "no clear topic")."""
+        rows = self._db.query(
+            "SELECT DISTINCT item_key FROM topic_members WHERE run_id = ?", (run_id,)
+        )
+        return {r[0] for r in rows}
+
     def topics_of(self, run_id: int) -> dict[str, list[int]]:
         """Item → every topic it belongs to (core first, then "also fits"); [-1] = none."""
         rows = self._db.query(

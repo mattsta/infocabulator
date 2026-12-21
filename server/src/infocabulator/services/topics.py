@@ -8,12 +8,14 @@ counted as a cluster), and the core is unit-tested on synthetic data.
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import threading
 import warnings
 from collections import Counter
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, replace
+from datetime import datetime, timedelta
 
 import numpy as np
 from sklearn.cluster import HDBSCAN
@@ -29,6 +31,9 @@ log = logging.getLogger(__name__)
 _NUMBA = threading.Lock()  # numba's threading layer must not be entered twice at once
 STABILITY_RUNS = 5
 SUBSAMPLE = 0.8
+REFRESH_OVERLAP = 0.8  # recompute when open pages share less than this with the last run
+REFRESH_EVERY = timedelta(hours=1)  # at most this often
+REFRESH_CHECK_SECONDS = 600
 MIN_STABILITY = 0.5  # clusters that don't reappear in most resamples aren't shown as topics
 # Web furniture and citation clutter (Wikipedia references, DOIs) that names nothing.
 _STOP = list(
@@ -319,6 +324,48 @@ class TopicService:
         self._clock = clock
         self.running = False
         self.last_error: str | None = None
+        self._last_auto: datetime | None = None
+
+    # -- refreshing by itself (M9.5) ---------------------------------------------------------
+    def needs_refresh(self) -> str | None:
+        """Why topics should be found again now, or None. Only when it's worth it: no run
+        yet, the run covered more than open pages, or the open pages drifted from the run's
+        (Jaccard below ``REFRESH_OVERLAP``); and at most every ``REFRESH_EVERY``."""
+        if self._profile is None or self.running:
+            return None
+        now = self._clock()
+        if self._last_auto is not None and now - self._last_auto < REFRESH_EVERY:
+            return None
+        pooled = self._store.vectors.matrix(self._profile, pooled=True)
+        open_now = self._store.active.keys() & set(pooled.keys)
+        if len(open_now) < 6:
+            return None
+        run = self._store.topics.latest()
+        if run is None:
+            return "no topics yet"
+        if run.params.get("scope", "all") != "open":
+            return "the last run covered closed pages too"
+        then = self._store.topics.run_keys(run.id)
+        overlap = len(open_now & then) / len(open_now | then) if open_now | then else 1.0
+        if overlap < REFRESH_OVERLAP:
+            return f"open pages changed ({overlap:.0%} overlap with the last run)"
+        return None
+
+    def refresh_if_needed(self) -> TopicRun | None:
+        reason = self.needs_refresh()
+        if reason is None:
+            return None
+        self._last_auto = self._clock()
+        log.info("topics: finding them again — %s", reason)
+        return self.compute()
+
+    async def run_forever(self) -> None:
+        while True:
+            try:
+                await asyncio.to_thread(self.refresh_if_needed)  # tens of seconds: off-loop
+            except Exception:
+                log.exception("automatic topic refresh failed")
+            await asyncio.sleep(REFRESH_CHECK_SECONDS)
 
     def compute(
         self, params: Params = Params(), scope: set[str] | None = None, scope_name: str = "open"

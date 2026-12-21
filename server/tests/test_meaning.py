@@ -412,3 +412,32 @@ def test_table_names_topics_not_ids(client, seeded_app):
     table = html.split("pages on the map (table)")[1]
     assert not re.search(r"<td>t\d+</td>", table)  # stable ids never shown to people
     assert "rust" in table and "pasta" in table
+
+
+# --- M9.5: topics refresh themselves, only when worth it -----------------------------------
+
+
+def test_topics_refresh_only_when_open_pages_changed_enough(topical, clock):  # noqa: F811
+    topics = TopicService(topical, "fake", clock)
+    assert topics.needs_refresh() == "no topics yet"
+    assert topics.refresh_if_needed() is not None
+    assert topics.needs_refresh() is None  # nothing changed
+
+    clock.advance(hours=2)
+    _open(topical, clock, [i for i in range(30) if i != 3])  # one tab closed: 97% overlap
+    assert topics.needs_refresh() is None
+
+    _open(topical, clock, range(20))  # a third closed
+    reason = topics.needs_refresh()
+    assert reason is not None and "overlap" in reason
+    topics.refresh_if_needed()
+    _open(topical, clock, range(12))
+    assert topics.needs_refresh() is None  # at most hourly
+    clock.advance(hours=1, minutes=1)
+    assert topics.needs_refresh() is not None
+
+
+def test_a_run_over_closed_pages_is_replaced(topical, clock):  # noqa: F811
+    topics = TopicService(topical, "fake", clock)
+    topics.compute(Params(reducer="pca"), topical.active.keys(), scope_name="all")
+    assert "closed pages" in topics.needs_refresh()

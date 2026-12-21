@@ -73,12 +73,12 @@ work to a misclick, tells you when something is wrong, and updates the screen as
 
 ### C · Keep derived data fresh and accurate
 
-#### 9.5 — Topics refresh themselves · `planned`
-- [ ] Recompute in the background when the open set has changed enough (Jaccard of open
+#### 9.5 — Topics refresh themselves · `done` (2026-12-21)
+- [x] Recompute in the background when the open set has changed enough (Jaccard of open
       pages vs the run's pages < 0.8), at most hourly; never on every change
-- [ ] Runs record their scope; Discover/Meaning show "found 2 h ago over 86 open pages"
+- [x] Runs record their scope; Discover/Meaning show "found 2 h ago over 86 open pages"
       prominently and flag a run made over a different scope
-- [ ] Stable ids/labels carry over (already), so refreshes don't reshuffle colours or names
+- [x] Stable ids/labels carry over (already), so refreshes don't reshuffle colours or names
 - **Accept:** closing 30% of tabs triggers one refresh; closing one tab doesn't.
 
 #### 9.6 — Read unloaded tabs gradually · `planned`

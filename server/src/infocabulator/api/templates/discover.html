@@ -70,7 +70,7 @@
   <section class="panel span-12">
     <div class="panel-head">
       <h2>Topics by meaning
-        <span class="muted">{% if run %}found {{ run.created_at|ago_text }} over {{ scopes.get(run.params.get('scope', 'all'), 'everything')|lower }} · {{ run.items }} items · {{ run.topics|length }} topics · {{ run.noise }} without a clear topic{% else %}not computed yet{% endif %} · {{ found.scope_size }} items in scope</span></h2>
+        <span class="muted">{% if run %}found {{ run.created_at|ago_text }} over {{ scopes.get(run.params.get('scope', 'all'), 'everything')|lower }} · {{ run.items }} items · {{ run.topics|length }} topics · {{ run.noise }} without a clear topic{% else %}not computed yet{% endif %} · {{ found.scope_size }} items in scope · refreshes by itself when your open tabs change</span></h2>
       <form class="cluster" method="post" action="/ui/discover/topics">
         <input type="hidden" name="scope" value="{{ found.scope }}">
         {% if topics_error %}<span class="warn small">{{ topics_error }}</span>{% endif %}
