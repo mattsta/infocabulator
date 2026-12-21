@@ -32,7 +32,7 @@ e2e:  ## real server + simulated browser: every page and endpoint answers (offli
 	cd server && uv run python -m devtools sweep
 
 e2e-real:  ## real pages (headless Chrome) + real model: meaning search, topics, screenshots
-	cd server && uv run python -m devtools sweep real-pages idle screenshots
+	cd server && uv run python -m devtools sweep real-pages idle live screenshots
 
 e2e-pages:  ## every dashboard page, full length, in all six eva-ui themes (screenshots)
 	cd server && uv run python -m devtools pages

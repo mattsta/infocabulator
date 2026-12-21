@@ -23,6 +23,17 @@ if TYPE_CHECKING:
     from ..services.journal import ActionJournal
 
 LOOSE = "Loose tabs"
+
+
+def _really_closed(
+    placements: list[Placement], by_agent: dict[str, list[str]], outcomes: list[Outcome]
+) -> list[Placement]:
+    """Only tabs whose close was done or queued — the journal must not reopen tabs that
+    never closed (a browser that didn't answer)."""
+    done = {a for a, o in zip(by_agent, outcomes, strict=True) if o.ok or o.queued}
+    return [p for p in placements if p.agent_id in done]
+
+
 _EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
 
 
@@ -129,10 +140,11 @@ class Declutter:
         stashed = added or len(placements)  # re-stashing already-stashed items still counts
         action_id = None
         if record:
+            really_closed = placements if close and closed and (closed.ok or closed.queued) else []
             action_id = self._record(
                 "stash",
                 f"Stashed {stashed} tab{'' if stashed == 1 else 's'} in “{name}”",
-                closed=placements if close else (),
+                closed=really_closed,
                 stash_id=stash_id,
                 stashed_keys=[p.item_key for p in placements],
             )
@@ -232,6 +244,7 @@ class Declutter:
         outcomes = [
             await self._actions.close_tabs(agent_id, uids) for agent_id, uids in by_agent.items()
         ]
+        closing = _really_closed(closing, by_agent, outcomes)
         n = len(closing)
         self._record(
             "close-duplicates", f"Closed {n} duplicate tab{'' if n == 1 else 's'}", closed=closing
@@ -255,6 +268,7 @@ class Declutter:
                     by_agent.setdefault(v.placement.agent_id, []).append(v.placement.tab_uid)
                     closing.append(v.placement)
         outcomes = [await self._actions.close_tabs(a, uids) for a, uids in by_agent.items()]
+        closing = _really_closed(closing, by_agent, outcomes)
         self._record("keep-one", f"Kept one copy, closed {len(closing)}", closed=closing)
         return len(closing), outcomes
 

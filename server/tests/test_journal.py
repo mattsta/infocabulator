@@ -99,3 +99,24 @@ def test_undo_over_http_and_activity_page(client, container):
     action_id = container.journal.recent()[0].id
     done = client.post("/ui/undo", data={"id": action_id, "back": "/ui/cleanup"})
     assert "Undid" in done.text or "Couldn" in done.text  # no browser connected in tests
+
+
+def test_tabs_that_did_not_close_are_not_journaled(store, clock):
+    """Regression: a browser that didn't answer left a journal entry that would reopen a
+    tab that was never closed."""
+    from infocabulator.bridge.hub import Outcome
+
+    class SilentHub(FakeHub):
+        async def request(self, agent_id, command, timeout=5.0):
+            self.sent.append((agent_id, command))
+            return Outcome(delivered=True, ok=False, error="browser did not answer in time")
+
+    SessionSync(store, clock).apply_snapshot(
+        Agent("laptop", clock()),
+        [window("w", ObservedTab("a", 0, DOC, "D"), ObservedTab("b", 1, DOC, "D"))],
+    )
+    hub = SilentHub()
+    actions = BrowserActions(store, hub, clock)
+    declutter = Declutter(store, actions, clock, ActionJournal(store, actions, clock))
+    closed, _ = run(declutter.close_duplicates())
+    assert closed == 0 and declutter.last_action is None

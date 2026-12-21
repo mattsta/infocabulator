@@ -3,7 +3,7 @@
 {% block title %}Content · Infocabulator{% endblock %}
 {% block content %}
 {% set running = readers|selectattr('job')|map(attribute='job')|rejectattr('finished')|list %}
-{% if running %}<meta http-equiv="refresh" content="3">{% endif %}
+{% if running %}<noscript><meta http-equiv="refresh" content="3"></noscript>{% endif %}
 {{ page_head('Content', kicker='Page reading', desc='Every page you open is read and processed in memory. The retention level decides what is kept afterwards; raw page HTML never is.') }}
 <div class="grid">
   <section class="panel span-12" aria-label="Captured">
@@ -36,8 +36,8 @@
       </div>
       {% if r.job and not r.job.finished %}
         <div class="cluster" style="flex: 1 1 260px">
-          <eva-progress label="Reading" value="{{ ((r.job.done / r.job.total * 100) if r.job.total else 0)|round|int }}" show-value style="flex: 1"></eva-progress>
-          <span class="meta">{{ r.job.done }} / {{ r.job.total }}{% if r.job.failed %} · {{ r.job.failed }} failed{% endif %}</span>
+          <eva-progress label="Reading" value="{{ ((r.job.done / r.job.total * 100) if r.job.total else 0)|round|int }}" show-value style="flex: 1" data-reading-agent="{{ r.agent.agent_id }}"></eva-progress>
+          <span class="meta" data-reading-text="{{ r.agent.agent_id }}">{{ r.job.done }} / {{ r.job.total }}{% if r.job.failed %} · {{ r.job.failed }} failed{% endif %}</span>
           <button class="eva-btn" data-variant="emergency" data-size="sm" type="submit" name="cancel" value="1">Stop</button>
         </div>
       {% elif r.unread %}

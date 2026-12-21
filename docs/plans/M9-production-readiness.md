@@ -107,15 +107,15 @@ work to a misclick, tells you when something is wrong, and updates the screen as
 
 ### D · Live, quick to use
 
-#### 9.9 — Live dashboard · `planned`
-- [ ] Server-sent events (`/ui/events`): status (open/tabs/history/browsers/jobs), reader
+#### 9.9 — Live dashboard · `done` (2026-12-21)
+- [x] Server-sent events (`/ui/events`): status (open/tabs/history/browsers/jobs), reader
       progress, topic runs finished, action results
-- [ ] Status strip, Content progress (replaces page refresh), Discover/Meaning "new topics
+- [x] Status strip, Content progress (replaces page refresh), Discover/Meaning "new topics
       available" update without reloading; reconnects by itself
 - **Accept:** a snapshot from a simulated browser updates an open page's counts within 2 s.
 
-#### 9.10 — Toasts with Undo · `planned`
-- [ ] Action results as eva toasts (top layer, inside the shell) with an Undo button when the
+#### 9.10 — Toasts with Undo · `done` (2026-12-21)
+- [x] Action results as eva toasts (top layer, inside the shell) with an Undo button when the
       action is undoable; banners remain as a no-JS fallback
 - **Accept:** real input: keep-one → toast → Undo → tab back.
 
@@ -160,6 +160,9 @@ work to a misclick, tells you when something is wrong, and updates the screen as
 
 ## Change log
 
+- 2026-12-21 — 9.3–9.10 done (service, doctor, topic refresh, background reading, churn, capture
+  health, live dashboard, toasts). Found and fixed: a close the browser never confirmed was
+  journaled (Undo would have duplicated the tab).
 - 2026-12-21 — 9.1 backups, 9.2 undo done. `devtools` refuses to launch Firefox while an update is staged (its updater asks for a password).
 
 - 2026-12-21 — Plan created from the pre-production review; islands-first and dev-loaded

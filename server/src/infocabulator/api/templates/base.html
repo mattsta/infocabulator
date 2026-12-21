@@ -12,6 +12,8 @@
   <script src="/static/keys.js" defer></script>
   <script src="/static/live.js" defer></script>
   <script src="/static/open.js" defer></script>
+  <script type="module" src="/static/notify.js"></script>
+  {% if stats %}<script type="module" src="/static/live-events.js"></script>{% endif %}
 </head>
 <body class="eva-page">
 <div class="eva-shell app" data-theme="{{ theme }}">
@@ -41,11 +43,10 @@
     <div class="app-statusbar-inner">
         {% if stats %}
         <div class="app-status" aria-label="Status">
-          <span title="items open now · open tabs">{{ stats.items }} open · {{ stats.open_tabs }} tabs</span>
-          {% if stats.history %}<a href="/ui?q=is:closed" title="Closed items you never curated are forgotten after {{ history_days|int }} days">{{ stats.history }} history</a>{% endif %}
-          {% if stats.pending_jobs %}<span class="eva-badge" data-variant="amber">{{ stats.pending_jobs }} resolving</span>{% endif %}
-          {% if connected %}<span class="eva-badge" data-variant="mint">{{ connected|length }} browser{{ '' if connected|length == 1 else 's' }}</span>
-          {% else %}<span class="eva-badge" data-variant="emergency">no browser</span>{% endif %}
+          <span title="items open now · open tabs"><span data-live-stat="open">{{ stats.items }}</span> open · <span data-live-stat="tabs">{{ stats.open_tabs }}</span> tabs</span>
+          <a href="/ui?q=is:closed" title="Closed items you never curated are forgotten after {{ history_days|int }} days"><span data-live-stat="history">{{ stats.history }}</span> history</a>
+          <span class="eva-badge" data-variant="amber" data-live-if="jobs" {{ 'hidden' if not stats.pending_jobs }}><span data-live-count="jobs" data-one="resolving" data-many="resolving">{{ stats.pending_jobs }} resolving</span></span>
+          <span class="eva-badge" data-variant="mint" data-live-if="browsers" {{ 'hidden' if not connected }}><span data-live-count="browsers" data-one="browser" data-many="browsers">{{ connected|length }} browser{{ '' if connected|length == 1 else 's' }}</span></span>
         </div>
         {% endif %}
         <div class="cluster">
@@ -66,7 +67,7 @@
     </nav>
     {% endif %}
     {% if msg %}
-    <div class="eva-alert flash" data-variant="nominal" role="status">
+    <div class="eva-alert flash" data-variant="nominal" role="status" data-msg="{{ msg }}">
       <div class="eva-alert-rail" aria-hidden="true"></div>
       <div class="eva-alert-body split">
         <p class="eva-alert-desc">{{ msg }}</p>

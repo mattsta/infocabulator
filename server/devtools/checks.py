@@ -487,7 +487,34 @@ def pages(
     return report
 
 
+def live(server: LiveServer, chrome: Chrome, out: Path) -> Report:
+    """With a dashboard page open, a tab opened in the browser updates the header without a
+    reload; an action's result becomes a toast with Undo (M9.9, M9.10)."""
+    report = Report("live")
+    chrome.open(server.login_url("/ui/content"), settle=1.5)
+    count = "document.querySelector('[data-live-stat=open]').textContent"
+    before = int(chrome.evaluate(count))
+    with server.browser() as browser:
+        browser.snapshot([{"url": "https://example.org/live-check"}])
+        wait_until(lambda: int(chrome.evaluate(count)) != before, 15, "the header to update live")
+    report.note(f"header updated live: {before} → {chrome.evaluate(count)} open (no reload)")
+    with server.browser(answer=True) as browser:
+        browser.snapshot([{"url": "https://example.org/dup"}, {"url": "https://example.org/dup"}])
+        time.sleep(0.5)
+        chrome.open(server.url + "/ui/cleanup", settle=1.0)
+        chrome.evaluate(
+            "document.querySelector('form[action=\"/ui/duplicates/close\"]').requestSubmit()"
+        )
+        toast = "document.querySelector('.eva-toast')?.textContent || ''"
+        wait_until(lambda: "Undo" in chrome.evaluate(toast), 15, "a toast with Undo")
+        report.note(f"toast: {' '.join(chrome.evaluate(toast).split())[:80]}")
+        chrome.capture(out / "live-toast.png")
+    report.expect(not server.errors.records, f"server logged errors: {server.errors.records}")
+    return report
+
+
 CHECKS: dict[str, Callable[..., Report]] = {
+    "live": live,
     "pages": pages,
     "meaning": meaning,
     "discover": discover,

@@ -144,6 +144,8 @@ kind:video site:youtube.com p:2 sort:-added`. `sort:` takes any column (`added`,
   Search finds words inside pages (`full`) and anything by **meaning** at every level
   except `skip`; each hit says why it matched. `mode:exact` / `mode:meaning` narrow it.
   Bulk actions (stash/unload/gather) only ever use exact matches.
+- **Live:** open dashboard pages update by themselves (header counts, reading progress, “new
+  topics found”); results of actions appear as toasts — with **Undo** where it applies.
 - **Undo:** stashing, closing duplicates, keep-one-copy, closing a tab, tagging in bulk and
   deciding suggestions can be undone — the Undo button beside the result (or `u`), or
   *Activity* (last 24 h). Closed tabs come back where they were, unloaded.

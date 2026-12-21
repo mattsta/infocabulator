@@ -74,7 +74,7 @@ def test_counts_are_active_with_history_as_a_number(client, seeded):
     status = client.get("/api/status", headers=auth(seeded)).json()
     assert status["items"] == 1 and status["history"] == 1
     header = client.get("/ui").text.split('class="app-status"')[1].split("</div>")[0]
-    assert "1 open" in header and "1 history" in header
+    assert 'data-live-stat="open">1<' in header and 'data-live-stat="history">1<' in header
     assert seeded.store.content.stats() == {"full": 1}
 
 

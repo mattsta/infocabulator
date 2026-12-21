@@ -99,8 +99,13 @@ class LiveServer:
     def login_url(self, path: str) -> str:
         return f"{self.url}/ui/login?{httpx.QueryParams(token=self.token, next=path)}"
 
-    def browser(self, **hello: Any) -> SimBrowser:
-        return SimBrowser.connect(self, **hello)
+    def browser(self, *, answer: bool = False, **hello: Any) -> SimBrowser:
+        """A simulated browser; ``answer=True`` makes it reply "done" to every command,
+        like a real browser that did what it was asked."""
+        browser = SimBrowser.connect(self, **hello)
+        if answer:
+            browser.answer_commands()
+        return browser
 
     def settle(self, captures: int, timeout: float = 180) -> None:
         """Wait until ``captures`` pages are extracted, embedded and stored."""
@@ -190,6 +195,22 @@ class SimBrowser:
         )
         ws.recv(timeout=10)
         return cls(server, ws)
+
+    def answer_commands(self) -> None:
+        """Reply ok to every command, from a background thread (until close)."""
+
+        def loop() -> None:
+            while True:
+                try:
+                    message = json.loads(self.ws.recv())
+                except Exception:  # closed
+                    return
+                if message.get("type") == "command":
+                    self.send(
+                        {"type": "command_result", "command_id": message["command_id"], "ok": True}
+                    )
+
+        threading.Thread(target=loop, name="sim-browser-answers", daemon=True).start()
 
     def send(self, message: dict[str, Any]) -> None:
         self.ws.send(json.dumps(message))

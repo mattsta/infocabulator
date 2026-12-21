@@ -3,6 +3,7 @@
 sweep         every page and endpoint answers (offline, fast) — `make e2e`
 real-pages    real pages + real model: meaning search and topics — `make e2e-real`
 screenshots   PNGs of the main pages into --out — part of `make e2e-real`
+live          header updates without reload; results as toasts with Undo
 pages         every page, full length, in each theme (--themes); script errors fail
 meaning       drive the Meaning map (click, lasso, search) with real input; screenshots
 discover      Discover on a library: scopes, every member listed, screenshots
@@ -51,7 +52,9 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.WARNING, format="%(levelname)s %(name)s: %(message)s")
 
-    needs_chrome = {"real-pages", "screenshots", "discover", "meaning", "pages"} & set(args.checks)
+    needs_chrome = {"real-pages", "screenshots", "discover", "meaning", "pages", "live"} & set(
+        args.checks
+    )
     failed = []
     with contextlib.ExitStack() as stack:
         models = bool(
@@ -73,6 +76,8 @@ def main(argv: list[str] | None = None) -> int:
                         checks.sweep(server)
                     case "real-pages":
                         checks.real_pages(server, chrome)
+                    case "live":
+                        checks.live(server, chrome, args.out.resolve())
                     case "pages":
                         themes = tuple(t for t in args.themes.split(",") if t) or checks.THEMES
                         checks.pages(server, chrome, args.out.resolve(), themes)
