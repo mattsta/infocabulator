@@ -6,7 +6,7 @@
 <header class="page-head">
   <div class="stack" style="gap: var(--space-2)">
     <div class="page-kicker">{{ item.kind }} · {{ item.status }}{% if item.priority %} · p{{ item.priority }}{% endif %}</div>
-    <h1 class="page-title" style="text-transform: none; letter-spacing: 0.02em"><a href="{{ item.resume_url|href }}" target="_blank" rel="noopener noreferrer" {{ open_attrs(item.key) }}>{{ item.display_title }}</a></h1>
+    <h1 class="page-title text-title"><a href="{{ item.resume_url|href }}" target="_blank" rel="noopener noreferrer" {{ open_attrs(item.key) }}>{{ item.display_title }}</a></h1>
     <div class="meta">{{ meta_line }}</div>
     <div class="cluster">{% include "_where.html" %}</div>
   </div>

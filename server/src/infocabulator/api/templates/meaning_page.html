@@ -5,7 +5,7 @@
 {% else %}
   <div class="stack">
     <div class="page-kicker">Page</div>
-    <h3 style="text-transform: none; letter-spacing: 0.02em; font-size: 16px">{{ link(h) }}</h3>
+    <h3 class="text-title">{{ link(h) }}</h3>
     <div class="meta">{{ h.item.channel or (h.item.url|site) }}{% for t in h.item.tags %} · #{{ t }}{% endfor %} · {{ detail.sections|length or 'no' }} section{{ '' if detail.sections|length == 1 else 's' }} read</div>
   </div>
   <div class="stack panel-rule">

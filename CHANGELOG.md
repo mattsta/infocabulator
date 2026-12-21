@@ -2,6 +2,13 @@
 
 Versions are shared by the server and the extension. Milestones: `docs/roadmap.md`.
 
+## 0.11.1 — 2026-12-21 · readable text
+
+- Everything you read — page titles, lists, tables, descriptions, panels — uses the system's
+  standard UI font (SF Pro on macOS, Segoe UI on Windows; Geist in Modern and Mono) at
+  14px. eva's condensed face stays for small uppercase labels, buttons and navigation.
+- Item titles are plain until hovered (no permanent underline).
+
 ## 0.11.0 — 2026-12-21 · eva-ui and a real layout system
 
 - **The dashboard is rebuilt on eva-ui**, the project's UI kit (vendored privately, ADR-0015):

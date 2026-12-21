@@ -25,7 +25,7 @@
 {% if comparison %}{% set ha, hb = hits.get(a), hits.get(b) %}
   <section class="panel span-12">
     <div class="panel-head">
-      <h2 style="text-transform: none; letter-spacing: 0.02em">{{ link(ha) }} <span class="muted">and</span> {{ link(hb) }}</h2>
+      <h2 class="text-title" style="font-size: 18px">{{ link(ha) }} <span class="muted">and</span> {{ link(hb) }}</h2>
     </div>
     <div class="tiles">
       <eva-stat-tile label="Overall similarity" value="{{ '%.2f'|format(comparison.overall) }}" caption="1 = same meaning, ~0 = unrelated"></eva-stat-tile>

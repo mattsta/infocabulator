@@ -17,7 +17,11 @@ html { color-scheme: dark; }
   --gutter: var(--space-4);
   --page-max: 1680px;
   --topbar-h: 56px;
-  --read: var(--eva-font-wide), system-ui, sans-serif; /* body copy that is read, not scanned */
+  /* Text that is read (titles, lists, tables, descriptions): the system's standard UI face
+     (SF Pro on macOS, Segoe UI on Windows). eva's condensed telop face stays for small
+     uppercase labels, buttons and navigation only — it is tiring to read at length. */
+  --read: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, Roboto, "Helvetica Neue", Arial, sans-serif;
+  font-family: var(--read);
   /* Meaning map: 3 focus slots validated all-pairs on every coloured theme's surface
      (dataviz validator, 2026-12-21); each slot also has its own shape. */
   --map-1: #e76624; --map-2: #338ced; --map-3: #00a888;
@@ -248,3 +252,20 @@ eva-stat-tile { min-width: 0; }
 .app:is([data-theme="episode-bw"], [data-theme="mono"]) { --map-ramp-0: #4a4a4a; --map-ramp-1: #6f6f6f; --map-ramp-2: #949494; --map-ramp-3: #bdbdbd; --map-ramp-4: #ececec; }
 .legend .swatch[data-shape="1"] { border-radius: 0; }
 .legend .swatch[data-shape="-1"] { border-radius: 50%; transform: scale(0.8); }
+
+
+/* READABLE TEXT ------------------------------------------------------------------------
+   Modern and Mono read in Geist (already a standard sans); every theme reads lists, tables
+   and titles in --read at a comfortable size. Titles are plain until hovered. */
+.app:is([data-theme="modern"], [data-theme="mono"]) { --read: var(--eva-font-geist), system-ui, sans-serif; }
+.plan > li, .list > li, ul.plain > li, .leaf li { font: 400 14px/1.45 var(--read); letter-spacing: 0; }
+.plan > li > a:first-child, .leaf li > a:first-child, .items td.title > a:first-child,
+.suggestion summary, .app .text-title a { font-weight: 500; color: var(--eva-ink); text-decoration: none; }
+.plan > li > a:first-child:hover, .leaf li > a:first-child:hover, .items td.title > a:first-child:hover,
+.app .text-title a:hover { color: var(--eva-accent); text-decoration: underline; }
+.app .eva-table td:not(.num, .eva-td-mono) { font-family: var(--read); font-size: 13.5px; letter-spacing: 0; }
+.items td.title { font-size: 14px; }
+.text-title, .page-title.text-title { font: 600 24px/1.25 var(--read); letter-spacing: 0; text-transform: none; }
+.panel h3.text-title { font: 600 16px/1.3 var(--read); letter-spacing: 0; text-transform: none; color: var(--eva-ink); }
+.map-tooltip, .prose, .page-desc, .empty { font-family: var(--read); }
+.meta { letter-spacing: 0; }

@@ -30,6 +30,10 @@ six themes — was designed for exactly this kind of control-room interface.
 6. **Map colours per theme**: three slots validated all-pairs on each coloured theme's
    surface; grayscale themes use three grays; every slot also has its own shape.
 
+7. **Reading text uses a standard face** (user, 2026-12-21: the condensed face "is too
+   compressed and squishy"): `--read` is the system UI font (Geist in Modern/Mono) for
+   titles, lists, tables and descriptions; eva's telop face only for labels, buttons, nav.
+
 ## Consequences
 
 - One page anatomy and grid for every page; pages differ in content, not in structure.
