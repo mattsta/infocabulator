@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% block title %}Meaning · Infocabulator{% endblock %}
+{% from "_meaning_item.html" import link %}
+{% block content %}
+{% include "_meaning_nav.html" %}
+{% if not enabled %}
+  <p class="warn">Meaning is off: no embedding model is configured (see the runbook, “Embedding model”).</p>
+{% else %}
+<p class="muted small">
+  {{ meaning_map.points|length }} of {{ coverage.open_pages }} open pages on the map
+  {% if coverage.waiting %}· {{ coverage.waiting }} still waiting for a vector{% endif %}
+  · {{ coverage.with_sections }} read (have sections){% if coverage.with_sections < meaning_map.points|length %} — <a href="/ui/content">Read now</a> adds sections, which find neighbours and topics inside pages{% endif %}
+  · topics {% if run %}found {{ run.created_at|ago_text }}{% else %}not found yet — <a href="/ui/discover">Find topics</a>{% endif %}
+</p>
+
+<div class="meaning">
+  <div class="meaning-main">
+    <div class="row meaning-controls">
+      <label>Colour by
+        <select id="mode">
+          <option value="topic">topic (derived)</option>
+          <option value="tag">tag (yours)</option>
+          <option value="site">site</option>
+          <option value="age">age</option>
+        </select>
+      </label>
+      <form id="query-form" class="row">
+        <input id="query" name="q" placeholder="Search by meaning" size="28" autocomplete="off">
+        <button type="submit">Place</button>
+        <label class="small">related above <output id="threshold-out">0.50</output>
+          <input id="threshold" type="range" min="0.30" max="0.90" step="0.01" value="0.50"></label>
+        <button type="button" id="clear">Clear</button>
+      </form>
+    </div>
+    <div class="map-wrap">
+      <canvas id="map" aria-label="Map of open pages by meaning" role="img"></canvas>
+      <div id="tooltip" class="map-tooltip" hidden></div>
+    </div>
+    <p class="muted small">Drag to pan · scroll to zoom · click a page · <strong>Shift-drag</strong> to draw around pages and act on them · Esc clears.
+      Filled dots have been read (sections); rings are title-only. A second ring marks a page in more than one topic.</p>
+    <div id="legend" class="legend" aria-label="Legend: click a group to colour it (up to 3)"></div>
+  </div>
+  <aside id="panel" class="meaning-panel">
+    <p class="muted">Click a page on the map, draw around a few, or place a search.</p>
+  </aside>
+</div>
+
+<details class="panel">
+  <summary>All {{ meaning_map.points|length }} pages on the map (table)</summary>
+  <table class="items">
+    <thead><tr><th>Page</th><th>Site</th><th>Topics</th><th>Tags</th><th>Read</th></tr></thead>
+    <tbody>
+    {% for p in meaning_map.points %}{% set h = hits.get(p.key) %}
+      <tr><td>{% if h %}{{ link(h) }}{% else %}{{ p.title }}{% endif %} <a class="small" href="#" data-show-key="{{ p.key }}">show</a></td>
+        <td>{{ p.site }}</td><td>{{ p.groups['topic']|join(', ') }}</td><td>{{ p.groups['tag']|join(', ') }}</td>
+        <td>{{ p.sections or '—' }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</details>
+<script id="meaning-data" type="application/json">{{ data_json|safe }}</script>
+<script src="/static/meaning.js" defer></script>
+{% endif %}
+{% endblock %}

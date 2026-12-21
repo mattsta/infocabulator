@@ -8,11 +8,13 @@
 
 from __future__ import annotations
 
+import json
 import logging
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
+from urllib.parse import urlencode
 
 from .chrome import Chrome
 from .harness import LiveServer, wait_until
@@ -52,6 +54,12 @@ DASHBOARD_PAGES = [
     "/ui/cleanup",
     "/ui/content",
     "/ui/devices",
+    "/ui/meaning",
+    "/ui/meaning/structure",
+    "/ui/meaning/structure?by=site",
+    "/ui/meaning/structure?by=age",
+    "/ui/meaning/compare",
+    "/ui/meaning/model",
 ]
 API_ENDPOINTS = [
     "/api/health",
@@ -306,7 +314,102 @@ def discover(server: LiveServer, chrome: Chrome, out: Path) -> Report:
     return report
 
 
+MAP_GEOMETRY = """
+(() => {
+  const data = JSON.parse(document.getElementById('meaning-data').textContent);
+  const r = document.getElementById('map').getBoundingClientRect();
+  return {left: r.left, top: r.top, width: r.width, height: r.height,
+          points: data.points.map(p => [p.k, p.x, p.y])};
+})()
+"""
+
+
+def meaning(server: LiveServer, chrome: Chrome, out: Path) -> Report:
+    """Drive the Meaning map with real mouse input; screenshot every state and screen."""
+    report = Report("meaning")
+    container = server.container
+    report.expect(container.embedder is not None, "needs the embedding model")
+    wait_until(
+        lambda: not container.store.vectors.missing_items(container.embedder.profile_name, 1),
+        600,
+        "the catch-up to finish",
+    )
+    container.topics.compute()
+    chrome.call(
+        "Emulation.setDeviceMetricsOverride",
+        width=1400,
+        height=1000,
+        deviceScaleFactor=1,
+        mobile=False,
+    )
+    chrome.open(server.login_url("/ui/meaning"), settle=2.5)
+    geo = chrome.evaluate(MAP_GEOMETRY)
+    report.expect(bool(geo and geo["points"]), "the map has no points")
+    report.note(f"map: {len(geo['points'])} open pages")
+    chrome.capture(out / "meaning-map.png")
+
+    def at(x: float, y: float) -> tuple[float, float]:
+        return geo["left"] + x * geo["width"], geo["top"] + y * geo["height"]
+
+    panel = "document.getElementById('panel').innerText"
+    key, x, y = geo["points"][0]
+    chrome.click_at(*at(x, y))
+    wait_until(lambda: "Nearest open pages" in (chrome.evaluate(panel) or ""), 15, "the page panel")
+    report.note(f"click → page panel for {key}")
+    chrome.capture(out / "meaning-click.png")
+
+    xs = sorted(p[1] for p in geo["points"])
+    ys = sorted(p[2] for p in geo["points"])
+    x0, x1 = xs[len(xs) // 4], xs[len(xs) // 2]
+    y0, y1 = ys[len(ys) // 4], ys[len(ys) // 2]
+    box = [at(x0, y0), at(x1, y0), at(x1, y1), at(x0, y1), at(x0, y0)]
+    chrome.drag(box, shift=True)
+    wait_until(lambda: "selected" in (chrome.evaluate(panel) or ""), 15, "the selection panel")
+    report.note(f"lasso → {chrome.evaluate(panel).splitlines()[0]}")
+    chrome.capture(out / "meaning-lasso.png")
+
+    title = container.store.items.get(key).display_title
+    chrome.evaluate(
+        f"document.getElementById('query').value = {json.dumps(title[:60])};"
+        "document.getElementById('query-form').requestSubmit();"
+    )
+    wait_until(lambda: "related open pages" in (chrome.evaluate(panel) or ""), 30, "query hits")
+    report.note(f"query {title[:40]!r} → {chrome.evaluate(panel).splitlines()[1][:70]}")
+    chrome.capture(out / "meaning-query.png")
+
+    chrome.evaluate(
+        "const m = document.getElementById('mode'); m.value = 'tag';"
+        "m.dispatchEvent(new Event('change'));"
+    )
+    chrome.capture(out / "meaning-by-tag.png")
+    for path, name in [
+        ("/ui/meaning/structure", "structure"),
+        ("/ui/meaning/structure?by=age", "structure-age"),
+        ("/ui/meaning/model", "model"),
+    ]:
+        chrome.screenshot(server.url + path, out / f"meaning-{name}.png", width=1400, height=2000)
+    neighbour = container.meaning.page(key).neighbours[0].key
+    query = urlencode({"a": key, "b": neighbour})
+    chrome.screenshot(
+        f"{server.url}/ui/meaning/compare?{query}",
+        out / "meaning-compare.png",
+        width=1400,
+        height=1600,
+    )
+    chrome.call(
+        "Emulation.setEmulatedMedia", features=[{"name": "prefers-color-scheme", "value": "light"}]
+    )
+    chrome.screenshot(
+        server.url + "/ui/meaning", out / "meaning-map-light.png", width=1400, height=1000
+    )
+    chrome.call("Emulation.setEmulatedMedia", features=[])
+    report.note(f"screenshots in {out}")
+    report.expect(not server.errors.records, f"server logged errors: {server.errors.records}")
+    return report
+
+
 CHECKS: dict[str, Callable[..., Report]] = {
+    "meaning": meaning,
     "discover": discover,
     "idle": idle,
     "sweep": sweep,

@@ -64,6 +64,14 @@ TITLE_WEIGHT = 2.0  # a title is the author saying what the page is about
 
 
 @dataclass(frozen=True, slots=True)
+class TopicDiagnostic:
+    cluster: int
+    name: str
+    bar: float  # best-section similarity a page needs to "also fit"
+    near_misses: tuple[tuple[str, float, str], ...]  # closest outside: (key, sim, section)
+
+
+@dataclass(frozen=True, slots=True)
 class Params:
     dims: int = 10
     min_cluster_size: int = 0  # 0 = automatic from the number of items
@@ -345,6 +353,61 @@ class TopicService:
         for i, key in enumerate(chunks.keys):
             if key in scope and chunks.sources[i] != "title":
                 out.append((key, chunks.labels[i] or "", chunks.vectors[i]))
+        return out
+
+    def centres(self, run: TopicRun) -> dict[int, np.ndarray]:
+        """Each topic's centre: the mean of its core members' overall vectors."""
+        matrix = self._store.vectors.matrix(self._profile, pooled=True) if self._profile else None
+        if matrix is None or not len(matrix):
+            return {}
+        row = {k: i for i, k in enumerate(matrix.keys)}
+        out = {}
+        for t in run.topics:
+            rows = [row[k] for k, _ in t.members if k in row]
+            if rows:
+                centre = matrix.vectors[rows].mean(axis=0)
+                out[t.cluster] = centre / (np.linalg.norm(centre) or 1.0)
+        return out
+
+    def diagnostics(self, run: TopicRun, near: int = 3) -> list[TopicDiagnostic]:
+        """Per topic: the "also fits" bar and the closest pages outside it (best section).
+        Lets you check a topic: how high its bar is and what is just outside."""
+        if self._profile is None:
+            return []
+        centres = self.centres(run)
+        pooled = self._store.vectors.matrix(self._profile, pooled=True)
+        scope = {k for t in run.topics for k, _ in t.members} | self._store.active.keys()
+        rows = [i for i, k in enumerate(pooled.keys) if k in scope]
+        keys = [pooled.keys[i] for i in rows]
+        if not rows or not centres:
+            return []
+        candidates = self._candidates(keys, pooled.vectors[rows], set(keys))
+        vectors = np.stack([v for _, _, v in candidates])
+        out = []
+        for t in run.topics:
+            if t.cluster not in centres:
+                continue
+            sims = vectors @ centres[t.cluster]
+            best: dict[str, tuple[float, str]] = {}
+            for (key, section, _), sim in zip(candidates, sims, strict=True):
+                if sim > best.get(key, (-2.0, ""))[0]:
+                    best[key] = (float(sim), section)
+            members = {k for k, _ in t.members}
+            core_scores = [best[k][0] for k in members if k in best]
+            bar = float(np.percentile(core_scores, ALSO_FLOOR_PERCENTILE)) if core_scores else 1.0
+            also = {k for k, _, _ in t.also}
+            outside = sorted(
+                ((sim, k, sec) for k, (sim, sec) in best.items() if k not in members | also),
+                reverse=True,
+            )[:near]
+            out.append(
+                TopicDiagnostic(
+                    t.cluster,
+                    t.title,
+                    round(bar, 3),
+                    tuple((k, round(sim, 3), sec) for sim, k, sec in outside),
+                )
+            )
         return out
 
     def explain(self, topic: Topic, baseline: Counter | None = None) -> Explanation:

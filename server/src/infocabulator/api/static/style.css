@@ -2,10 +2,22 @@
   color-scheme: light dark;
   --bg: #fbfbfa; --fg: #1d1d1f; --muted: #777; --line: #e4e4e2; --accent: #4b6bfb;
   --ok: #1f8a4c; --warn: #b85c00; --chip: #eef0ff;
+  /* Meaning map — categorical slots 1–3 validated all-pairs (scatter) on this surface;
+     dataviz validator 2026-12-21. Past three groups: neutral "other". */
+  --series-1: #257de0; --series-2: #f47230; --series-3: #00b894; --dot-other: #b9b9b6;
+  /* sequential blue, light → dark (age on the map; heat cells) */
+  --ramp-0: #84b9f3; --ramp-1: #519ced; --ramp-2: #257de0; --ramp-3: #1b64be; --ramp-4: #0e3d7e;
+  --heat-0: #e4f0fd; --heat-1: #b6d5f8; --heat-2: #84b9f3; --heat-3: #338ced; --heat-4: #1b64be;
+  --heat-ink-hi: #ffffff;
 }
 @media (prefers-color-scheme: dark) {
   :root { --bg: #18181a; --fg: #e9e9ea; --muted: #8c8c90; --line: #2c2c30; --accent: #8ea2ff;
-          --ok: #5fd08f; --warn: #ffb35c; --chip: #262a40; }
+          --ok: #5fd08f; --warn: #ffb35c; --chip: #262a40;
+          --series-1: #338ced; --series-2: #e76624; --series-3: #00a888; --dot-other: #55555a;
+          /* dark: older/more = further from the surface = lighter */
+          --ramp-0: #1757ac; --ramp-1: #2370cd; --ramp-2: #338ced; --ramp-3: #6aabf1; --ramp-4: #b6d5f8;
+          --heat-0: #14284a; --heat-1: #0f4a96; --heat-2: #1b64be; --heat-3: #519ced; --heat-4: #9dc8f7;
+          --heat-ink-hi: #101014; }
 }
 * { box-sizing: border-box; }
 body { margin: 0; font: 14px/1.45 system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--fg); }
@@ -147,3 +159,34 @@ table.mini td { padding: .15rem .6rem .15rem 0; }
 .why { color: var(--muted); margin-top: .15rem; max-width: 60rem; }
 mark { background: color-mix(in srgb, var(--accent) 30%, transparent); color: inherit; border-radius: 2px; padding: 0 1px; }
 .suggestion { border-top: 1px solid var(--line); padding: .5rem 0; } .suggestion:first-of-type { border-top: none; } .suggestion h4 { margin: .2rem 0; }
+
+/* --- Meaning (M8.2) ------------------------------------------------------------------- */
+.subnav { display: flex; gap: 1rem; align-items: baseline; margin: -.5rem 0 1rem; flex-wrap: wrap; }
+.subnav a { color: var(--accent); text-decoration: none; }
+.subnav a[aria-current] { color: var(--fg); font-weight: 600; border-bottom: 2px solid var(--accent); }
+.meaning { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 1rem; align-items: start; }
+@media (max-width: 1000px) { .meaning { grid-template-columns: 1fr; } }
+.meaning-controls { gap: 1rem; flex-wrap: wrap; margin-bottom: .5rem; }
+.map-wrap { position: relative; border: 1px solid var(--line); border-radius: 8px; height: 68vh; min-height: 420px; }
+.map-wrap canvas { width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; }
+.map-wrap canvas.lasso { cursor: crosshair; }
+.map-tooltip { position: absolute; pointer-events: none; max-width: 320px; padding: .35rem .5rem; border-radius: 6px;
+  background: var(--bg); border: 1px solid var(--line); box-shadow: 0 2px 8px rgba(0,0,0,.2); font-size: 12px; z-index: 2; }
+.legend { display: flex; flex-wrap: wrap; gap: .3rem .9rem; margin: .5rem 0; font-size: 13px; }
+.legend button { border: none; padding: 0; color: var(--fg); display: inline-flex; gap: .35rem; align-items: center; }
+.legend .swatch { width: 10px; height: 10px; border-radius: 50%; display: inline-block; background: var(--dot-other); }
+.legend button[aria-pressed="true"] { font-weight: 600; }
+.meaning-panel { border: 1px solid var(--line); border-radius: 8px; padding: .75rem; max-height: 80vh; overflow: auto; }
+.meaning-panel h3 { margin-top: 0; }
+ul.plain { list-style: none; padding-left: 0; }
+.col { display: flex; flex-direction: column; gap: .4rem; }
+table.heat { border-collapse: separate; border-spacing: 2px; font-size: 13px; }
+table.heat th { text-align: left; font-weight: 500; padding: .2rem .4rem; }
+table.heat td { min-width: 2.6rem; text-align: center; padding: .25rem .35rem; border-radius: 3px; font-variant-numeric: tabular-nums; }
+.heat-none { background: transparent; color: var(--muted); }
+.heat-0 { background: var(--heat-0); } .heat-1 { background: var(--heat-1); }
+.heat-2 { background: var(--heat-2); } .heat-3 { background: var(--heat-3); color: var(--heat-ink-hi); }
+.heat-4 { background: var(--heat-4); color: var(--heat-ink-hi); }
+.scroll-x { overflow-x: auto; }
+.cols3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; }
+table.kv th { text-align: left; padding-right: 1rem; font-weight: 500; vertical-align: top; }

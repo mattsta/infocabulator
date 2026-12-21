@@ -18,3 +18,4 @@ Consequences. Superseding a decision = new ADR + mark the old one _Superseded by
 | [0011](0011-content-retention-levels.md)          | Content retention levels: process everything, keep only what's needed | Accepted |
 | [0012](0012-own-embedding-implementation.md)      | Our own embedding implementation, adapted from an earlier project      | Accepted |
 | [0013](0013-active-only-by-default.md)           | Only open tabs matter: active by default everywhere; history expires   | Accepted |
+| [0014](0014-small-visualization-modules.md)      | Small plain-JS visualization modules for the dashboard (amends 0001)   | Accepted |

@@ -21,7 +21,7 @@ model has settled.
 - 8.3 Extension/sidebar pass: grouping modes, quick-tag, inline actions
 - 8.4 Usability review against a real 800-tab session (user-led)
 
-## 8.2 Meaning workbench (design, 2026-12-21)
+## 8.2 Meaning workbench · `shipped (0.10.0), verified with real input` (2026-12-21)
 
 Today the meaning features are separate screens over the same vectors: *search by meaning*
 and *Similar to this* (embeddings), *Topics* on Discover and Explore (clustering). You can't
@@ -62,7 +62,28 @@ decide by ADR amending ADR-0001.
 click; a topic can be checked (why, how sure, what's just outside) and turned into a tag in
 two clicks; derived topics and tags can be compared on the same map.
 
+### Iterations as built
+- 8.2a Meaning service (`services/meaning.py`): map layout (UMAP 2-D, PCA < 20), neighbours
+  with the best matching sections, query placement (weighted centre of matches within 0.10 of
+  the best), outliers, bridges, topics × tags/sites/age, compare; topic centres and per-topic
+  diagnostics moved into `TopicService` (shared with `devtools`).
+- 8.2b Map page + `static/meaning.js` (canvas, pan/zoom, hover, click, Shift-lasso; panels are
+  server-rendered fragments). Colour: 3 focus slots validated all-pairs for a scatter in both
+  themes (dataviz validator), everything else neutral; topic labels on the map with collision
+  avoidance; read pages filled, title-only pages as rings; table view of every page.
+- 8.2c Search by meaning on the map with a threshold slider.
+- 8.2d Model page: coverage, run parameters, re-run, per-topic bars and near misses.
+- 8.2e Structure (topics × tags / sites / when opened; bridges; outliers) and Compare
+  (overall; section × section; neighbourhoods — works for unread pages; phrases).
+
+**Findings on the real library (89 open pages, 21 read):** fixed overlapping labels; search
+dimming at 15% lost the map (→ 35%); the query marker was pulled by weak matches (→ only
+matches near the best); heat-table wording assumed light mode; Compare said little for unread
+pages (→ neighbourhoods).
+
 ## Change log
+
+- 2026-12-21 — 8.2 shipped (0.10.0): Map, Structure, Compare, Model.
 
 - 2026-12-21 — 8.2 redesigned as the Meaning workbench (embeddings + clustering unified).
 

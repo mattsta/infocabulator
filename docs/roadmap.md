@@ -419,6 +419,12 @@ data model has settled.
       headless Chrome: `activate` sent, no new page created, notice shown.
 - [x] **Prune duplicates**: Clean-up → "Close all duplicate copies" / per-item "Keep one" (keeps
       the most recently viewed tab per browser; other machines untouched; offline → queued)
+- [x] **Meaning workbench** (2026-12-21, 0.10.0): embeddings and clustering as one model on
+      one page — Map (open pages laid out by meaning; colour by topic/tag/site/age; click,
+      lasso, search-by-meaning marker with threshold), Structure (topics × tags/sites/when
+      opened, bridges, outliers), Compare (overall, section × section, neighbourhoods, phrases),
+      Model (coverage, re-run with parameters, per-topic bars and near misses). ADR-0014.
+      Verified with real mouse input in headless Chrome on a copy of the real library.
 - [ ] Evaluate modern UI libraries for dense data (virtualized sortable/resizable tables,
       tree/outline views, drag-and-drop between groups, keyboard command palette) —
       **revisit ADR-0001** (minimal JS) with a new ADR before adopting a frontend stack

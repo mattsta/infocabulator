@@ -1,0 +1,10 @@
+<h3>“{{ placed.text }}”</h3>
+{% if not placed.hits %}<p class="muted">No open page is related to this.</p>{% else %}
+<p class="muted small">{{ placed.hits|length }} related open pages, closest first — <span data-above></span>. The marker ◆ sits among the closest matches (up to five, within 0.10 of the best).</p>
+<ol class="plan">
+{% for k, score, section in placed.hits %}{% set h = hits.get(k) %}{% if h %}
+  <li data-score="{{ score }}"><a href="{{ h.item.resume_url|href }}" target="_blank" rel="noopener noreferrer" {{ open_attrs(h.item.key) }}>{{ h.item.display_title }}</a>
+    <span class="muted small">{{ '%.2f'|format(score) }}{% if section %} · “{{ section }}”{% endif %}</span>
+    <a class="small" href="#" data-show-key="{{ k }}">show</a></li>
+{% endif %}{% endfor %}
+</ol>{% endif %}

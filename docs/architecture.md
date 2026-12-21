@@ -175,6 +175,13 @@ search results as trees along a chosen dimension (tag, domain, channel, date,
 status, window). `services/curation.py` holds human edits
 (status, priority, notes, user titles, tags, window names, views) and triage order.
 
+### 4.12 Meaning (M8.2, ADR-0014)
+`services/meaning.py` is the meaning model over open pages: vectors → neighbours → topics →
+your structure. It computes the 2-D map layout, neighbours with matching sections, query
+placement, outliers, bridges, cross-tables and comparisons; `api/routes_meaning.py` renders the
+Map/Structure/Compare/Model pages and HTML fragments; `static/meaning.js` only draws the map
+and swaps fragments.
+
 ### 4.11 What is active (ADR-0013)
 `storage/active.py` is the one definition of *active* (open in an open window): `active_sql()`
 for SQL, `Store.active` for Python. The query model's `scope` defaults to `ACTIVE`; every view,

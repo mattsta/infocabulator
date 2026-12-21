@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block title %}Compare · Meaning · Infocabulator{% endblock %}
+{% from "_meaning_item.html" import link %}
+{% block content %}
+{% include "_meaning_nav.html" %}
+<form class="row" method="get" action="/ui/meaning/compare">
+  {% for name, value in [('a', a), ('b', b)] %}
+  <select name="{{ name }}" aria-label="Page {{ name|upper }}">
+    <option value="">Page {{ name|upper }}</option>
+    {% for h in choices.values()|sort(attribute='item.display_title') %}
+      <option value="{{ h.item.key }}" {{ 'selected' if h.item.key == value }}>{{ h.item.display_title[:90] }}</option>
+    {% endfor %}
+  </select>
+  {% endfor %}
+  <button type="submit">Compare</button>
+</form>
+{% if a and b and not comparison %}<p class="warn">One of these pages has no vector yet (or isn't open).</p>{% endif %}
+{% if comparison %}{% set ha, hb = hits.get(a), hits.get(b) %}
+<section class="panel">
+  <h3>{{ link(ha) }} <span class="muted">and</span> {{ link(hb) }}</h3>
+  <p><strong>{{ '%.2f'|format(comparison.overall) }}</strong> <span class="muted small">overall similarity (1 = same meaning, ~0 = unrelated)</span>
+    {% if comparison.shared_topics %} · same topic: {{ comparison.shared_topics|join(', ') }}{% endif %}</p>
+  {% if comparison.grid %}
+  <h4>Section by section <span class="muted small">which parts are about the same thing (stronger colour = closer)</span></h4>
+  <div class="scroll-x"><table class="heat">
+    <thead><tr><th>{{ ha.item.display_title[:30] }} ↓ / {{ hb.item.display_title[:30] }} →</th>{% for s in comparison.b_sections %}<th scope="col" class="small">{{ s[:28] }}</th>{% endfor %}</tr></thead>
+    <tbody>{% for row in comparison.grid %}{% set i = loop.index0 %}
+      <tr><th scope="row" class="small">{{ comparison.a_sections[i][:40] }}</th>
+      {% for v in row %}<td class="heat-{{ ((v - 0.3) / 0.6 * 4)|round|int if v > 0.3 else 'none' }}" title="{{ '%.2f'|format(v) }}">{{ '%.2f'|format(v) }}</td>{% endfor %}</tr>
+    {% endfor %}</tbody>
+  </table></div>
+  {% else %}<p class="muted small">Section by section needs both pages read (Content → Read now).</p>{% endif %}
+  <h4>Neighbourhoods <span class="muted small">their 12 nearest open pages — the same part of your browsing, or different parts?</span></h4>
+  <div class="cols3">
+    {% for title, keys in [('Near both', comparison.near_both), ('Near only the first', comparison.near_a), ('Near only the second', comparison.near_b)] %}
+    <div><h5>{{ title }} ({{ keys|length }})</h5><ol class="small">{% for k in keys %}{% set h = hits.get(k) %}{% if h %}<li>{{ link(h) }}</li>{% endif %}{% endfor %}</ol></div>
+    {% endfor %}
+  </div>
+  <h4>Key phrases</h4>
+  <div class="cols3">
+    <div><h4>Both mention</h4><p class="small">{{ comparison.shared_phrases|join(' · ') or '—' }}</p></div>
+    <div><h4>Only the first</h4><p class="small">{{ comparison.only_a|join(' · ') or '—' }}</p></div>
+    <div><h4>Only the second</h4><p class="small">{{ comparison.only_b|join(' · ') or '—' }}</p></div>
+  </div>
+</section>
+{% else %}<p class="muted">Pick two open pages — or use <em>compare</em> next to a neighbour on the map.</p>{% endif %}
+{% endblock %}

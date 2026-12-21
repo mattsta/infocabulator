@@ -2,6 +2,25 @@
 
 Versions are shared by the server and the extension. Milestones: `docs/roadmap.md`.
 
+## 0.10.0 — 2026-12-21 · Meaning workbench (M8.2)
+
+One model, one page for everything meaning-based, over open tabs:
+
+- **Map:** every open page placed by meaning. Colour by topic (derived), tag (yours), site or
+  age — three groups coloured at a time (click the legend), the rest neutral, topics labelled
+  on the map. Hover for the title; click for the page's topics (core / also fits via section),
+  nearest pages with the sections that matched, key phrases; **Shift-drag** to select an area
+  and tag / group / stash it; **search by meaning** places a ◆ among its matches, with a
+  threshold slider. A table lists every page on the map.
+- **Structure:** topics against your tags, sites or when pages were opened (heat tables);
+  **bridges** (pages between two topics); **outliers** (pages unlike any other open page).
+- **Compare:** two pages — overall similarity, section × section, neighbourhoods (near both /
+  only one; works for unread pages), shared and distinct key phrases.
+- **Model:** coverage (open / with a vector / read), the topic run's parameters, re-run with
+  others, and per topic the "also fits" bar and the closest pages outside it.
+- ADR-0014: small plain-JS visualization modules (`static/meaning.js`); logic stays in Python.
+- `devtools meaning`: drives the map with real mouse input; screenshots in both themes.
+
 ## 0.9.1 — 2026-12-21 · pages can belong to several topics
 
 - **Multi-topic membership:** topics keep their core (from clustering) and gain

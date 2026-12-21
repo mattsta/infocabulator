@@ -1,0 +1,17 @@
+{% from "_meaning_item.html" import link %}
+<h3>{{ keys|length }} page{{ '' if keys|length == 1 else 's' }} selected</h3>
+<form method="post" action="/ui/meaning/act" class="col">
+  {% for k in keys %}<input type="hidden" name="key" value="{{ k }}">{% endfor %}
+  {% for a in group_agents %}<input type="hidden" name="agent_id" value="{{ a }}">{% endfor %}
+  <input name="label" placeholder="Name" size="22">
+  <div class="row">
+    <button name="action" value="tag">Tag all</button>
+    {% if group_agents %}<button name="action" value="group">Group in browser</button>{% endif %}
+    <button name="action" value="stash">Stash open tabs</button>
+  </div>
+</form>
+<ol class="plan">
+{% for k in keys %}{% set h = hits.get(k) %}
+  <li>{{ link(h) }} <span class="muted small">{{ h.item.url|site }}</span></li>
+{% endfor %}
+</ol>

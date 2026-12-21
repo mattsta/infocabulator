@@ -1,0 +1,3 @@
+{% macro link(h) %}<a href="{{ h.item.resume_url|href }}" target="_blank" rel="noopener noreferrer" {{ open_attrs(h.item.key) }}>{{ h.item.display_title }}</a>
+<a class="edit" href="{{ query_url('/ui/item', key=h.item.key) }}">✎</a>{% endmacro %}
+{% macro map_link(key, label='on map') %}<a class="small" href="/ui/meaning#{{ key|urlencode }}" data-focus-key="{{ key }}">{{ label }}</a>{% endmacro %}

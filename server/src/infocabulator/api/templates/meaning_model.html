@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% block title %}Model · Meaning · Infocabulator{% endblock %}
+{% from "_meaning_item.html" import link %}
+{% block content %}
+{% if topics_running %}<meta http-equiv="refresh" content="3">{% endif %}
+{% include "_meaning_nav.html" %}
+<section class="panel">
+  <h3>Coverage <span class="muted small">what the meaning layers can see</span></h3>
+  <table class="kv">
+    <tr><th>Embedding model</th><td>{{ profile or 'off' }}{% if backfill.unavailable %} · <span class="warn">{{ backfill.unavailable }}</span>{% endif %}</td></tr>
+    <tr><th>Open pages</th><td>{{ coverage.open_pages }}</td></tr>
+    <tr><th>With a vector</th><td>{{ coverage.with_vector }}{% if coverage.waiting %} · {{ coverage.waiting }} waiting (catching up){% endif %}</td></tr>
+    <tr><th>Read (have sections)</th><td>{{ coverage.with_sections }} — sections let a page match inside, have neighbours by section, and join more than one topic. <a href="/ui/content">Read unloaded tabs</a></td></tr>
+  </table>
+</section>
+
+<section class="panel">
+  <h3>Topic run <span class="muted small">{% if run %}found {{ run.created_at|ago_text }} over {{ run.items }} pages · {{ run.topics|length }} topics · {{ run.noise }} without a clear topic{% else %}none yet{% endif %}</span></h3>
+  {% if run %}<p class="small muted">Parameters: {% for k, v in run.params|dictsort %}{{ k }} {{ v }}{{ ' · ' if not loop.last }}{% endfor %}</p>{% endif %}
+  <form class="row" method="post" action="/ui/meaning/model/run">
+    <label class="small">reducer <select name="reducer"><option value="umap" {{ 'selected' if defaults.reducer == 'umap' }}>UMAP</option><option value="pca">PCA</option></select></label>
+    <label class="small">dimensions <input name="dims" type="number" min="2" max="50" value="{{ defaults.dims }}" size="3"></label>
+    <label class="small">smallest topic (0 = automatic) <input name="min_cluster_size" type="number" min="0" value="0" size="3"></label>
+    <label class="small">min samples <input name="min_samples" type="number" min="1" value="{{ defaults.min_samples }}" size="3"></label>
+    <button type="submit" {{ 'disabled' if topics_running }}>{{ 'Finding topics…' if topics_running else 'Find topics with these settings' }}</button>
+    {% if topics_error %}<span class="warn small">{{ topics_error }}</span>{% endif %}
+  </form>
+  <p class="muted small">Smaller “smallest topic” → more, finer topics; larger → fewer, broader. More min samples → only dense groups count. Clusters that don't reappear in most resamples are dropped (stability ≥ 50%).</p>
+</section>
+
+<section class="panel">
+  <h3>Per topic: how sure, and what's just outside</h3>
+  {% if diagnostics %}
+  <table class="items">
+    <thead><tr><th>Topic</th><th title="best-section similarity a page needs to also fit">Bar</th><th>Closest pages outside it</th></tr></thead>
+    <tbody>
+    {% for d in diagnostics %}
+      <tr><td>{{ d.name }}</td><td>{{ '%.2f'|format(d.bar) }}</td>
+        <td class="small">{% for k, sim, section in d.near_misses %}{% set h = hits.get(k) %}{% if h %}{{ link(h) }} {{ '%.2f'|format(sim) }}{% if section %} via “{{ section }}”{% endif %}{{ '; ' if not loop.last }}{% endif %}{% endfor %}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  <p class="muted small">A page “also fits” a topic when its best section reaches the bar — the score of the topic's typical (lower-quartile) core member. Pages just under the bar are candidates you may want to tag by hand.</p>
+  {% else %}<p class="muted small">Find topics first.</p>{% endif %}
+</section>
+{% endblock %}

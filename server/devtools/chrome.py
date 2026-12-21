@@ -67,6 +67,42 @@ class Chrome:
         self.open(url)
         return self.evaluate("document.documentElement.outerHTML")
 
+    def mouse(
+        self, kind: str, x: float, y: float, *, shift: bool = False, buttons: int = 1
+    ) -> None:
+        """A real mouse event (pressed/moved/released) at page coordinates."""
+        self.call(
+            "Input.dispatchMouseEvent",
+            type=kind,
+            x=x,
+            y=y,
+            button="left",
+            buttons=buttons if kind != "mouseReleased" else 0,
+            clickCount=1,
+            modifiers=8 if shift else 0,
+            pointerType="mouse",
+        )
+
+    def click_at(self, x: float, y: float) -> None:
+        self.mouse("mouseMoved", x, y, buttons=0)
+        self.mouse("mousePressed", x, y)
+        self.mouse("mouseReleased", x, y)
+
+    def drag(self, path: list[tuple[float, float]], *, shift: bool = False) -> None:
+        (x0, y0), *rest = path
+        self.mouse("mouseMoved", x0, y0, buttons=0)
+        self.mouse("mousePressed", x0, y0, shift=shift)
+        for x, y in rest:
+            self.mouse("mouseMoved", x, y, shift=shift)
+        self.mouse("mouseReleased", *rest[-1], shift=shift)
+
+    def capture(self, path: Path) -> Path:
+        """Screenshot of the current page as it is now (no navigation)."""
+        data = self.call("Page.captureScreenshot", format="png")["data"]
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(base64.b64decode(data))
+        return path
+
     def screenshot(self, url: str, path: Path, width: int = 1300, height: int = 1400) -> Path:
         self.call(
             "Emulation.setDeviceMetricsOverride",

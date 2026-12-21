@@ -1,0 +1,331 @@
+// Meaning map (M8.2). Draws the open pages the server laid out and swaps in HTML
+// fragments the server renders. No grouping, scoring or layout happens here.
+//
+// Colour: three groups at a time (the most a scatter can keep apart for every reader —
+// validated palette in style.css); everything else is neutral. Identity never relies on
+// colour alone: topics are labelled on the map, and every list names its pages.
+(() => {
+  const data = JSON.parse(document.getElementById("meaning-data").textContent);
+  const canvas = document.getElementById("map");
+  const ctx = canvas.getContext("2d");
+  const tooltip = document.getElementById("tooltip");
+  const panel = document.getElementById("panel");
+  const legend = document.getElementById("legend");
+  const modeSelect = document.getElementById("mode");
+  const queryForm = document.getElementById("query-form");
+  const slider = document.getElementById("threshold");
+  const sliderOut = document.getElementById("threshold-out");
+
+  const NOT_A_GROUP = new Set(["(no clear topic)", "(untagged)"]);
+  const AGE_BINS = [[1, "today"], [3, "≤ 3 days"], [7, "≤ a week"], [30, "≤ a month"], [Infinity, "older"]];
+  const R = 4.5; // dot radius: ≥ 8px markers
+
+  const state = {
+    mode: "topic",
+    focus: {},
+    scale: 1, tx: 0, ty: 0,
+    hover: null,
+    selected: new Set(),
+    query: null, // {x, y, scores: Map}
+    threshold: Number(slider.value),
+    drag: null, // {kind: "pan"|"lasso", x, y, moved, path}
+  };
+  for (const [mode, groups] of Object.entries(data.groups)) {
+    state.focus[mode] = groups.filter((g) => !NOT_A_GROUP.has(g.id)).slice(0, 3).map((g) => g.id);
+  }
+  const byKey = new Map(data.points.map((p) => [p.k, p]));
+
+  let palette = readPalette();
+  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { palette = readPalette(); draw(); });
+
+  function readPalette() {
+    const css = getComputedStyle(document.documentElement);
+    const v = (name) => css.getPropertyValue(name).trim();
+    return {
+      series: [v("--series-1"), v("--series-2"), v("--series-3")],
+      other: v("--dot-other"),
+      ramp: [0, 1, 2, 3, 4].map((i) => v(`--ramp-${i}`)),
+      bg: v("--bg"), fg: v("--fg"), muted: v("--muted"),
+    };
+  }
+
+  // --- geometry -------------------------------------------------------------------------
+  let W = 0, H = 0;
+  function resize() {
+    const dpr = window.devicePixelRatio || 1;
+    W = canvas.clientWidth; H = canvas.clientHeight;
+    canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    draw();
+  }
+  const toScreen = (x, y) => [x * W * state.scale + state.tx, y * H * state.scale + state.ty];
+
+  function nearest(sx, sy, within = 10) {
+    let best = null, bestD = within * within;
+    for (const p of data.points) {
+      const [x, y] = toScreen(p.x, p.y);
+      const d = (x - sx) ** 2 + (y - sy) ** 2;
+      if (d <= bestD) { best = p; bestD = d; }
+    }
+    return best;
+  }
+
+  // --- colour ---------------------------------------------------------------------------
+  function ageBin(days) {
+    if (days == null) return -1;
+    return AGE_BINS.findIndex(([limit]) => days <= limit);
+  }
+  function colourOf(p) {
+    if (state.mode === "age") {
+      const i = ageBin(p.a);
+      return i < 0 ? palette.other : palette.ramp[i];
+    }
+    const groups = p.g[state.mode] || [];
+    const slot = state.focus[state.mode].findIndex((g) => groups.includes(g));
+    return slot < 0 ? palette.other : palette.series[slot];
+  }
+  const focused = (p) => state.mode === "age" || colourOf(p) !== palette.other;
+
+  // --- drawing --------------------------------------------------------------------------
+  function draw() {
+    if (!W) return;
+    ctx.clearRect(0, 0, W, H);
+    const order = [...data.points].sort((a, b) => focused(a) - focused(b)); // focused on top
+    for (const p of order) {
+      const [x, y] = toScreen(p.x, p.y);
+      if (x < -20 || y < -20 || x > W + 20 || y > H + 20) continue;
+      const score = state.query ? state.query.scores.get(p.k) : null;
+      ctx.globalAlpha = state.query && !(score >= state.threshold) ? 0.35 : 1;
+      const colour = colourOf(p);
+      ctx.beginPath(); ctx.arc(x, y, R, 0, Math.PI * 2);
+      if (p.n > 0) { // read: filled, with a 2px surface ring so overlaps stay distinct
+        ctx.fillStyle = colour; ctx.fill();
+        ctx.lineWidth = 2; ctx.strokeStyle = palette.bg; ctx.stroke();
+      } else { // title only: a ring
+        ctx.fillStyle = palette.bg; ctx.fill();
+        ctx.lineWidth = 2; ctx.strokeStyle = colour; ctx.stroke();
+      }
+      if (p.m > 1) { // in more than one topic
+        ctx.beginPath(); ctx.arc(x, y, R + 3, 0, Math.PI * 2);
+        ctx.lineWidth = 1; ctx.strokeStyle = palette.muted; ctx.stroke();
+      }
+      if (state.selected.has(p.k) || state.hover === p) {
+        ctx.beginPath(); ctx.arc(x, y, R + 5, 0, Math.PI * 2);
+        ctx.lineWidth = 2; ctx.strokeStyle = palette.fg; ctx.stroke();
+      }
+    }
+    ctx.globalAlpha = 1;
+    if (state.mode === "topic") drawLabels();
+    if (state.query && state.query.x != null) drawQuery();
+    if (state.drag?.kind === "lasso") drawLasso();
+  }
+
+  // Topic names at their centres; larger topics first, each nudged up/down until it no
+  // longer overlaps a label already placed (never dropped silently: last resort overlaps).
+  function drawLabels() {
+    ctx.font = "600 12px system-ui, sans-serif";
+    ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    const placed = [];
+    const overlaps = (b) => placed.some((o) => b.x0 < o.x1 && b.x1 > o.x0 && b.y0 < o.y1 && b.y1 > o.y0);
+    for (const label of data.labels) {
+      const text = label.name.length > 40 ? label.name.slice(0, 39) + "…" : label.name;
+      const half = ctx.measureText(text).width / 2 + 3;
+      let [x, y] = toScreen(label.x, label.y);
+      x = Math.min(Math.max(x, half + 2), W - half - 2); // keep the whole label inside the map
+      let box = null;
+      for (const dy of [-14, 16, -30, 32, -46, 48]) {
+        const candidate = { x0: x - half, x1: x + half, y0: y + dy - 8, y1: y + dy + 8, y: y + dy };
+        if (!overlaps(candidate)) { box = candidate; break; }
+      }
+      box ??= { x0: x - half, x1: x + half, y0: y - 22, y1: y - 6, y: y - 14 };
+      placed.push(box);
+      ctx.lineWidth = 4; ctx.strokeStyle = palette.bg; ctx.strokeText(text, x, box.y);
+      ctx.fillStyle = palette.fg; ctx.fillText(text, x, box.y);
+    }
+  }
+
+  function drawQuery() {
+    const [x, y] = toScreen(state.query.x, state.query.y);
+    ctx.beginPath();
+    ctx.moveTo(x, y - 9); ctx.lineTo(x + 9, y); ctx.lineTo(x, y + 9); ctx.lineTo(x - 9, y); ctx.closePath();
+    ctx.fillStyle = palette.fg; ctx.fill();
+    ctx.lineWidth = 2; ctx.strokeStyle = palette.bg; ctx.stroke();
+  }
+
+  function drawLasso() {
+    const path = state.drag.path;
+    if (path.length < 2) return;
+    ctx.beginPath(); ctx.moveTo(...path[0]);
+    for (const pt of path.slice(1)) ctx.lineTo(...pt);
+    ctx.setLineDash([4, 4]); ctx.lineWidth = 1.5; ctx.strokeStyle = palette.fg; ctx.stroke();
+    ctx.setLineDash([]);
+  }
+
+  // --- legend (click a group to colour it; up to three) ---------------------------------
+  function renderLegend() {
+    legend.replaceChildren();
+    if (state.mode === "age") {
+      AGE_BINS.forEach(([, label], i) => legend.append(chip(label, palette.ramp[i], false)));
+      return;
+    }
+    const focus = state.focus[state.mode];
+    for (const g of data.groups[state.mode]) {
+      const slot = focus.indexOf(g.id);
+      const button = chip(`${g.id} (${g.n})`, slot < 0 ? palette.other : palette.series[slot], slot >= 0);
+      button.title = slot < 0 ? "Colour this group (replaces the oldest of three)" : "Stop colouring this group";
+      button.addEventListener("click", () => {
+        const i = focus.indexOf(g.id);
+        if (i >= 0) focus.splice(i, 1);
+        else { focus.push(g.id); if (focus.length > 3) focus.shift(); }
+        renderLegend(); draw();
+      });
+      legend.append(button);
+    }
+  }
+  function chip(text, colour, pressed) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.setAttribute("aria-pressed", String(pressed));
+    const swatch = document.createElement("span");
+    swatch.className = "swatch"; swatch.style.background = colour;
+    button.append(swatch, document.createTextNode(text));
+    return button;
+  }
+
+  // --- panels (server-rendered fragments) -----------------------------------------------
+  async function showPage(key) {
+    state.selected = new Set([key]);
+    draw();
+    const response = await fetch(`/ui/meaning/page?key=${encodeURIComponent(key)}`, { credentials: "same-origin" });
+    panel.innerHTML = await response.text();
+  }
+
+  async function showSelection(keys) {
+    state.selected = new Set(keys);
+    draw();
+    if (!keys.length) return;
+    const body = new URLSearchParams();
+    keys.forEach((k) => body.append("key", k));
+    const response = await fetch("/ui/meaning/selection", { method: "POST", body, credentials: "same-origin" });
+    panel.innerHTML = await response.text();
+  }
+
+  async function placeQuery(text) {
+    const response = await fetch(`/ui/meaning/query?q=${encodeURIComponent(text)}`, { credentials: "same-origin" });
+    const result = await response.json();
+    state.query = { x: result.x, y: result.y, scores: new Map(result.hits.map((h) => [h.k, h.score])) };
+    panel.innerHTML = result.unavailable ? `<p class="warn">${result.unavailable}</p>` : result.html;
+    applyThreshold();
+    draw();
+  }
+
+  function applyThreshold() {
+    sliderOut.textContent = state.threshold.toFixed(2);
+    let shown = 0;
+    for (const li of panel.querySelectorAll("li[data-score]")) {
+      li.hidden = Number(li.dataset.score) < state.threshold;
+      if (!li.hidden) shown += 1;
+    }
+    const count = panel.querySelector("[data-above]");
+    if (count) count.textContent = `${shown} above ${state.threshold.toFixed(2)} (move the slider to see more or fewer)`;
+  }
+
+  function centreOn(key) {
+    const p = byKey.get(key);
+    if (!p) return;
+    state.tx = W / 2 - p.x * W * state.scale;
+    state.ty = H / 2 - p.y * H * state.scale;
+    showPage(key);
+  }
+
+  // --- input ----------------------------------------------------------------------------
+  const local = (e) => { const r = canvas.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+
+  canvas.addEventListener("pointerdown", (e) => {
+    const [x, y] = local(e);
+    canvas.setPointerCapture(e.pointerId);
+    state.drag = e.shiftKey ? { kind: "lasso", path: [[x, y]] } : { kind: "pan", x, y, moved: false };
+    canvas.classList.toggle("lasso", e.shiftKey);
+  });
+  canvas.addEventListener("pointermove", (e) => {
+    const [x, y] = local(e);
+    const drag = state.drag;
+    if (drag?.kind === "pan") {
+      if (Math.abs(x - drag.x) + Math.abs(y - drag.y) > 3) drag.moved = true;
+      state.tx += x - drag.x; state.ty += y - drag.y; drag.x = x; drag.y = y;
+      draw(); return;
+    }
+    if (drag?.kind === "lasso") { drag.path.push([x, y]); draw(); return; }
+    const hit = nearest(x, y);
+    if (hit !== state.hover) { state.hover = hit; draw(); }
+    if (hit) {
+      tooltip.hidden = false;
+      tooltip.textContent = "";
+      const title = document.createElement("strong"); title.textContent = hit.t;
+      const meta = document.createElement("div");
+      meta.textContent = [hit.s, (hit.g.topic || []).join(", "), hit.n ? `${hit.n} sections` : "title only"].join(" · ");
+      tooltip.append(title, meta);
+      tooltip.style.left = `${Math.min(x + 14, W - 330)}px`; tooltip.style.top = `${y + 14}px`;
+    } else tooltip.hidden = true;
+  });
+  canvas.addEventListener("pointerup", (e) => {
+    const drag = state.drag; state.drag = null; canvas.classList.remove("lasso");
+    if (!drag) return;
+    if (drag.kind === "lasso") {
+      const inside = data.points.filter((p) => pointInPolygon(toScreen(p.x, p.y), drag.path)).map((p) => p.k);
+      showSelection(inside); return;
+    }
+    if (!drag.moved) {
+      const [x, y] = local(e);
+      const hit = nearest(x, y);
+      if (hit) showPage(hit.k); else { state.selected.clear(); draw(); }
+    }
+  });
+  canvas.addEventListener("pointerleave", () => { tooltip.hidden = true; state.hover = null; draw(); });
+  canvas.addEventListener("wheel", (e) => {
+    e.preventDefault();
+    const [x, y] = local(e);
+    const factor = Math.exp(-e.deltaY * 0.0015);
+    const scale = Math.min(30, Math.max(0.5, state.scale * factor));
+    const k = scale / state.scale;
+    state.tx = x - (x - state.tx) * k; state.ty = y - (y - state.ty) * k; state.scale = scale;
+    draw();
+  }, { passive: false });
+
+  function pointInPolygon([x, y], poly) {
+    let inside = false;
+    for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+      const [xi, yi] = poly[i], [xj, yj] = poly[j];
+      if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
+    }
+    return inside;
+  }
+
+  modeSelect.addEventListener("change", () => { state.mode = modeSelect.value; renderLegend(); draw(); });
+  queryForm.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const text = document.getElementById("query").value.trim();
+    if (text) placeQuery(text);
+  });
+  slider.addEventListener("input", () => { state.threshold = Number(slider.value); applyThreshold(); draw(); });
+  document.getElementById("clear").addEventListener("click", clearAll);
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") clearAll(); });
+  function clearAll() {
+    state.query = null; state.selected.clear(); state.drag = null;
+    panel.innerHTML = '<p class="muted">Click a page on the map, draw around a few, or place a search.</p>';
+    draw();
+  }
+  // "show" links in the table and panels centre the map on that page
+  document.addEventListener("click", (e) => {
+    const link = e.target.closest("[data-show-key]");
+    if (!link) return;
+    e.preventDefault();
+    canvas.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    centreOn(link.dataset.showKey);
+  });
+
+  new ResizeObserver(resize).observe(canvas);
+  renderLegend();
+  resize();
+  if (location.hash.length > 1) centreOn(decodeURIComponent(location.hash.slice(1)));
+})();

@@ -30,6 +30,7 @@ from .services.explore import ExploreService
 from .services.housekeeping import Housekeeper
 from .services.ingest import Ingestor
 from .services.llm import LocalLLM
+from .services.meaning import MeaningService
 from .services.overview import SessionOverview
 from .services.planner import PlannerService
 from .services.playback import PlaybackTracker
@@ -66,6 +67,7 @@ class Container:
     llama: LlamaServer | None
     discovery: Discovery
     topics: TopicService
+    meaning: MeaningService
     llm: LocalLLM | None
     curation: CurationService
     triage: TriageService
@@ -115,6 +117,7 @@ class Container:
         if embedder is None and llama is not None:
             embedder = LlamaEmbedder(llama)
         search = SearchService(store, SemanticIndex(store, embedder))
+        topics = TopicService(store, embedder.profile_name if embedder else None, clock)
         actions = BrowserActions(store, hub, clock, settings.command_ttl_hours)
         playback = PlaybackTracker(store, clock, on_jobs_queued=worker.wake)
         attention = AttentionMeter(store, clock)
@@ -141,7 +144,10 @@ class Container:
             backfill=Backfill(store, embedder),
             llama=llama,
             discovery=Discovery(store, clock),
-            topics=TopicService(store, embedder.profile_name if embedder else None, clock),
+            topics=topics,
+            meaning=MeaningService(
+                store, embedder.profile_name if embedder else None, search.semantic, topics, clock
+            ),
             llm=LocalLLM(settings.llm_url, settings.llm_model) if settings.llm_url else None,
             triage=TriageService(store),
             actions=actions,

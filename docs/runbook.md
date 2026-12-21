@@ -125,6 +125,12 @@ kind:video site:youtube.com p:2 sort:-added`. `sort:` takes any column (`added`,
   Search finds words inside pages (`full`) and anything by **meaning** at every level
   except `skip`; each hit says why it matched. `mode:exact` / `mode:meaning` narrow it.
   Bulk actions (stash/unload/gather) only ever use exact matches.
+- **Meaning:** your open tabs laid out by meaning. *Map*: colour by topic, tag, site or age
+  (click a legend entry to colour it — three at a time); click a dot for its topics and nearest
+  pages; Shift-drag around dots to tag, group or stash them; *Search by meaning* drops a ◆
+  among the pages it matches (slider: how related). *Structure*: topics against your tags,
+  sites or when opened; bridges between topics; outliers. *Compare*: two pages side by side.
+  *Model*: coverage, re-run topics with other settings, how sure each topic is.
 - **Discover:** structure found for you (open tabs by default; switch to include closed tabs), applied only when you accept it — _Topics by meaning_
   (press **Find topics**), _Opened together_, _Same content at different URLs_ (**Keep one copy**),
   _Linked to each other_. Accept as a tag, a browser tab group or a stash, or dismiss for good.
