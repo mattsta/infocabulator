@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass
 
 import httpx
@@ -11,7 +12,8 @@ from .auth import Authenticator, OwnerToken
 from .bridge.actions import BrowserActions
 from .bridge.declutter import Declutter
 from .bridge.hub import AgentHub
-from .config import Settings
+from .config import DEFAULT_PORT, Settings
+from .domain.identity import is_own_server, set_own_ports
 from .domain.time import Clock, utcnow
 from .embedding.profiles import PROFILES
 from .embedding.runtime import LlamaServer
@@ -39,6 +41,9 @@ from .services.topics import TopicService
 from .storage import Store
 
 USER_AGENT = f"Mozilla/5.0 (compatible; infocabulator/{__version__})"
+
+
+log = logging.getLogger(__name__)
 
 
 @dataclass
@@ -84,6 +89,9 @@ class Container:
         embedder: Embedder | None = None,
     ) -> Container:
         store = store or Store.open(settings.db_path)
+        set_own_ports({settings.port, DEFAULT_PORT})  # pages saved under the default port too
+        if reclassified := store.items.mark_internal_where(is_own_server):
+            log.info("reclassified %d of this dashboard's own pages as internal", reclassified)
         http = http or httpx.AsyncClient(
             timeout=httpx.Timeout(10.0),
             follow_redirects=True,

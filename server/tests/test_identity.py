@@ -56,3 +56,36 @@ def test_internal(url):
 def test_ipv6_hosts_keep_their_brackets():
     assert identify("http://[::1]:8000/x").key == "url:http://[::1]:8000/x"
     assert identify("https://[2001:db8::1]/").canonical_url == "https://[2001:db8::1]/"
+
+
+def test_this_servers_own_pages_are_internal():
+    """Regression: dashboard tabs (/ui?q=…) became library items and polluted topics."""
+    from infocabulator.domain.identity import is_own_server, set_own_ports
+
+    set_own_ports({8737})
+    for url in (
+        "http://127.0.0.1:8737/ui/discover",
+        "http://localhost:8737/ui?q=x",
+        "http://[::1]:8737/api/status",
+    ):
+        assert identify(url).kind is ItemKind.INTERNAL, url
+    # other local apps and other ports stay ordinary pages
+    assert identify("http://127.0.0.1:8000/reference/").kind is ItemKind.PAGE
+    assert not is_own_server("http://example.com:8737/ui")
+
+
+def test_existing_dashboard_items_are_reclassified_at_startup(tmp_path):
+    from infocabulator.config import Settings
+    from infocabulator.container import Container
+    from infocabulator.storage import Store
+
+    store = Store.open(tmp_path / "infocab.sqlite3")
+    store.db.execute(
+        "INSERT INTO items (key, kind, url, added_at, updated_at) "
+        "VALUES ('url:http://127.0.0.1:8737/ui?q=a', 'page', 'http://127.0.0.1:8737/ui?q=a', "
+        "'2026-12-01T00:00:00+00:00', '2026-12-01T00:00:00+00:00')"
+    )
+    store.close()
+    container = Container.build(Settings(data_dir=tmp_path, embed_profile=""))
+    kind = container.store.db.scalar("SELECT kind FROM items")
+    assert kind == "internal"

@@ -94,6 +94,17 @@ class ItemRepository:
             self._db.execute("DELETE FROM items")
             self._index.rebuild()
 
+    def mark_internal_where(self, is_internal) -> int:
+        """Reclassify stored items that a newer identity rule calls internal (e.g. this
+        server's own dashboard pages saved by older versions). Returns how many changed."""
+        rows = self._db.query("SELECT key, url FROM items WHERE kind != 'internal'")
+        keys = [r["key"] for r in rows if is_internal(r["url"] or "")]
+        if keys:
+            self._db.executemany(
+                "UPDATE items SET kind = 'internal' WHERE key = ?", [(k,) for k in keys]
+            )
+        return len(keys)
+
     def count(self) -> int:
         return self._db.scalar("SELECT count(*) FROM items")
 

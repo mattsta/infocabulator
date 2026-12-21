@@ -149,14 +149,14 @@ def test_site_tree_for_local_addresses(store, clock):
         [
             window(
                 "w",
-                ObservedTab("t1", 0, "http://127.0.0.1:8737/ui/tags", "Tags"),
+                ObservedTab("t1", 0, "http://127.0.0.1:9000/ui/tags", "Tags"),
                 ObservedTab("t2", 1, "http://[::1]:8000/x", "v6"),
             )
         ],
     )
     root = ExploreService(SearchService(store)).tree(parse_query(""), Dimension.SITE).root
     assert set(root.children) == {"127.0.0.1", "::1"}
-    assert list(root.children["127.0.0.1"].children) == ["/ui"]
+    assert list(root.children["127.0.0.1"].children) == ["/ui"]  # another local app, not ours
 
 
 def test_ago_wording():
@@ -168,3 +168,14 @@ def test_ago_wording():
     assert format_ago_text(now) == "just now" and format_ago(now) == "now"
     assert format_ago_text(now - timedelta(days=3)) == "3d ago"
     assert format_ago_text(None) == "never"
+
+
+def test_explore_lists_every_item_in_a_branch(client, container, clock):
+    """No "… N more": branches are collapsible, so every member is listed."""
+    tabs = [ObservedTab(f"t{i}", i, f"https://big.example/{i}", f"Page {i}") for i in range(60)]
+    SessionSync(container.store, container.clock).apply_snapshot(
+        agent(container.clock), [window("w", *tabs)]
+    )
+    client.cookies.set("infocab_token", container.auth.token)
+    html = client.get("/ui/explore", params={"by": "site"}).text
+    assert "more</li>" not in html and "Page 59" in html and "Page 0" in html

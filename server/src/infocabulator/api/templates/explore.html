@@ -16,14 +16,13 @@
       {{ node_view(child, depth + 1, size) }}
       {% if child.hits %}
       <ul class="leaf">
-        {% for hit in child.hits[:50] %}
+        {% for hit in child.hits %}
           <li class="{{ 'open' if hit.is_open else 'closed' }}">
             <a href="{{ hit.item.resume_url|href }}" target="_blank" rel="noopener noreferrer" {{ open_attrs(hit.item.key) }}>{{ hit.item.display_title }}</a>
             <a class="edit" href="{{ query_url('/ui/item', key=hit.item.key) }}">✎</a>
             <span class="muted small">{{ hit.item.duration_sec|duration }}{% if hit.item.status != 'inbox' %} · {{ hit.item.status }}{% endif %}</span>
           </li>
         {% endfor %}
-        {% if child.hits|length > 50 %}<li class="muted small">… {{ child.hits|length - 50 }} more</li>{% endif %}
       </ul>
       {% endif %}
     </div>

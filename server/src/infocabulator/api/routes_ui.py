@@ -27,7 +27,9 @@ from ..domain.models import ItemStatus
 from ..domain.query import SortField, SortSpec, parse_query
 from ..domain.tags import InvalidTagPath
 from ..services.curation import ItemEdit, NotFound
+from ..services.discovery import SCOPES
 from ..services.explore import DIMENSION_LABELS, Dimension
+from ..services.topics import Params
 from .columns import COLUMNS, DEFAULT_COLUMNS, META_KEY, parse_columns
 from .deps import container_of, is_authorized, principal_of
 
@@ -953,21 +955,41 @@ _KIND_TITLES = {
 _background_jobs: set = set()
 
 
+def _member_rows(keys: tuple[str, ...], hits: dict) -> list[list]:
+    """Every member, in order; members with the same title on the same site share a row
+    (e.g. one map page saved at 12 different ?bbox= URLs) that expands to each of them."""
+    rows: dict[tuple[str, str], list] = {}
+    for key in keys:
+        if (hit := hits.get(key)) is not None:
+            item = hit.item
+            rows.setdefault((item.display_title, site_of(item.url) or ""), []).append(hit)
+    return list(rows.values())
+
+
+def _discover_url(scope: str) -> str:
+    return "/ui/discover" + ("?scope=all" if scope == "all" else "")
+
+
 @router.get("/discover", response_class=HTMLResponse)
-def discover(request: Request) -> Response:
+def discover(request: Request, scope: str = "open") -> Response:
     if not is_authorized(request):
         return _locked(request)
     c = container_of(request)
-    groups = c.discovery.all()
+    found = c.discovery.findings(scope)
+    groups = found.groups
     keys = {k for suggestions in groups.values() for s in suggestions for k in s.keys}
     hits = {h.item.key: h for h in c.search.hydrate(list(c.store.items.get_many(keys).values()))}
+    rows = {s.id: _member_rows(s.keys, hits) for ss in groups.values() for s in ss}
     run = c.store.topics.latest()
     baseline = c.topics.site_baseline(run) if run is not None else None
     explanations = {t.cluster: c.topics.explain(t, baseline) for t in run.topics} if run else {}
     return _page(
         request,
         "discover.html",
+        found=found,
+        scopes=SCOPES,
         groups=groups,
+        rows=rows,
         titles=_KIND_TITLES,
         hits=hits,
         run=run,
@@ -979,16 +1001,19 @@ def discover(request: Request) -> Response:
 
 
 @router.post("/discover/topics")
-async def discover_topics(request: Request) -> Response:
+async def discover_topics(request: Request, scope: str = Form("open")) -> Response:
     if not is_authorized(request):
         return _locked(request)
     c = container_of(request)
     if not c.topics.running:
-        task = asyncio.create_task(asyncio.to_thread(c.topics.compute))
+        keys = c.discovery.scope(scope)
+        task = asyncio.create_task(
+            asyncio.to_thread(c.topics.compute, Params(), keys, "all" if scope == "all" else "open")
+        )
         _background_jobs.add(task)
         task.add_done_callback(_background_jobs.discard)
         await asyncio.sleep(0)  # let the job flip `running` before the redirect renders
-    return _back("/ui/discover", "Finding topics — this page refreshes when it's done")
+    return _back(_discover_url(scope), "Finding topics — this page refreshes when it's done")
 
 
 @router.post("/discover/act")
@@ -998,40 +1023,42 @@ async def discover_act(
     action: str = Form(...),
     label: str = Form(""),
     agent_id: str = Form(""),
+    scope: str = Form("open"),
 ) -> Response:
     if not is_authorized(request):
         return _locked(request)
     c = container_of(request)
-    pool = [s for suggestions in c.discovery.all().values() for s in suggestions]
+    pool = [s for suggestions in c.discovery.all(scope).values() for s in suggestions]
     suggestion = c.discovery.find(id, pool)
+    back = _discover_url(scope)
     if suggestion is None:
-        return _back("/ui/discover", "That suggestion is gone (already decided or changed)")
+        return _back(back, "That suggestion is gone (already decided or changed)")
     keys = list(suggestion.keys)
     name = label.strip() or suggestion.name
     if action == "dismiss":
         c.discovery.decide(suggestion, "dismissed")
-        return _back("/ui/discover", "Dismissed — it won't be suggested again for these items")
+        return _back(back, "Dismissed — it won't be suggested again for these items")
     if action == "tag":
         if not name:
-            return _back("/ui/discover", "Give the tag a name")
+            return _back(back, "Give the tag a name")
         for key in keys:
             c.curation.edit_item(key, ItemEdit(add_tags=(name,)))
         c.discovery.decide(suggestion, "accepted", name)
-        return _back("/ui/discover", f"Tagged {len(keys)} items #{name}")
+        return _back(back, f"Tagged {len(keys)} items #{name}")
     if action == "group":
         outcome = await c.actions.group_items(agent_id, keys, name or "group")
         if outcome.ok:
             c.discovery.decide(suggestion, "accepted", name)
-            return _back("/ui/discover", f"Grouped as “{name}” in the browser")
-        return _back("/ui/discover", f"Not grouped: {outcome.error}")
+            return _back(back, f"Grouped as “{name}” in the browser")
+        return _back(back, f"Not grouped: {outcome.error}")
     if action == "stash":
         n = await c.declutter.stash_items(keys, name or "Discovered")
         c.discovery.decide(suggestion, "accepted", name)
-        return _back("/ui/discover", f"Stashed {n} open tab(s) in “{name or 'Discovered'}”")
+        return _back(back, f"Stashed {n} open tab(s) in “{name or 'Discovered'}”")
     if action == "keep-one":
         closed, _ = await c.declutter.keep_one_of(keys)
         c.discovery.decide(suggestion, "accepted")
-        return _back("/ui/discover", f"Kept one; closed {closed} duplicate tab(s)")
+        return _back(back, f"Kept one; closed {closed} duplicate tab(s)")
     if action == "name-llm" and c.llm is not None and suggestion.ref is not None:
         run = c.store.topics.latest()
         items = c.store.items.get_many(keys[:8])
@@ -1040,6 +1067,6 @@ async def discover_act(
         )
         if run is not None and label:
             c.store.topics.set_label(run.id, suggestion.ref, label)
-            return _back("/ui/discover", f"Named “{label}”")
-        return _back("/ui/discover", "The local model gave no label")
-    return _back("/ui/discover", f"Unknown action {action}")
+            return _back(back, f"Named “{label}”")
+        return _back(back, "The local model gave no label")
+    return _back(back, f"Unknown action {action}")

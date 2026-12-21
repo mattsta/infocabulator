@@ -59,6 +59,25 @@ _TRACKING_PARAMS = frozenset(
 _KEPT_FRAGMENT_PREFIXES = ("#!", "#/")  # hash-routed single-page apps
 
 
+LOOPBACK = frozenset({"127.0.0.1", "localhost", "::1"})
+# This server's own dashboard/API pages are internal, like about: pages — never library items.
+# Configuration, not state: the composition root sets the configured port once at startup.
+_own_ports: frozenset[int] = frozenset({8737})
+
+
+def set_own_ports(ports: set[int] | frozenset[int]) -> None:
+    global _own_ports
+    _own_ports = frozenset(ports)
+
+
+def is_own_server(url: str) -> bool:
+    try:
+        parts = urlsplit(url)
+        return (parts.hostname or "").lower() in LOOPBACK and parts.port in _own_ports
+    except ValueError:
+        return False
+
+
 def identify(url: str) -> Identity:
     """Return the content identity for ``url``. Never raises."""
     url = url.strip()
@@ -67,6 +86,8 @@ def identify(url: str) -> Identity:
     except ValueError:
         return _internal(url)
     if parts.scheme not in ("http", "https") or not parts.hostname:
+        return _internal(url)
+    if is_own_server(url):
         return _internal(url)
 
     host = parts.hostname.lower()

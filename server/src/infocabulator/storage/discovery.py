@@ -71,6 +71,25 @@ class DiscoveryRepository:
         )
         return [(r["from_key"], r["to_key"]) for r in rows]
 
+    def scope(self, open_only: bool) -> set[str]:
+        """Library items to suggest from: open tabs only, or everything incl. closed ones."""
+        rows = self._db.query(
+            "SELECT i.key FROM items i WHERE i.kind != 'internal' AND (? = 0 OR EXISTS ("
+            "SELECT 1 FROM placements p JOIN windows w USING (agent_id, window_uid) "
+            "WHERE p.item_key = i.key AND w.is_open = 1))",
+            (1 if open_only else 0,),
+        )
+        return {r[0] for r in rows}
+
+    def opening_times_known(self) -> tuple[int, int]:
+        """(open tabs with an opening time, all open tabs) — tabs from before the extension
+        was installed have none (Firefox doesn't report when a tab was opened)."""
+        row = self._db.query(
+            "SELECT count(*) AS n, coalesce(sum(p.created_at IS NOT NULL), 0) AS stamped "
+            "FROM placements p JOIN windows w USING (agent_id, window_uid) WHERE w.is_open = 1"
+        )[0]
+        return row["stamped"], row["n"]
+
     def opened_in_windows(self) -> dict[tuple[str, str], list[tuple[datetime, str]]]:
         """(agent, window) → [(tab opened at, item key)] for open windows, stamped tabs only."""
         rows = self._db.query(

@@ -3,6 +3,7 @@
 sweep         every page and endpoint answers (offline, fast) — `make e2e`
 real-pages    real pages + real model: meaning search and topics — `make e2e-real`
 screenshots   PNGs of the main pages into --out — part of `make e2e-real`
+discover      Discover on a library: scopes, every member listed, screenshots
 idle          after catching up, an idle server makes no model requests
 firefox       the real extension in a real headless Firefox — `make e2e-firefox`
 """
@@ -45,10 +46,10 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.WARNING, format="%(levelname)s %(name)s: %(message)s")
 
-    needs_chrome = {"real-pages", "screenshots"} & set(args.checks)
+    needs_chrome = {"real-pages", "screenshots", "discover"} & set(args.checks)
     failed = []
     with contextlib.ExitStack() as stack:
-        models = bool({"real-pages", "firefox", "idle"} & set(args.checks))
+        models = bool({"real-pages", "firefox", "idle", "discover"} & set(args.checks))
         server = stack.enter_context(live_server(models=models, library=args.library))
         chrome = stack.enter_context(headless_chrome()) if needs_chrome else None
         for name in args.checks:
@@ -65,6 +66,8 @@ def main(argv: list[str] | None = None) -> int:
                         checks.sweep(server)
                     case "real-pages":
                         checks.real_pages(server, chrome)
+                    case "discover":
+                        checks.discover(server, chrome, args.out.resolve())
                     case "idle":
                         checks.idle(server)
                     case "screenshots":

@@ -224,19 +224,22 @@ class TopicService:
         self.running = False
         self.last_error: str | None = None
 
-    def compute(self, params: Params = Params()) -> TopicRun | None:
-        """Cluster every item that has a vector, then persist the run."""
+    def compute(
+        self, params: Params = Params(), scope: set[str] | None = None, scope_name: str = "all"
+    ) -> TopicRun | None:
+        """Cluster the items (in ``scope``, if given) that have a vector; persist the run."""
         if self._profile is None:
             self.last_error = "meaning search is disabled"
             return None
         self.running = True
         try:
             matrix = self._store.vectors.matrix(self._profile, pooled=True)
-            keys = matrix.keys
+            rows_in = [i for i, k in enumerate(matrix.keys) if scope is None or k in scope]
+            keys = [matrix.keys[i] for i in rows_in]
             if len(keys) < 6:
                 self.last_error = "need at least 6 items with vectors"
                 return None
-            vectors = matrix.vectors
+            vectors = matrix.vectors[rows_in]
             labels, stability = stable_labels(vectors, params)
             texts, titles = self._naming_texts(keys)
             names = topic_terms(texts, labels, titles=titles)
@@ -264,6 +267,7 @@ class TopicService:
                 **asdict(params),
                 "min_cluster_size": params.resolved_min_size(len(keys)),
                 "min_stability": MIN_STABILITY,
+                "scope": scope_name,
             }
             self._store.topics.save(self._clock(), self._profile, resolved, topics, noise)
             self.last_error = None

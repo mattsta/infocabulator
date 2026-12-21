@@ -1,18 +1,38 @@
 {% extends "base.html" %}
 {% block title %}Discover · Infocabulator{% endblock %}
-{% macro members(keys, limit=12) %}
+{% macro member(h) %}
+  <a href="{{ h.item.resume_url|href }}" target="_blank" rel="noopener noreferrer" {{ open_attrs(h.item.key) }}>{{ h.item.display_title }}</a>
+  <a class="edit" href="{{ query_url('/ui/item', key=h.item.key) }}">✎</a>
+{% endmacro %}
+{% macro state(h) %}{% if h.is_open %}open{% else %}closed{% endif %}{% endmacro %}
+{% macro members(s) %}
+  {# Every member is listed. Same title on the same site → one row that expands to each URL. #}
   <ol class="plan">
-  {% for key in keys[:limit] %}{% set h = hits.get(key) %}{% if h %}
-    <li><a href="{{ h.item.resume_url|href }}" target="_blank" rel="noopener noreferrer" {{ open_attrs(h.item.key) }}>{{ h.item.display_title }}</a>
-      <a class="edit" href="{{ query_url('/ui/item', key=h.item.key) }}">✎</a>
-      <span class="muted small">{{ h.item.channel or (h.item.url|site) }}{% if h.is_open %} · open{% endif %}{% for t in h.item.tags %} · #{{ t }}{% endfor %}</span></li>
-  {% endif %}{% endfor %}
-  {% if keys|length > limit %}<li class="muted small">… {{ keys|length - limit }} more</li>{% endif %}
+  {% for row in rows[s.id] %}{% set h = row[0] %}
+    <li>
+    {% if row|length == 1 %}
+      {{ member(h) }}
+      <span class="muted small">{{ h.item.channel or (h.item.url|site) }} · {{ state(h) }}{% for t in h.item.tags %} · #{{ t }}{% endfor %}</span>
+    {% else %}
+      {% set open_count = row|selectattr('is_open')|list|length %}
+      <details>
+        <summary>{{ h.item.display_title }}
+          <span class="muted small">{{ h.item.url|site }} · <strong>{{ row|length }} URLs with this title</strong>{% if open_count %} · {{ open_count }} open{% endif %}</span></summary>
+        <ol>
+        {% for h2 in row %}
+          <li>{{ member(h2) }} <span class="muted small">{{ h2.item.url }} · {{ state(h2) }}</span></li>
+        {% endfor %}
+        </ol>
+      </details>
+    {% endif %}
+    </li>
+  {% endfor %}
   </ol>
 {% endmacro %}
 {% macro actions(s) %}
   <form class="row" method="post" action="/ui/discover/act">
     <input type="hidden" name="id" value="{{ s.id }}">
+    <input type="hidden" name="scope" value="{{ found.scope }}">
     <input name="label" value="{{ s.name }}" placeholder="Name" size="22">
     <button name="action" value="tag" title="Add this tag to every item">Tag all</button>
     {% for agent_id in group_agents %}<input type="hidden" name="agent_id" value="{{ agent_id }}">{% endfor %}
@@ -23,44 +43,62 @@
     <button name="action" value="dismiss" class="danger">Dismiss</button>
   </form>
 {% endmacro %}
+{% set explain = {
+  'together': 'Tabs opened in the same window within 15 minutes of each other — often one research session.',
+  'same-content': 'Different URLs whose page text is identical or nearly identical (mirrors, tracking links, reposts).',
+  'linked': 'Pages on different sites that link to each other — a post citing a paper, a repo linking its docs: A links to B, B links to C, so A, B and C form a group. Links within one site are ignored (mostly menus). Only pages that have been read count.',
+} %}
 {% block content %}
 {% if topics_running %}<meta http-equiv="refresh" content="3">{% endif %}
 <h1>Discover</h1>
 <p class="muted">Structure found for you — never applied until you accept it. <em>Topics</em> come from meaning;
 the other groups come from facts (when tabs were opened, identical text, links).</p>
 
+<nav class="row">
+  Looking at:
+  {% for key, label in scopes.items() %}
+    {% if key == found.scope %}<strong>{{ label }}</strong>{% else %}<a href="/ui/discover{{ '?scope=all' if key == 'all' }}">{{ label }}</a>{% endif %}{{ ' · ' if not loop.last }}
+  {% endfor %}
+  <span class="muted small">({{ found.scope_size }} items)</span>
+</nav>
+
 <section class="panel">
   <h3>Topics by meaning
-    <span class="muted small">{% if run %}last found {{ run.created_at|ago_text }} · {{ run.items }} items · {{ run.topics|length }} topics · {{ run.noise }} without a clear topic{% else %}not computed yet{% endif %}</span></h3>
+    <span class="muted small">{% if run %}last found {{ run.created_at|ago_text }} over {{ scopes.get(run.params.get('scope', 'all'), 'everything')|lower }} · {{ run.items }} items · {{ run.topics|length }} topics · {{ run.noise }} without a clear topic{% else %}not computed yet{% endif %}</span></h3>
   <form class="row" method="post" action="/ui/discover/topics">
-    <button type="submit" {{ 'disabled' if topics_running }}>{{ 'Finding topics…' if topics_running else ('Find topics again' if run else 'Find topics') }}</button>
+    <input type="hidden" name="scope" value="{{ found.scope }}">
+    <button type="submit" {{ 'disabled' if topics_running }}>{{ 'Finding topics…' if topics_running else 'Find topics in ' ~ scopes[found.scope]|lower }}</button>
     {% if topics_error %}<span class="warn small">{{ topics_error }}</span>{% endif %}
   </form>
+  {% if found.topics_outside %}<p class="muted small">{{ found.topics_outside }} topic(s) from that run have fewer than 2 items in {{ scopes[found.scope]|lower }}, so they aren't shown here{% if found.scope == 'open' %} — switch to <a href="/ui/discover?scope=all">everything</a> to see them{% endif %}.</p>{% endif %}
   {% for s in groups['topic'] %}{% set ex = explanations.get(s.ref) %}
     <div class="suggestion">
       <h4>{{ s.name }} <span class="muted small">{{ s.why }}</span></h4>
       {% if ex %}<p class="muted small">from {% for site, share in ex.sites %}{{ site }} {{ (share * 100)|round|int }}%{{ ', ' if not loop.last }}{% endfor %}
         {% if ex.channels %} · channels {% for ch, share in ex.channels %}{{ ch }} {{ (share * 100)|round|int }}%{{ ', ' if not loop.last }}{% endfor %}{% endif %}
         {% if ex.single_site %} · <span class="warn">mostly one site — may be grouping by place, not topic</span>{% endif %}</p>{% endif %}
-      {{ members(s.keys) }}
+      {{ members(s) }}
       {{ actions(s) }}
     </div>
   {% else %}
-    {% if run %}<p class="muted small">No undecided topics.</p>{% endif %}
+    {% if run %}<p class="muted small">No undecided topics here.</p>{% endif %}
   {% endfor %}
 </section>
 
 {% for kind in ['together', 'same-content', 'linked'] %}
 <section class="panel">
   <h3>{{ titles[kind] }} <span class="muted small">{{ groups[kind]|length }}</span></h3>
+  <p class="muted small">{{ explain[kind] }}</p>
+  {% if kind == 'together' %}{% set known, total = found.opening_times %}{% if known < total %}<p class="muted small">Uses the {{ known }} of {{ total }} open tabs with a known opening time — Firefox doesn't say when older tabs were opened, so only tabs opened since the extension was installed count.</p>{% endif %}{% endif %}
+  {% if kind == 'linked' and found.broad_webs %}<p class="muted small">Not suggested: {% for n in found.broad_webs %}a web of {{ n }} pages{{ ', ' if not loop.last }}{% endfor %} — more than 12 pages linking together is too broad to be one group.</p>{% endif %}
   {% for s in groups[kind] %}
     <div class="suggestion">
       <h4 class="muted small">{{ s.why }}</h4>
-      {{ members(s.keys, 8) }}
+      {{ members(s) }}
       {{ actions(s) }}
     </div>
   {% else %}
-    <p class="muted small">Nothing found yet.</p>
+    <p class="muted small">Nothing found{{ ' among open tabs' if found.scope == 'open' }}.</p>
   {% endfor %}
 </section>
 {% endfor %}

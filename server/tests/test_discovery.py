@@ -189,12 +189,29 @@ def test_linked_components(store, clock):
         body = "words " * 60
         return f"<html><body><article><p>{body}<a href='{link}'>x</a></p></article></body></html>"
 
-    ingest.process_now(Capture("https://ex.com/1", Source.PAGE, html=page("https://ex.com/2")))
+    ingest.process_now(Capture("https://ex.com/1", Source.PAGE, html=page("https://paper.org/2")))
     ingest.process_now(
-        Capture("https://ex.com/2", Source.PAGE, html=page("https://elsewhere.org/"))
+        Capture("https://paper.org/2", Source.PAGE, html=page("https://elsewhere.org/"))
     )
     (s,) = Discovery(store, clock).linked()
-    assert s.keys == ("url:https://ex.com/1", "url:https://ex.com/2")
+    assert s.keys == ("url:https://ex.com/1", "url:https://paper.org/2")
+
+
+def test_links_within_one_site_are_navigation_not_suggestions(store, clock):
+    """Regression: GitHub's header / X's sidebar tied a site's pages into one group."""
+    ingest = Ingestor(store, clock)
+
+    def page(link):
+        body = "words " * 60
+        return f"<html><body><article><p>{body}<a href='{link}'>x</a></p></article></body></html>"
+
+    ingest.process_now(
+        Capture("https://github.com/a/b", Source.PAGE, html=page("https://github.com/"))
+    )
+    ingest.process_now(
+        Capture("https://github.com/", Source.PAGE, html=page("https://github.com/a/b"))
+    )
+    assert Discovery(store, clock).linked() == []
 
 
 # --- summaries -------------------------------------------------------------------------------
@@ -297,3 +314,132 @@ def test_title_words_outweigh_shared_api_words():
         "multiprocessing Process-based parallelism",
     ]
     assert topic_terms(texts, np.array([0, 0, 0]), titles=titles)[0][0] == "parallelism"
+
+
+# --- review feedback 2026-12-21: scope, no hidden members, own pages, broad link webs -----
+
+
+def _closed_and_open(store, clock):
+    """Three tabs opened together, then the window closed; three more open now."""
+    base = clock()
+    sync = SessionSync(store, clock)
+    a = agent(clock)
+    sync.apply_snapshot(
+        a,
+        [
+            window(
+                "old",
+                stamped("o1", 0, "https://old.com/1", 0, base),
+                stamped("o2", 1, "https://old.com/2", 1, base),
+                stamped("o3", 2, "https://old.com/3", 2, base),
+            )
+        ],
+    )
+    sync.apply_snapshot(
+        a,
+        [
+            window(
+                "new",
+                stamped("n1", 0, "https://new.com/1", 0, base),
+                stamped("n2", 1, "https://new.com/2", 1, base),
+                stamped("n3", 2, "https://new.com/3", 2, base),
+            )
+        ],
+    )
+
+
+def test_default_scope_is_open_tabs_only(store, clock):
+    _closed_and_open(store, clock)
+    discovery = Discovery(store, clock)
+    assert discovery.scope("open") == {f"url:https://new.com/{i}" for i in (1, 2, 3)}
+    assert len(discovery.scope("all")) == 6
+    found = discovery.findings()
+    assert found.scope == "open" and found.scope_size == 3
+
+
+def test_topics_are_filtered_to_scope_and_counted_when_outside(topical, clock):
+    TopicService(topical, "fake", clock).compute(Params(reducer="pca"))
+    discovery = Discovery(topical, clock)
+    inside = {k for k in discovery.scope("all") if "docs." in k}  # only the third group
+    topics, outside = discovery._topics(inside)
+    assert len(topics) == 1 and outside == 2
+
+
+def test_compute_topics_over_a_scope(topical, clock):
+    service = TopicService(topical, "fake", clock)
+    scope = {k for k in Discovery(topical, clock).scope("all") if "docs." not in k}
+    run = service.compute(Params(reducer="pca"), scope, "open")
+    assert run.items == 20 and run.params["scope"] == "open"
+
+
+def test_broad_link_webs_are_reported_not_suggested(store, clock):
+    ingest = Ingestor(store, clock)
+
+    def page(link):
+        body = "words " * 60
+        return f"<html><body><article><p>{body}<a href='{link}'>x</a></p></article></body></html>"
+
+    for i in range(15):  # a chain of 15 pages, each on its own site
+        ingest.process_now(
+            Capture(f"https://s{i}.org/p", Source.PAGE, html=page(f"https://s{i + 1}.org/p"))
+        )
+    ingest.process_now(Capture("https://s15.org/p", Source.PAGE, html=page("https://elsewhere/")))
+    found = Discovery(store, clock).findings("all")
+    assert found.groups["linked"] == [] and found.broad_webs == (16,)
+
+
+def test_discover_lists_every_member_and_collapses_same_title_urls(client, container):
+    base = container.clock()
+    tabs = [
+        ObservedTab(
+            f"m{i}",
+            i,
+            f"https://map.example/list/?bbox={i}",
+            "Vet Map & List",
+            created_at=base + timedelta(minutes=i),
+        )
+        for i in range(14)
+    ]
+    tabs += [stamped("x", 14, "https://other.example/a", 15, base)]
+    SessionSync(container.store, container.clock).apply_snapshot(
+        agent(container.clock), [window("w", *tabs)]
+    )
+    client.cookies.set("infocab_token", container.auth.token)
+    html = client.get("/ui/discover").text
+    assert "more</li>" not in html and "… " not in html
+    assert "14 URLs with this title" in html
+    for i in range(14):  # each URL is in the page, inside the expandable row
+        assert f"bbox={i}" in html
+
+
+def test_dashboard_pages_never_reach_discover(client, container):
+    base = container.clock()
+    SessionSync(container.store, container.clock).apply_snapshot(
+        agent(container.clock),
+        [
+            window(
+                "w",
+                stamped("a", 0, "http://127.0.0.1:8737/ui?q=a", 0, base),
+                stamped("b", 1, "http://127.0.0.1:8737/ui/explore", 1, base),
+                stamped("c", 2, "http://127.0.0.1:8737/ui/discover", 2, base),
+            )
+        ],
+    )
+    assert Discovery(container.store, container.clock).scope("all") == set()
+
+
+def test_together_explains_how_many_tabs_have_opening_times(client, container):
+    base = container.clock()
+    SessionSync(container.store, container.clock).apply_snapshot(
+        agent(container.clock),
+        [
+            window(
+                "w",
+                stamped("a", 0, "https://ex.com/a", 0, base),
+                ObservedTab("b", 1, "https://ex.com/b", "B"),
+            )
+        ],
+    )
+    assert container.discovery.findings().opening_times == (1, 2)
+    client.cookies.set("infocab_token", container.auth.token)
+    assert "Uses the 1 of 2 open tabs with a known opening time" in client.get("/ui/discover").text

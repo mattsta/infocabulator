@@ -214,7 +214,42 @@ def idle(server: LiveServer, quiet_seconds: float = 30) -> Report:
     return report
 
 
+def discover(server: LiveServer, chrome: Chrome, out: Path) -> Report:
+    """Discover on a (copied) library: topics over open tabs; both scopes render every
+    member, never a dashboard page, never "… N more"; full-page screenshots for review."""
+    report = Report("discover")
+    container = server.container
+    if container.embedder is not None:
+        server.settle(0)
+        wait_until(
+            lambda: not container.store.vectors.missing_items(container.embedder.profile_name, 1),
+            600,
+            "the catch-up to finish",
+        )
+        run = container.topics.compute(scope=container.discovery.scope("open"), scope_name="open")
+        report.note(f"topics over open tabs: {len(run.topics) if run else 0}")
+    client = server.dashboard()
+    for scope in ("open", "all"):
+        found = container.discovery.findings(scope)
+        sizes = {kind: [len(s.keys) for s in ss] for kind, ss in found.groups.items()}
+        report.note(
+            f"{scope}: {found.scope_size} items; suggestions (sizes) {sizes}; "
+            f"broad link webs {list(found.broad_webs)}"
+        )
+        html = client.get("/ui/discover", params={"scope": scope}).text
+        report.expect("more</li>" not in html, f"{scope}: a list is truncated with '… more'")
+        listed = sum(html.count(f"127.0.0.1:{port}/ui") for port in {server.settings.port, 8737})
+        listed += html.count("· Infocabulator</a>")
+        report.expect(listed == 0, f"{scope}: {listed} dashboard pages listed as items")
+        path = "/ui/discover" + ("?scope=all" if scope == "all" else "")
+        chrome.open(server.login_url(path))
+        shot = chrome.screenshot(server.url + path, out / f"discover-{scope}.png", height=3000)
+        report.note(f"screenshot {shot}")
+    return report
+
+
 CHECKS: dict[str, Callable[..., Report]] = {
+    "discover": discover,
     "idle": idle,
     "sweep": sweep,
     "real-pages": real_pages,

@@ -250,6 +250,8 @@ in a Wikipedia-heavy library (→ relative to the library's own mix).
 
 ## Change log
 
+- 2026-12-21 — Review of Discover on the real library: scope (open tabs by default), every member listed (same-title rows collapse and expand), dashboard pages internal, cross-site links only, opening-time coverage shown (0.8.3).
+
 - 2026-12-21 — Real-Firefox suite (`make e2e-firefox`): found the missing `tabGroups` permission and YouTube's new `get_panel` transcript format; both fixed (0.8.1). Caption files return empty under automation; the panel path is the verified one.
 - 2026-12-21 — 7.7–7.9 done: Discover (facts + topics), summaries, optional local-model names.
 - 2026-12-11 — 7.5 done: read unloaded tabs a few at a time.

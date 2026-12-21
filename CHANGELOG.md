@@ -2,6 +2,22 @@
 
 Versions are shared by the server and the extension. Milestones: `docs/roadmap.md`.
 
+## 0.8.3 — 2026-12-21 · Discover you can use
+
+- **Open tabs by default:** Discover looked at every item ever seen, including closed tabs.
+  It now shows open tabs, with a switch to "Everything, including closed tabs"; topics are
+  found within the chosen scope, and every row says *open* or *closed*.
+- **Nothing hidden:** no more "… N more" in Discover or Explore — every member is listed.
+  The same title on the same site (a map page saved at 12 `?bbox=` URLs) is one row with
+  a count that expands to each URL.
+- **The dashboard is not part of your library:** its own pages (`127.0.0.1:8737/ui…`) are
+  internal, like `about:` pages; existing ones are reclassified at startup.
+- **Linked to each other** now counts links between *different* sites only (links within a
+  site were menus — GitHub's header, X's sidebar — and tied whole sites together), says
+  what it means, and reports a web of more than 12 pages instead of suggesting it.
+- **Opened together** says how many open tabs have a known opening time.
+- `devtools discover --library PATH`: checks Discover on a copy of a real library.
+
 ## 0.8.2 — 2026-12-21 · quiet server
 
 - **Fixed: `make serve` flooded the log** with a model health check and an HTTP line for

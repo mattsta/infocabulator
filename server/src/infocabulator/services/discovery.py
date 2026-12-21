@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from datetime import timedelta
 
 from ..content.fingerprint import PERMUTATIONS, similarity
+from ..domain.identity import site_of
 from ..domain.time import Clock, utcnow
 from ..storage import Store
 from ..storage.discovery import members_hash
@@ -19,6 +20,8 @@ from ..storage.discovery import members_hash
 TOGETHER_GAP = timedelta(minutes=15)
 TOGETHER_MIN = 3
 NEAR_DUPLICATE = 0.8  # estimated Jaccard of 5-word shingles
+LINKED_MAX = 12  # a bigger web of links is too broad to be one suggestion
+SCOPES = {"open": "Open tabs", "all": "Everything, including closed tabs"}
 BANDS, ROWS = 16, PERMUTATIONS // 16
 
 
@@ -36,17 +39,51 @@ class Suggestion:
         return f"{self.kind}:{members_hash(self.keys)[:16]}"
 
 
+@dataclass(frozen=True, slots=True)
+class Findings:
+    scope: str
+    scope_size: int
+    groups: dict[str, list[Suggestion]]
+    broad_webs: tuple[int, ...]  # sizes of link webs too big to suggest as one group
+    topics_outside: int  # topics of the latest run with < 2 members in this scope
+    opening_times: tuple[int, int]  # (open tabs with a known opening time, open tabs)
+
+
 class Discovery:
     def __init__(self, store: Store, clock: Clock = utcnow) -> None:
         self._store = store
         self._clock = clock
 
+    def scope(self, name: str) -> set[str]:
+        return self._store.discovery.scope(open_only=name != "all")
+
+    def findings(self, scope_name: str = "open") -> Findings:
+        scope_name = scope_name if scope_name in SCOPES else "open"
+        scope = self.scope(scope_name)
+        linked, webs = self._linked(scope)
+        topics, outside = self._topics(scope)
+        return Findings(
+            scope=scope_name,
+            scope_size=len(scope),
+            groups={
+                "topic": topics,
+                "together": self.opened_together(scope),
+                "same-content": self.same_content(scope),
+                "linked": linked,
+            },
+            broad_webs=webs,
+            topics_outside=outside,
+            opening_times=self._store.discovery.opening_times_known(),
+        )
+
     # -- mechanical ----------------------------------------------------------------------
-    def opened_together(self) -> list[Suggestion]:
+    def opened_together(self, scope: set[str] | None = None) -> list[Suggestion]:
         """Tabs opened in the same window within minutes of each other."""
         out = []
         for (_agent, _window), opened in self._store.discovery.opened_in_windows().items():
             run: list[tuple] = []
+            if scope is not None:
+                opened = [(stamp, key) for stamp, key in opened if key in scope]
             for stamp, key in [*opened, (None, None)]:
                 if run and (stamp is None or stamp - run[-1][0] > TOGETHER_GAP):
                     keys = tuple(dict.fromkeys(k for _, k in run))
@@ -65,7 +102,7 @@ class Discovery:
                     run.append((stamp, key))
         return self._undecided(out)
 
-    def same_content(self) -> list[Suggestion]:
+    def same_content(self, scope: set[str] | None = None) -> list[Suggestion]:
         """The same article behind different URLs: identical text, or near-identical."""
         groups = [set(g) for g in self._store.discovery.same_hash_groups()]
         signatures = self._store.discovery.minhashes()
@@ -94,6 +131,9 @@ class Discovery:
             clusters[find(i)].add(key)
         groups += [c for c in clusters.values() if len(c) > 1]
         merged = _merge_overlapping(groups)
+        if scope is not None:
+            merged = [g & scope for g in merged]
+            merged = [g for g in merged if len(g) > 1]
         return self._undecided(
             [
                 Suggestion(
@@ -105,13 +145,24 @@ class Discovery:
             ]
         )
 
-    def linked(self) -> list[Suggestion]:
-        """Items in your library that link to each other (connected groups of ≥ 2)."""
+    def linked(self, scope: set[str] | None = None) -> list[Suggestion]:
+        return self._linked(scope)[0]
+
+    def _linked(self, scope: set[str] | None) -> tuple[list[Suggestion], tuple[int, ...]]:
+        """Pages on different sites whose links point at each other (A links to B, B to C …),
+        as small connected groups. Links within one site are skipped: they are mostly
+        navigation (GitHub's header, X's sidebar), which tied whole sites together.
+        A web larger than LINKED_MAX is reported by size, not suggested."""
         pairs = self._store.discovery.library_links()
         neighbours: dict[str, set[str]] = defaultdict(set)
         for a, b in pairs:
+            if scope is not None and (a not in scope or b not in scope):
+                continue
+            if _site_of_key(a) == _site_of_key(b):
+                continue
             neighbours[a].add(b)
             neighbours[b].add(a)
+        webs: list[int] = []
         seen: set[str] = set()
         out = []
         for start in neighbours:
@@ -125,44 +176,49 @@ class Discovery:
                 component.add(node)
                 stack.extend(neighbours[node] - component)
             seen |= component
-            if len(component) >= 2:
+            if len(component) > LINKED_MAX:
+                webs.append(len(component))
+            elif len(component) >= 2:
                 out.append(
                     Suggestion(
                         "linked",
                         tuple(sorted(component)),
-                        f"{len(component)} items that link to each other",
+                        f"{len(component)} pages that link to each other",
                     )
                 )
-        return self._undecided(out)
+        return self._undecided(out), tuple(sorted(webs, reverse=True))
 
-    def topics(self) -> list[Suggestion]:
+    def topics(self, scope: set[str] | None = None) -> list[Suggestion]:
+        return self._topics(scope)[0]
+
+    def _topics(self, scope: set[str] | None) -> tuple[list[Suggestion], int]:
         """Topics from the latest meaning run, as "these N look like one topic"."""
         run = self._store.topics.latest()
         if run is None:
-            return []
+            return [], 0
         out = []
+        outside = 0
         for t in run.topics:
+            keys = tuple(k for k, _ in t.members if scope is None or k in scope)
+            if len(keys) < 2:
+                outside += 1
+                continue
             stability = f" · stable {round(t.stability * 100)}%" if t.stability is not None else ""
             out.append(
                 Suggestion(
                     "topic",
-                    tuple(k for k, _ in t.members),
-                    f"{len(t.members)} items · cohesion {t.cohesion:.2f}{stability}",
+                    keys,
+                    f"{len(keys)} items · cohesion {t.cohesion:.2f}{stability}",
                     score=t.stability or 0.0,
                     name=t.title,
                     ref=t.cluster,
                 )
             )
         out.sort(key=lambda s: (-len(s.keys), s.name))
-        return self._undecided(out)
+        return self._undecided(out), outside
 
-    def all(self) -> dict[str, list[Suggestion]]:
-        return {
-            "topic": self.topics(),
-            "together": self.opened_together(),
-            "same-content": self.same_content(),
-            "linked": self.linked(),
-        }
+    def all(self, scope_name: str = "open") -> dict[str, list[Suggestion]]:
+        return self.findings(scope_name).groups
 
     # -- decisions -------------------------------------------------------------------------
     def decide(self, suggestion: Suggestion, status: str, label: str = "") -> None:
@@ -176,6 +232,11 @@ class Discovery:
             return []
         decided = self._store.discovery.decisions(suggestions[0].kind)
         return [s for s in suggestions if members_hash(s.keys) not in decided]
+
+
+def _site_of_key(key: str) -> str:
+    kind, _, rest = key.partition(":")
+    return (site_of(rest) or rest) if kind == "url" else "youtube.com"
 
 
 def _merge_overlapping(groups: list[set[str]]) -> list[set[str]]:
