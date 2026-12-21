@@ -1,3 +1,5 @@
+"""Request helpers shared by the routes: the container, and who is calling (token or cookie)."""
+
 from __future__ import annotations
 
 from fastapi import HTTPException, Request, status

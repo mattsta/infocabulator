@@ -8,9 +8,9 @@ from test_declutter import DOC, YT, FakeHub
 
 from infocabulator.bridge.actions import BrowserActions
 from infocabulator.bridge.declutter import Declutter
+from infocabulator.bridge.journal import ActionJournal
 from infocabulator.domain.models import Agent, ObservedTab
 from infocabulator.domain.query import parse_query
-from infocabulator.services.journal import ActionJournal
 from infocabulator.services.session_sync import SessionSync
 
 

@@ -22,6 +22,12 @@
 
 ## Commands
 
-- `make test`, `make lint`, `make fmt`, `make check`
-- `make serve`, `make token`, `make ext-run`
-- Server data dir override for experiments: `INFOCAB_DATA_DIR=/tmp/x make serve`
+- `make test`, `make lint`, `make fmt`, `make check` (includes `tests/test_conformance.py`:
+  layering, pure domain, module map in architecture §3, docstrings, no machine-specific
+  paths, every make target documented)
+- `make serve`, `make token`, `make doctor`, `make ext-run`
+- `make e2e`, `make e2e-real`, `make e2e-pages`, `make e2e-firefox`, `make scale`,
+  `make coldstart` (see the runbook's release checklist)
+- New module → a docstring and a line in architecture §3 (`uv run python -m devtools.module_map`)
+- Never write one machine's paths into tracked files (no home dirs, no private projects)
+- Server data dir override for experiments: `INFOCAB_DATA_DIR=<some temp dir> make serve`

@@ -194,7 +194,7 @@ progress reported for the automatic scroll; a real wheel scroll then reported 67
 **Notes:** real-model probe "packing items into bins" vs "pasta" against a bin-packing doc:
 EmbeddingGemma **+0.39**, Qwen3-0.6B +0.18, bge-m3 +0.04 → EmbeddingGemma stays default.
 Reference (sentence-transformers) agreement for these exact GGUF files is carried from the
-an earlier project audit (0 mismatches / 43,056 vectors); re-running it here would need the
+earlier project's audit (0 mismatches / 43,056 vectors); re-running it here would need the
 multi-GB reference stack, so `verify` does self-consistency checks instead.
 
 ### 7.7 — Mechanical structure · `verified (automated + real pages)` (2026-12-21)
@@ -246,7 +246,7 @@ in a Wikipedia-heavy library (→ relative to the library's own mix).
 | Embeddings can be partly inverted             | documented in ADR-0011; data dir is private                            |
 | Model change without stored text              | vectors record pipeline version; re-capture on next load / 7.5         |
 | Default retention level                       | `digest` proposed — **user to confirm**                                |
-| Models: link or copy from an earlier project   | **user to decide** in 7.0                                              |
+| Models: link or copy from an earlier project  | **user to decide** in 7.0                                              |
 
 ## Change log
 

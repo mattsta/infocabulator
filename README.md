@@ -102,6 +102,9 @@ Everything else — using it, settings, troubleshooting — is in
 
 ```sh
 make help         # every target
+make test         # server tests only           make lint / make fmt   # ruff check / format
+make ext-test     # extension unit tests (Node)  make ext-lint         # Mozilla's web-ext lint
+make schema       # regenerate the archive JSON schema after changing the export format
 make check        # ruff, server tests, extension tests, Mozilla's web-ext lint
 make e2e          # real server + simulated browser: every page and endpoint answers
 make e2e-real     # + real pages in headless Chrome, the real model, live updates, ⌘K

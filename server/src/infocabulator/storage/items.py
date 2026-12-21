@@ -1,3 +1,5 @@
+"""Items: one row per page identity, with titles, metadata and curation. Owns: items."""
+
 from __future__ import annotations
 
 import sqlite3

@@ -1,7 +1,8 @@
 """Embedding model profiles: how each model must be run and prompted.
 
 Prompts are the ones published in each model's sentence-transformers config (as
-recorded and reference-audited in the earlier project, whose GGUF files we hard-link).
+recorded and reference-audited in an earlier project; the GGUF files come from each
+model's official Hugging Face repository).
 """
 
 from __future__ import annotations

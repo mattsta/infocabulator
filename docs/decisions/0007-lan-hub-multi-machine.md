@@ -1,6 +1,7 @@
 # 0007 — Multi-machine via one LAN hub server (hub-and-spoke)
 
-**Status:** Accepted (2026-12-10, implemented in M4)
+**Status:** Accepted (2026-12-10, implemented in M4). First deployments run each install as
+its own island; the network is deferred, not dropped — see [ADR-0016](0016-self-managing-islands.md).
 
 ## Context
 

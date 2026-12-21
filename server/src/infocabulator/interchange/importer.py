@@ -1,3 +1,5 @@
+"""Import an archive: replace the library, or merge it into the current one."""
+
 from __future__ import annotations
 
 from dataclasses import dataclass, replace

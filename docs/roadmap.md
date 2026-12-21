@@ -452,6 +452,17 @@ deliberately deferred (backlog in the plan).
 user's: install the service, a day of real use, then the other machines (plan →
 "Verification before distribution").
 
+**After M9 (0.12.1, 2026-12-21, from the user's feedback):**
+
+- [x] Discover → Split… a topic that mixes unrelated pages; Topic detail (ADR-0017)
+- [x] README: install on a new machine (macOS/Linux), run and maintain; runbook §4d;
+      `make coldstart` proves a fresh clone installs and runs
+- [x] Repository ready to publish: local paths and private project names removed from all
+      files and all history; `tests/test_conformance.py` guards layering, a pure domain,
+      the module map, docstrings, machine-specific paths and documented make targets
+- [ ] Full QA walkthrough of every feature and integration (the user), then live use on
+      several machines and the public release
+
 ## Unscheduled — Server-to-server federation
 
 M4 makes one hub serve many machines. Federation is the next step: several

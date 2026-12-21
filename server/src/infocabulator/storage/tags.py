@@ -1,3 +1,5 @@
+"""Hierarchical tags and which items carry them. Owns: tags, item_tags."""
+
 from __future__ import annotations
 
 from collections import defaultdict

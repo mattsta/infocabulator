@@ -1,4 +1,5 @@
-"""``infocab`` command line: serve, token, export, import, schema."""
+"""``infocab`` command line: serve, token, doctor, service, backup/restore, models, pair,
+export/import, schema (``infocab --help``)."""
 
 from __future__ import annotations
 

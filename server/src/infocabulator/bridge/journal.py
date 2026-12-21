@@ -26,7 +26,7 @@ from ..storage import Store
 from ..storage.action_log import LoggedAction
 
 if TYPE_CHECKING:
-    from ..bridge.actions import BrowserActions
+    from .actions import BrowserActions
 
 UNDO_WINDOW = timedelta(hours=24)
 

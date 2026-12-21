@@ -20,7 +20,7 @@ from .actions import BrowserActions, reading_position
 from .hub import Outcome
 
 if TYPE_CHECKING:
-    from ..services.journal import ActionJournal
+    from .journal import ActionJournal
 
 LOOSE = "Loose tabs"
 

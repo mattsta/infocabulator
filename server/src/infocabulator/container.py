@@ -12,6 +12,7 @@ from .auth import Authenticator, OwnerToken
 from .bridge.actions import BrowserActions
 from .bridge.declutter import Declutter
 from .bridge.hub import AgentHub
+from .bridge.journal import ActionJournal
 from .bridge.trickle import ReadingTrickle
 from .config import DEFAULT_PORT, Settings
 from .domain.identity import is_own_server, set_own_ports
@@ -31,7 +32,6 @@ from .services.explore import ExploreService
 from .services.health import Health
 from .services.housekeeping import Housekeeper
 from .services.ingest import Ingestor
-from .services.journal import ActionJournal
 from .services.llm import LocalLLM
 from .services.meaning import MeaningService
 from .services.overview import SessionOverview

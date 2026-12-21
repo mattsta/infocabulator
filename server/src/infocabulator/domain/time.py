@@ -1,3 +1,5 @@
+"""Time: the injectable Clock type and timezone-aware UTC now."""
+
 from __future__ import annotations
 
 from collections.abc import Callable

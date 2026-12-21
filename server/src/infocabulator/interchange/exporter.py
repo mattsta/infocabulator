@@ -1,3 +1,5 @@
+"""Export the library as a versioned archive (docs/interchange-format.md)."""
+
 from __future__ import annotations
 
 from .. import __version__

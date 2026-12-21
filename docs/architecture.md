@@ -41,43 +41,115 @@ last placements — a free "last known layout" that M4 turns into restorable sta
 
 ## 3. Module map (server)
 
+Generated from the code — each module's docstring, first line
+(`cd server && uv run python -m devtools.module_map`); `tests/test_conformance.py` fails
+when a module is missing here.
+
 ```
 infocabulator/
-  domain/          pure logic, no I/O
-    identity.py      URL → Identity(key, kind, canonical_url)
-    titles.py        clean_title(), is_meaningful_title()
-    tags.py          tag path normalization
-    models.py        Item (+ title ranking, merge rules), Placement, WindowRecord, Agent,
-                     ObservedTab/ObservedWindow (what a browser reports)
-    time.py          Clock type, utcnow()
-  storage/         SQLite persistence; each repository owns its tables
-    database.py      connection, re-entrant transactions, migrations runner
-    migrations.py    ordered schema migrations (PRAGMA user_version)
-    items.py         ItemRepository
-    sessions.py      SessionRepository (agents, windows, placements)
-    tags.py          TagRepository
-    jobs.py          JobRepository (resolution queue)
-    search_index.py  SearchIndex (owns the FTS5 table)
-    meta.py          key/value (instance_id)
-    store.py         Store — façade wiring repositories to one Database
-  services/        use-cases orchestrating repositories
-    session_sync.py  snapshot → items/placements/jobs
-    search.py        query → ranked hits with placements
-  resolution/      metadata acquisition
-    base.py          Resolver protocol, Metadata, ResolveResult
-    youtube.py       oEmbed resolver
-    pages.py         generic <title>/og:title resolver
-    throttle.py      per-host minimum interval
-    worker.py        background loop: due jobs → resolvers → item updates, backoff
-  interchange/     archive format (export/import)
-  bridge/          extension wire protocol + live connection hub
-  api/             FastAPI app: REST, WebSocket, dashboard (Jinja, zero JS)
-  container.py     composition root (the only place that wires things together)
-  cli.py           `infocab serve|token|export|import|schema`
+  api/                HTTP / WebSocket / dashboard surface
+    app.py            FastAPI application factory
+    columns.py        Library table columns: what can be shown, how each one sorts, and the defaults
+    deps.py           Request helpers shared by the routes: the container, and who is calling (token or cookie)
+    hosts.py          Host check (M9.14): refuse requests addressed to a name this server doesn't answer to
+    routes_api.py     JSON API used by the extension sidebar, the dashboard, and scripts
+    routes_live.py    Live dashboard (M9.9): server-sent events for what changes while a page is open
+    routes_meaning.py The Meaning screens (M8.2): map, structure, compare, model
+    routes_ui.py      Server-rendered dashboard
+    routes_ws.py      WebSocket endpoint for the browser extension (docs/protocol.md)
+    schemas.py        HTTP response/request shapes. Built from domain objects; never persisted
+  auth.py             Who is calling: the local owner, or a paired device (architecture §5, ADR-0007)
+  bridge/             Extension wire protocol and live connection hub
+    actions.py        Browser actions: server-side decisions projected onto browsers via primitive commands
+    declutter.py      Declutter (M5): close tabs without fear
+    hub.py            Registry of live extension connections; routes commands and awaits their results
+    journal.py        The action journal (M9.2): record what a user action did, so it can be undone
+    protocol.py       Wire protocol v1 between extension and server — see docs/protocol.md
+    trickle.py        Read unloaded tabs gradually, in the background (M9.6)
+  cli.py              ``infocab`` command line: serve, token, doctor, service, backup/restore, models, pair,
+  config.py           Runtime settings, from environment variables with sensible local defaults
+  container.py        Composition root — the only place that knows how the pieces fit together
+  content/            Page content (M7): extraction, fingerprints, key phrases, retention policy
+    extract.py        Extract what a captured page says: main text, metadata, structure, links
+    fingerprint.py    Content fingerprints: exact (hash of normalized text) and near-duplicate (MinHash)
+    keyphrases.py     Key phrases without a model: frequent informative 1–3-word phrases
+    policy.py         Retention levels (ADR-0011): what is kept on disk after in-memory processing
+    summary.py        Extractive summaries (M7.9): the page's own sentences that best cover its key phrases
+  domain/             Pure domain logic: no I/O, no framework imports
+    durations.py      Parsing of the duration / offset notations we meet in the wild
+    identity.py       Content identity: turn any URL into a stable item key
+    models.py         Domain entities. Pure data + the rules that govern how they change
+    planning.py       Fitting the backlog into time you actually have (M6). Pure functions, no I/O
+    query.py          Search query language shared by the sidebar, dashboard and saved views
+    tags.py           Hierarchical tag paths, e.g. ``learn/rust/async``
+    time.py           Time: the injectable Clock type and timezone-aware UTC now
+    titles.py         Title hygiene: clean browser/site noise and reject placeholder titles
+  embedding/          Local embeddings (M7.6, ADR-0012): adapted from an earlier project of the author's
+    chunking.py       Structure-aware chunking of a text into spans that each fit a token budget
+    install.py        Put a profile's GGUF file in place: link from a folder you already have, or download it
+    profiles.py       Embedding model profiles: how each model must be run and prompted
+    runtime.py        One ``llama-server --embeddings`` per profile, started and supervised by our server
+  interchange/        Versioned archive format for export / import
+    archive.py        ``infocabulator.archive`` v1 — see docs/interchange-format.md
+    exporter.py       Export the library as a versioned archive (docs/interchange-format.md)
+    importer.py       Import an archive: replace the library, or merge it into the current one
+  resolution/         Metadata acquisition from external sources
+    base.py           Resolver contract. A resolver knows one source and nothing about storage
+    pages.py          Generic page title: fetch the document head (no cookies) and read <title> / og:title
+    throttle.py       Polite per-host request pacing with a circuit breaker for push-back (429/503)
+    worker.py         Background loop: due jobs → resolver chain → item updates, with backoff
+    youtube.py        YouTube oEmbed: title, channel and thumbnail without an API key or loading the tab
+  service.py          Run the server as a per-user service (M9.3): starts at login, restarts if it crashes
+  services/           Use-cases orchestrating repositories
+    activity.py       Attention (M6): how long an item was actually in front of you
+    curation.py       Human organization: status, priority, notes, titles, tags, window names, saved views
+    discovery.py      Discovery (M7.7/7.8): structure you didn't create by hand, offered as suggestions
+    embedding.py      Turning content into vectors (M7.6): chunk → embed → store; plus query vectors
+    explore.py        Explore: the same items arranged as trees along different hierarchies
+    health.py         Health checks (M9.4, M9.8): is this install working, and if not, what to do
+    housekeeping.py   Periodic upkeep: retire silent browsers' windows, drop expired queued commands, and
+    ingest.py         Ingestion (M7, ADR-0010/0011): captured page → extract → retain
+    llm.py            Optional local language model (M7.9) for naming topics. Off unless INFOCAB_LLM_URL is set
+    meaning.py        The meaning model (M8.2): one place that turns stored vectors into everything the
+    overview.py       Read model: agents → windows → tabs with resolved titles (the 'sessions' hierarchy)
+    palette.py        Command palette (M9.11): everything you can go to or do, ranked for what you typed
+    planner.py        Plan time (M6): what fits in the next N minutes, and a week of slots
+    playback.py       Apply what a content script saw inside a loaded page (player duration, position, …)
+    review.py         Resurface & review (M6): bring back what got forgotten; show what actually happened
+    search.py         Query → ranked hits, each with every place the item is (or was last) open
+    semantic.py       Meaning search and "similar to this" (M7.3/7.8) over stored vectors
+    session_sync.py   Reconcile a complete browser snapshot into items, windows and placements (ADR-0004)
+    topics.py         Topics by meaning (M7.8): cluster item vectors, name, explain, measure stability
+  storage/            SQLite persistence. Each repository owns its tables
+    action_log.py     The action journal's storage (M9.2). Owns: action_log
+    active.py         What is *active* — the one definition every view, count and background job uses
+    backups.py        Backups of the database (M9.1): consistent snapshots, rotation, restore
+    content.py        Captured page content (M7): writes exactly what the retention level allows (ADR-0011)
+    database.py       SQLite connection with re-entrant transactions and ordered migrations
+    devices.py        Paired devices: other machines' browsers / dashboards allowed to use this hub (ADR-0007)
+    discovery.py      Facts for discovery (M7.7) and the user's decisions on suggestions
+    events.py         Activity log (M6): what happened to which item, when — the basis for history,
+    item_query.py     Read-only filtered item queries
+    items.py          Items: one row per page identity, with titles, metadata and curation. Owns: items
+    jobs.py           Persistent resolution job queue (survives server restarts)
+    map_positions.py  Where each page sits on the Meaning map, kept so the map stays put (M8.2)
+    meta.py           Small key/value settings owned by the server (instance id, UI defaults, …)
+    migrations.py     Ordered schema migrations. Append only — never edit a released entry
+    outbox.py         Commands waiting for an offline browser; delivered when it reconnects, or expire
+    search_index.py   Owns the FTS5 table. Nobody else reads or writes ``items_fts`` (ADR-0002)
+    sessions.py       Agents, windows and placements — *where* items are open
+    stashes.py        Stashes: named collections of closed tabs (M5). Items stay in the library
+    store.py          Store: one Database, all repositories. The unit the rest of the app depends on
+    tags.py           Hierarchical tags and which items carry them. Owns: tags, item_tags
+    topics.py         Topic runs (M7.8): clusters found by meaning, persisted so pages load instantly
+    vectors.py        Embedding vectors (M7.6), with an in-memory matrix per profile for fast similarity
+    views.py          Saved views ("points of view"): named queries in the search language
 ```
 
-Dependency direction: `api/bridge → services/resolution/interchange → storage → domain`.
-`domain` imports nothing from the project; nothing imports `api`.
+Dependency direction: `api/bridge → services/resolution/interchange → storage → domain`
+(`content/` and `embedding/` are leaf libraries at the bottom). `domain` imports nothing from
+the project and does no I/O; nothing imports `api`; only `container.py` builds the
+Container. All three are enforced by `tests/test_conformance.py`.
 
 ## 4. Key flows
 
@@ -131,6 +203,20 @@ Primitives: `activate`, `open`, `set_window_title`, `group_tabs`, `ungroup_tabs`
 Browsers advertise optional features in `hello.capabilities`. The sidebar
 bypasses the server for jumping (it can call tab APIs itself).
 
+### 4.6 Query language & organizing (M3)
+
+`domain/query.py` parses `terms #tag is:queued is:any kind:video p:2 sort:length` (scope: open items unless `is:closed`/`is:any`)
+into an `ItemQuery`; `storage/item_query.py` (`ItemFinder`, read-only, joins
+items/tags/placements/windows) applies filters, FTS supplies relevance order.
+Sorting is a `SortSpec` (field + direction) over any column; SQLite gets a
+`host(url)` function so site sorting/filtering stays in SQL. `ItemFinder` is the
+_only_ way to turn a query into items and always applies the free-text part itself
+(a bulk action once ignored it — see roadmap M5). Saved views are named
+query strings plus dashboard columns. `services/explore.py` arranges the same
+search results as trees along a chosen dimension (tag, domain, channel, date,
+status, window). `services/curation.py` holds human edits
+(status, priority, notes, user titles, tags, window names, views) and triage order.
+
 ### 4.7 Declutter (M5)
 
 `bridge/declutter.py` _records first, then closes_: tabs become entries of a named
@@ -161,26 +247,26 @@ similar items), `services/topics.py` (UMAP → HDBSCAN → stability filter → 
 then words inside pages, then meaning; bulk browser actions use exact matches only.
 Detailed plan: `docs/plans/M7-know-the-pages.md`.
 
-### 4.6 Query language & organizing (M3)
+### 4.10 End-to-end tooling (`server/devtools/`)
 
-`domain/query.py` parses `terms #tag is:queued is:any kind:video p:2 sort:length` (scope: open items unless `is:closed`/`is:any`)
-into an `ItemQuery`; `storage/item_query.py` (`ItemFinder`, read-only, joins
-items/tags/placements/windows) applies filters, FTS supplies relevance order.
-Sorting is a `SortSpec` (field + direction) over any column; SQLite gets a
-`host(url)` function so site sorting/filtering stays in SQL. `ItemFinder` is the
-_only_ way to turn a query into items and always applies the free-text part itself
-(a bulk action once ignored it — see roadmap M5). Saved views are named
-query strings plus dashboard columns. `services/explore.py` arranges the same
-search results as trees along a chosen dimension (tag, domain, channel, date,
-status, window). `services/curation.py` holds human edits
-(status, priority, notes, user titles, tags, window names, views) and triage order.
+Not shipped in the package. `harness.py` runs the real app in-process (uvicorn on its own
+event loop, throwaway data dir) and speaks the wire protocol as a simulated browser (which
+can also answer commands); `chrome.py` drives headless Chrome over the DevTools protocol (real
+key input, screenshots); `firefox.py` drives a real headless Firefox over Marionette
+(installs the extension, privileged tab control, refuses to start while a Firefox update is
+staged); `checks.py` / `firefox_checks.py` hold the named checks behind `make e2e`,
+`make e2e-real`, `make e2e-pages`, `make e2e-firefox` — each check declares what it needs, and
+the runner fails a name it can't run. Also: `scale.py` (load test with budgets, `make scale`),
+`coldstart.py` (a fresh clone installs and runs, `make coldstart`), `topic_split.py` (what
+Split would offer, on a copy of a library), `module_map.py` (§3), `vendor_eva.py` /
+`vendor_fonts.py` (refresh the vendored UI kit and fonts), `shot.py` (screenshot any page).
 
-### 4.13 Interface (ADR-0015)
+### 4.11 What is active (ADR-0013)
 
-The dashboard is built on eva-ui, vendored in `api/static/vendor/eva-ui/` (with self-hosted
-fonts in `vendor/fonts/`). `static/app.css` is our layout system on eva tokens: app shell,
-page anatomy (`_ui.html` → `page_head`), 12-column grid of panels, toolbars, tables. Every
-template uses eva components; the theme is a cookie rendered server-side.
+`storage/active.py` is the one definition of _active_ (open in an open window): `active_sql()`
+for SQL, `Store.active` for Python. The query model's `scope` defaults to `ACTIVE`; every view,
+count and background job starts from the active set. Housekeeping forgets untouched history
+after `history_days` via `Store.forget_history` (each repository removes what it owns).
 
 ### 4.12 Meaning (M8.2, ADR-0014)
 
@@ -192,21 +278,44 @@ and swaps fragments. Map positions are kept (`storage/map_positions.py`): new pa
 by nearest neighbours, _Re-arrange_ re-lays and Procrustes-aligns onto the old map; topics carry
 a `stable_id` across runs (member overlap) with stability hysteresis.
 
-### 4.11 What is active (ADR-0013)
+### 4.13 Interface (ADR-0015)
 
-`storage/active.py` is the one definition of _active_ (open in an open window): `active_sql()`
-for SQL, `Store.active` for Python. The query model's `scope` defaults to `ACTIVE`; every view,
-count and background job starts from the active set. Housekeeping forgets untouched history
-after `history_days` via `Store.forget_history` (each repository removes what it owns).
+The dashboard is built on eva-ui, vendored in `api/static/vendor/eva-ui/` (with self-hosted
+fonts in `vendor/fonts/`). `static/app.css` is our layout system on eva tokens: app shell,
+page anatomy (`_ui.html` → `page_head`), 12-column grid of panels, toolbars, tables. Every
+template uses eva components; the theme is a cookie rendered server-side.
 
-### 4.10 End-to-end tooling (`server/devtools/`)
+### 4.14 Running by itself (M9, ADR-0016)
 
-Not shipped in the package. `harness.py` runs the real app in-process (uvicorn in a thread,
-throwaway data dir) and speaks the wire protocol as a simulated browser; `chrome.py` drives
-headless Chrome over the DevTools protocol for real pages and screenshots; `firefox.py`
-drives a real headless Firefox over Marionette (installs the extension, privileged tab
-control, response recording); `checks.py` / `firefox_checks.py` hold the named checks behind
-`make e2e`, `make e2e-real`, `make e2e-firefox`.
+- **Backups** (`storage/backups.py`): SQLite online backup → gzip → atomic rename in
+  `<data dir>/backups/`; nightly (housekeeping), before history expiry, before a migration
+  (`Database(before_migrate=…)`), before a restore; rotation 7 daily / 4 weekly / 5 "before".
+- **Undo** (`bridge/journal.py` over `storage/action_log.py`): every action that closes,
+  stashes, tags or decides records what it did; undo replays the inverse — the `reopen`
+  primitive (docs/protocol.md) for closed tabs, per window, only for closes the browser
+  confirmed. 24 h window. Lives in `bridge/` because undo drives browsers.
+- **Health** (`services/health.py`): one list of checks for `infocab doctor`, `/api/doctor`
+  and the System page — each with a status and the fix.
+- **Service** (`service.py`): a launchd LaunchAgent or a systemd user unit running this
+  checkout's server, restarted on crash, logging to a rotated file.
+- **Fresh derived data:** topics re-found when the open set changed (`TopicService.
+  refresh_if_needed`, hourly at most); unloaded tabs read a few at a time while the browser
+  reports idle (`bridge/trickle.py`, the `idle` message); address churn (same page, new
+  query) is forgotten in session sync.
+- **Live pages** (`api/routes_live.py`): one server-sent-event stream per open dashboard page;
+  every 2 s the server reads cheap state and sends only what changed (status, reading
+  progress, topic runs). `static/live-events.js` patches the page; `static/notify.js` turns
+  results into toasts with Undo; `static/palette.js` is ⌘K over `services/palette.py`.
+
+### 4.15 Topic splits (Discover → Split…, ADR-0017)
+
+`split_candidates` (services/topics.py) offers ways to divide one topic: average linkage on
+cosine distance and spectral clustering on the neighbour graph, k = 2–4; a page that fits
+another group better (negative silhouette) is left out (≤ 1/3); ranked by silhouette × share
+kept. You choose; the choice is stored as a `SplitRecord` (the topic's pages and the groups)
+in meta, and `apply_splits` re-applies it after every clustering to the cluster that is the
+same topic (Jaccard), placing new pages in the nearest group. `Params.detail`
+(broad/auto/fine) scales the automatic minimum topic size.
 
 ## 5. Security
 
@@ -220,10 +329,16 @@ cookie set by `/ui/login`:
   Device management is owner-only. Outbound requests: YouTube oEmbed and (configurable)
   page-title fetches only. No cookies are sent to third-party sites.
 
+Every request must also be addressed to a name the server answers to (`api/hosts.py`, M9.14):
+IP literals, `localhost`, this machine's name, `INFOCAB_ALLOWED_HOSTS` — a defence against DNS
+rebinding, where another site reaches the local server through a domain it controls.
+
 ## 6. Data directory
 
 `platformdirs.user_data_dir("infocabulator")` (macOS: `~/Library/Application Support/infocabulator`),
-override with `INFOCAB_DATA_DIR`. Contains `infocab.sqlite3` and `token`.
+Linux: `~/.local/share/infocabulator`; override with `INFOCAB_DATA_DIR`. Contains
+`infocab.sqlite3` (the library), `token`, `backups/`, `logs/` (when run as a service) and
+`models/` (embedding model files). The checkout holds only code.
 
 ## 7. Multiple machines (M4) and federation (unscheduled)
 
