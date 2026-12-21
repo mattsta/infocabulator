@@ -53,12 +53,12 @@ work to a misclick, tells you when something is wrong, and updates the screen as
 
 ### B · Start and run by itself
 
-#### 9.3 — Run as a service · `planned`
-- [ ] `infocab service install|uninstall|status`: macOS LaunchAgent (starts at login, restarts
+#### 9.3 — Run as a service · `done` (2026-12-21) — install on a machine is the user's step
+- [x] `infocab service install|uninstall|status`: macOS LaunchAgent (starts at login, restarts
       on crash, logs to `<data>/logs/server.log`), Linux systemd **user** unit
-- [ ] Writes only the per-user agent file; prints exactly what it did; `--dry-run` shows the
+- [x] Writes only the per-user agent file; prints exactly what it did; `--dry-run` shows the
       file without installing
-- [ ] Log rotation for the server log
+- [x] Log rotation for the server log
 - **Accept:** generated plist/unit validated (`plutil -lint` on macOS); install/uninstall
       round-trip in a temporary home in tests; never touches the real home in tests.
 

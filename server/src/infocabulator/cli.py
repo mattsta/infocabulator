@@ -17,6 +17,15 @@ def main(argv: list[str] | None = None) -> int:
 
     serve = sub.add_parser("serve", help="run the local server")
     serve.add_argument("--log-level", default="info")
+    serve.add_argument("--log-file", type=Path, help="also log to this file (rotated at 5 MB × 5)")
+
+    service = sub.add_parser(
+        "service", help="run at login, restart on crash: install | uninstall | status"
+    )
+    service.add_argument("action", choices=["install", "uninstall", "status"])
+    service.add_argument(
+        "--dry-run", action="store_true", help="install: show the file, change nothing"
+    )
 
     sub.add_parser("token", help="print the auth token and a dashboard login link")
 
@@ -69,16 +78,29 @@ def main(argv: list[str] | None = None) -> int:
         "schema": _schema,
         "models": _models,
         "backup": _backup,
+        "service": _service,
         "backups": _backups,
         "restore": _restore,
     }[args.command]
     return handler(settings, args)
 
 
-def configure_logging(level: str) -> None:
+def configure_logging(level: str, log_file: Path | None = None) -> None:
     """Our own INFO lines; HTTP clients' per-request lines only at debug level (the model
-    client makes one request per embedding batch — thousands during a catch-up)."""
-    logging.basicConfig(level=level.upper(), format="%(levelname)s %(name)s: %(message)s")
+    client makes one request per embedding batch — thousands during a catch-up).
+    ``log_file`` adds a rotating file (5 MB × 5) — what the service uses (M9.3)."""
+    from logging.handlers import RotatingFileHandler
+
+    handlers: list[logging.Handler] = [logging.StreamHandler()]
+    if log_file is not None:
+        log_file.parent.mkdir(parents=True, exist_ok=True)
+        handlers.append(RotatingFileHandler(log_file, maxBytes=5_000_000, backupCount=5))
+    logging.basicConfig(
+        level=level.upper(),
+        format="%(asctime)s %(levelname)s %(name)s: %(message)s",
+        handlers=handlers,
+        force=True,
+    )
     quiet = logging.DEBUG if level.lower() == "debug" else logging.WARNING
     for name in ("httpx", "httpcore"):
         logging.getLogger(name).setLevel(quiet)
@@ -89,7 +111,7 @@ def _serve(settings: Settings, args: argparse.Namespace) -> int:
 
     from .api.app import create_app
 
-    configure_logging(args.log_level)
+    configure_logging(args.log_level, args.log_file)
     print(f"data: {settings.data_dir}\ndashboard login: run `infocab token`", file=sys.stderr)
     if settings.is_lan_exposed:
         print(
@@ -105,6 +127,7 @@ def _serve(settings: Settings, args: argparse.Namespace) -> int:
             )
     uvicorn.run(
         create_app(settings=settings),
+        log_config=None,  # uvicorn logs through ours (and so into --log-file)
         host=settings.host,
         port=settings.port,
         log_level=args.log_level,
@@ -271,6 +294,34 @@ def _models(settings: Settings, args: argparse.Namespace) -> int:
         report["invalid_vectors"] or report["pooled_mismatches"] or report["replay_mismatches"]
     )
     return 0 if clean else 1
+
+
+def _service(settings: Settings, args: argparse.Namespace) -> int:
+    from . import service
+
+    home = Path.home()
+    if args.action == "install" and args.dry_run:
+        described = service.describe(settings, home)
+        print(f"would write {described.path}:\n")
+        print(described.content.decode())
+        print("then run: " + "; ".join(" ".join(c) for c in described.start))
+        return 0
+    if args.action == "install":
+        if _server_running(settings):
+            print(
+                "note: a server is already running here (e.g. `make serve`) — stop it, "
+                "or the service will fail to bind the port and keep retrying"
+            )
+        for line in service.install(settings, home):
+            print(line)
+        return 0
+    if args.action == "uninstall":
+        for line in service.uninstall(settings, home):
+            print(line)
+        return 0
+    installed, line = service.status(settings, home)
+    print(line)
+    return 0 if installed else 1
 
 
 def _backup(settings: Settings, args: argparse.Namespace) -> int:

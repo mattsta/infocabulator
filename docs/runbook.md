@@ -42,7 +42,20 @@ The server must be running for search and sync. If it's down, the extension
 keeps retrying (1 s → 30 s backoff) and sends a full snapshot when it reconnects,
 so nothing is lost; you just can't search until it's back.
 
-There is no auto-start yet (see roadmap backlog). Keep it in a dedicated terminal tab for now.
+### 1c. Run it as a service (M9.3)
+
+```sh
+uv run --project server infocab service install --dry-run   # show the file, change nothing
+uv run --project server infocab service install             # start at login, restart on crash
+uv run --project server infocab service status
+uv run --project server infocab service uninstall
+```
+
+macOS: a LaunchAgent (`~/Library/LaunchAgents/com.infocabulator.server.plist`); Linux: a
+systemd user unit. Only that one per-user file is written. The service runs this checkout's
+server with your current `INFOCAB_*` settings, logs to `<data dir>/logs/server.log` (rotated,
+5 MB × 5). Stop `make serve` first — both can't use the port. After `git pull` + `make setup`,
+`infocab service install` again restarts it on the new code.
 
 ## 2. Install the extension
 
