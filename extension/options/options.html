@@ -2,31 +2,44 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
+  <link rel="stylesheet" href="../vendor/fonts/fonts.css">
+  <link rel="stylesheet" href="../vendor/eva-ui/css/eva.css">
   <style>
-    body { font: 13px/1.4 system-ui, sans-serif; padding: 12px; max-width: 32rem; }
-    label { display: block; margin: 10px 0 4px; font-weight: 600; }
-    input { width: 100%; padding: 6px; font: inherit; }
-    button { margin-top: 12px; padding: 5px 12px; font: inherit; }
-    #result { margin-top: 10px; white-space: pre-wrap; }
-    .ok { color: #1f8a4c; } .err { color: #c0392b; }
-    small { color: #888; }
+    html { color-scheme: dark; }
+    .opts { --read: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, sans-serif;
+      padding: 16px; max-width: 34rem; display: grid; gap: 14px; font: 400 13px/1.45 var(--read); }
+    .opts h1 { margin: 0; font: 700 18px/1 var(--eva-font-telop), sans-serif; letter-spacing: 0.08em; text-transform: uppercase; color: var(--eva-accent); }
+    .opts form { display: grid; gap: 12px; }
+    .opts small { color: var(--eva-muted); }
+    .opts code { font: 400 12px var(--eva-font-mono), monospace; }
+    #result { margin: 0; white-space: pre-wrap; font: 400 12px/1.4 var(--eva-font-mono), monospace; }
+    .ok { color: var(--eva-mint); } .err { color: var(--eva-alert); }
   </style>
 </head>
-<body>
+<body class="eva-page">
+<div class="eva-shell opts" data-theme="original">
+  <h1>Infocabulator</h1>
   <form id="form">
-    <label for="serverUrl">Server URL</label>
-    <input id="serverUrl" name="serverUrl" type="url" required>
-    <label for="token">Token</label>
-    <input id="token" name="token" type="password" autocomplete="off" required>
-    <small>On the hub machine: <code>infocab token</code>. On another machine: a device token
-      from <code>infocab pair "Machine name"</code> (or the dashboard's Devices page).</small>
-    <label for="machineName">Machine name</label>
-    <input id="machineName" name="machineName" placeholder="Machine name">
-    <small>Shown wherever this browser's tabs appear.</small>
-    <br><button type="submit">Save &amp; connect</button>
+    <div class="eva-field">
+      <label class="eva-field-label" for="serverUrl">Server URL</label>
+      <input id="serverUrl" class="eva-input" name="serverUrl" type="url" required>
+    </div>
+    <div class="eva-field">
+      <label class="eva-field-label" for="token">Token</label>
+      <input id="token" class="eva-input" name="token" type="password" autocomplete="off" required>
+      <small>On this machine: <code>infocab token</code>. Another machine: a device token from
+        <code>infocab pair "Machine name"</code> (or the dashboard's Devices page).</small>
+    </div>
+    <div class="eva-field">
+      <label class="eva-field-label" for="machineName">Machine name</label>
+      <input id="machineName" class="eva-input" name="machineName" placeholder="Machine name">
+      <small>Shown wherever this browser's tabs appear.</small>
+    </div>
+    <div><button class="eva-btn" data-variant="primary" type="submit">Save &amp; connect</button></div>
   </form>
   <p id="result"></p>
   <p><small>Profile agent id: <code id="agent"></code></small></p>
-  <script type="module" src="options.js"></script>
+</div>
+<script type="module" src="options.js"></script>
 </body>
 </html>

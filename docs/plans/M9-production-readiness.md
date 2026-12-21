@@ -125,8 +125,8 @@ work to a misclick, tells you when something is wrong, and updates the screen as
       small client module; fully keyboard-driven
 - **Accept:** real input: ⌘K, type, Enter opens the chosen page / focuses the tab.
 
-#### 9.12 — Extension pages in eva · `planned`
-- [ ] Sidebar and options restyled with eva tokens (CSS only, extension stays thin): same
+#### 9.12 — Extension pages in eva · `done` (2026-12-21)
+- [x] Sidebar and options restyled with eva tokens (CSS only, extension stays thin): same
       themes, readable font, current-tab context
 - **Accept:** web-ext lint clean; real Firefox screenshot of the sidebar.
 

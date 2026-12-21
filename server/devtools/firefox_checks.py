@@ -340,6 +340,36 @@ def background_reading(server: LiveServer, ff: Firefox) -> Report:
     return report
 
 
+def sidebar_in_eva(server: LiveServer, ff: Firefox) -> Report:
+    report = Report("firefox: sidebar in eva, theme shared with the dashboard")
+    ff.navigate(ff.extension_url("sidebar/sidebar.html"))
+    theme = "return document.querySelector('.eva-shell').dataset.theme"
+    report.expect(ff.content(theme) == "original", "sidebar didn't start in the default theme")
+    ff.fill("#query", "Risotto")
+    wait_until(
+        lambda: ff.content("return document.querySelectorAll('#results li').length") > 0,
+        15,
+        "search results in the sidebar",
+    )
+    ff.screenshot(ARTIFACTS / "sidebar-original.png")
+    client = server.dashboard()
+    client.post("/ui/theme", data={"theme": "modern"})
+    ff.navigate(ff.extension_url("sidebar/sidebar.html"))
+    wait_until(
+        lambda: ff.content(theme) == "modern", 10, "the sidebar to take the dashboard's theme"
+    )
+    ff.fill("#query", "Risotto")
+    wait_until(
+        lambda: ff.content("return document.querySelectorAll('#results li').length") > 0,
+        15,
+        "results again",
+    )
+    ff.screenshot(ARTIFACTS / "sidebar-modern.png")
+    client.post("/ui/theme", data={"theme": "original"})
+    report.note("sidebar searched in eva; switched to Modern when the dashboard did")
+    return report
+
+
 CHECKS = {
     "connect": connect_and_sync,
     "pages": pages_are_read,
@@ -351,6 +381,7 @@ CHECKS = {
     "transcript": youtube_transcript,
     "undo": undo_reopens_closed_tab,
     "trickle": background_reading,
+    "sidebar": sidebar_in_eva,
 }
 
 

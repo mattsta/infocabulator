@@ -14,6 +14,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 DEST = Path(__file__).resolve().parents[1] / "src/infocabulator/api/static/vendor/eva-ui"
+EXTENSION = Path(__file__).resolve().parents[2] / "extension/vendor/eva-ui"  # CSS only
 SKIP = {"post", "post-layer.js"}  # WebGPU glow layer: opt-in upstream, not used here
 
 
@@ -54,11 +55,21 @@ Update: `uv run --project server python -m devtools.vendor_eva <path to eva-ui>`
     return commit
 
 
+def copy_css_to_extension(source: Path = DEST, dest: Path = EXTENSION) -> None:
+    """The extension's pages (sidebar, options) use eva-ui's CSS only — no JS (thin)."""
+    if dest.exists():
+        shutil.rmtree(dest)
+    shutil.copytree(source / "css", dest / "css")
+    shutil.copy2(source / "LICENSE", dest / "LICENSE")
+    shutil.copy2(source / "VENDORED.md", dest / "VENDORED.md")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(prog="devtools.vendor_eva", description=__doc__)
     parser.add_argument("src", type=Path)
     args = parser.parse_args()
     commit = copy(args.src.expanduser().resolve())
+    copy_css_to_extension()
     files = sum(1 for p in DEST.rglob("*") if p.is_file())
     print(f"vendored eva-ui {commit} → {DEST} ({files} files)")
 

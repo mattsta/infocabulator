@@ -1,5 +1,8 @@
 import { apiGet } from "../shared/api.js";
 import { agentId, loadSettings, originPattern, saveSettings } from "../shared/settings.js";
+import { applyTheme } from "../shared/theme.js";
+
+applyTheme();
 
 const form = document.getElementById("form");
 const result = document.getElementById("result");

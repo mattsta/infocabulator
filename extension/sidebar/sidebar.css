@@ -1,19 +1,27 @@
-:root { color-scheme: light dark; --muted: #888; --line: rgba(128,128,128,.25); --accent: #4b6bfb; --sel: rgba(75,107,251,.14); }
-* { box-sizing: border-box; }
-body { margin: 0; font: 13px/1.35 system-ui, sans-serif; display: flex; flex-direction: column; height: 100vh; }
-header { padding: 8px; border-bottom: 1px solid var(--line); }
-#query { width: 100%; padding: 6px 8px; font: inherit; font-size: 14px; border: 1px solid var(--line); border-radius: 6px; background: transparent; color: inherit; }
-.status { margin: 4px 2px 0; color: var(--muted); font-size: 11px; min-height: 1em; }
-.status.error { color: #c0392b; }
+/* Sidebar on eva-ui tokens (M9.12): same themes as the dashboard, readable text.
+   Unlayered rules here override eva-ui's @layer eva. */
+html { color-scheme: dark; }
+.side {
+  --read: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, Roboto, sans-serif;
+  height: 100vh; display: flex; flex-direction: column; font-family: var(--read);
+}
+.side:is([data-theme="modern"], [data-theme="mono"]) { --read: var(--eva-font-geist), system-ui, sans-serif; }
+.side-head { padding: 10px; border-bottom: 2px solid var(--eva-accent); display: grid; gap: 6px; }
+.side-brand { font: 700 14px/1 var(--eva-font-telop), sans-serif; letter-spacing: 0.08em; text-transform: uppercase; color: var(--eva-accent); }
+.side-status { margin: 0; min-height: 1em; font: 400 11px/1.3 var(--eva-font-mono), monospace; color: var(--eva-muted); }
+.side-status.error { color: var(--eva-alert); }
 #results { list-style: none; margin: 0; padding: 0; overflow-y: auto; flex: 1; }
-#results li { padding: 6px 10px; border-bottom: 1px solid var(--line); cursor: pointer; }
-#results li[aria-selected="true"], #results li:hover { background: var(--sel); }
-.title { display: block; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
-.closed .title { opacity: .6; }
-.meta { color: var(--muted); font-size: 11px; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: #2ecc71; margin-right: 5px; vertical-align: middle; }
-.closed .dot { background: transparent; border: 1px solid var(--muted); }
-footer { padding: 6px 10px; border-top: 1px solid var(--line); font-size: 11px; color: var(--muted); }
-footer a { color: var(--accent); }
-.why { color: var(--muted); font-size: 11px; margin-top: 2px; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
-mark { background: rgba(75,107,251,.3); color: inherit; }
+#results li { padding: 7px 10px; border-bottom: 1px solid var(--eva-border-soft); cursor: pointer; }
+#results li[aria-selected="true"], #results li:hover { background: var(--eva-surface-2); box-shadow: inset 2px 0 0 var(--eva-accent); }
+.title { overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+  font: 500 13.5px/1.35 var(--read); color: var(--eva-ink); }
+.closed .title { opacity: 0.6; }
+.meta { margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  font: 400 11px/1.3 var(--eva-font-mono), monospace; color: var(--eva-muted); }
+.why { margin-top: 2px; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+  font: 400 11.5px/1.35 var(--read); color: var(--eva-muted); }
+.dot { display: inline-block; width: 6px; height: 6px; margin-right: 5px; vertical-align: middle; background: var(--eva-mint); }
+.closed .dot { background: transparent; border: 1px solid var(--eva-muted); }
+mark { background: color-mix(in srgb, var(--eva-accent) 35%, transparent); color: inherit; }
+.side-foot { display: flex; gap: 6px; padding: 8px 10px; border-top: 1px solid var(--eva-border-soft); }
+.side .eva-btn[data-size="sm"] { min-height: 26px; padding: 0 10px; font-size: 11px; text-decoration: none; }

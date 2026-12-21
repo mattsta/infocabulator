@@ -153,9 +153,23 @@ THEMES = ("original", "red", "episode-bw", "sound-only", "modern", "mono")
 
 
 def _theme(request: Request) -> str:
-    """The eva-ui theme you picked (cookie), so pages render in it without a flash."""
-    theme = request.cookies.get("infocab_theme", "original")
+    """The eva-ui theme you picked: this browser's cookie, else the one saved on the server
+    (shared with the extension's sidebar), so pages render in it without a flash."""
+    theme = request.cookies.get("infocab_theme") or container_of(request).store.meta.get("theme")
     return theme if theme in THEMES else "original"
+
+
+@router.post("/theme")
+async def set_theme(request: Request, theme: str = Form(...)) -> Response:
+    """Remember the theme on the server too, so the extension's pages match (M9.12)."""
+    if not is_authorized(request):
+        return JSONResponse({"ok": False}, status_code=401)
+    if theme not in THEMES:
+        return JSONResponse({"ok": False, "error": "unknown theme"}, status_code=400)
+    container_of(request).store.meta.set("theme", theme)
+    response = JSONResponse({"ok": True})
+    response.set_cookie("infocab_theme", theme, max_age=31_536_000, samesite="lax")
+    return response
 
 
 def _page(request: Request, template: str, **context: Any) -> Response:

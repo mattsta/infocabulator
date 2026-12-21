@@ -8,6 +8,7 @@ harnesses do), and only that process group is ever stopped.
 
 from __future__ import annotations
 
+import base64
 import contextlib
 import gzip
 import json
@@ -167,6 +168,13 @@ class Firefox:
             "return WebExtensionPolicy.getByID(arguments[0]).mozExtensionHostname;", EXTENSION_ID
         )
         return f"moz-extension://{host}/{page}"
+
+    def screenshot(self, path: Path) -> Path:
+        self.context("content")
+        data = self.m.call("WebDriver:TakeScreenshot", full=False)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(base64.b64decode(data))
+        return path
 
     def navigate(self, url: str) -> None:
         self.context("content")

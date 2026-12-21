@@ -352,6 +352,12 @@ def revoke_device(request: Request, name: str) -> dict[str, bool]:
     return {"revoked": container_of(request).auth.revoke(name)}
 
 
+@router.get("/prefs")
+def prefs(request: Request) -> dict:
+    """Display preferences shared with the extension's pages (M9.12)."""
+    return {"theme": container_of(request).store.meta.get("theme") or "original"}
+
+
 @router.get("/doctor")
 def doctor(request: Request) -> dict:
     """The health checks (M9.4) — what `infocab doctor` prints."""

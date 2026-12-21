@@ -2,15 +2,23 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
+  <link rel="stylesheet" href="../vendor/fonts/fonts.css">
+  <link rel="stylesheet" href="../vendor/eva-ui/css/eva.css">
   <link rel="stylesheet" href="sidebar.css">
 </head>
-<body>
-  <header>
-    <input id="query" type="search" placeholder="Search open tabs…  #tag  is:queued  is:any" autocomplete="off" autofocus>
-    <p id="status" class="status"></p>
+<body class="eva-page">
+<div class="eva-shell side" data-theme="original">
+  <header class="side-head">
+    <div class="side-brand">Infocabulator</div>
+    <input id="query" class="eva-input" type="search" placeholder="Search open tabs · #tag · is:any" autocomplete="off" autofocus aria-label="Search open tabs">
+    <p id="status" class="side-status" aria-live="polite"></p>
   </header>
   <ul id="results" role="listbox"></ul>
-  <footer><a id="dashboard" href="#">Open dashboard</a> · <a id="options" href="#">Options</a></footer>
-  <script type="module" src="sidebar.js"></script>
+  <footer class="side-foot">
+    <a id="dashboard" class="eva-btn" data-variant="secondary" data-size="sm" href="#">Dashboard</a>
+    <a id="options" class="eva-btn" data-variant="secondary" data-size="sm" href="#">Options</a>
+  </footer>
+</div>
+<script type="module" src="sidebar.js"></script>
 </body>
 </html>

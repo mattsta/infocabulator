@@ -34,7 +34,24 @@ FACES = [
 ]
 
 
+EXTENSION = Path(__file__).resolve().parents[2] / "extension/vendor/fonts"
+
+
+def copy_to_extension() -> None:
+    import shutil
+
+    if EXTENSION.exists():
+        shutil.rmtree(EXTENSION)
+    shutil.copytree(DEST, EXTENSION)
+
+
 def main() -> None:
+    import sys
+
+    if "--extension-only" in sys.argv:  # copy what's already downloaded
+        copy_to_extension()
+        print(f"fonts → {EXTENSION}")
+        return
     DEST.mkdir(parents=True, exist_ok=True)
     rules = ["/* Self-hosted faces for eva-ui (devtools/vendor_fonts.py). Latin subset. */"]
     with httpx.Client(follow_redirects=True, timeout=60) as http:
@@ -54,7 +71,8 @@ def main() -> None:
             if licence.status_code == 200:
                 (DEST / f"{slug}.LICENSE.txt").write_text(licence.text)
     (DEST / "fonts.css").write_text("\n".join(rules) + "\n")
-    print(f"fonts → {DEST}")
+    copy_to_extension()
+    print(f"fonts → {DEST} and {EXTENSION}")
 
 
 if __name__ == "__main__":

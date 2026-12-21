@@ -2,6 +2,9 @@
 
 import { apiGet, apiPost } from "../shared/api.js";
 import { agentId, loadSettings } from "../shared/settings.js";
+import { applyTheme } from "../shared/theme.js";
+
+applyTheme();
 
 const $query = document.getElementById("query");
 const $results = document.getElementById("results");
