@@ -15,20 +15,60 @@ and (later) the replication payload between machines.
   "format": "infocabulator.archive",
   "version": 1,
   "exported_at": "2026-12-10T12:00:00Z",
-  "source": { "app": "infocabulator", "app_version": "0.1.0", "instance_id": "uuid" },
-  "tags":  [ { "path": "learn/rust", "color": null, "description": "" } ],
-  "items": [ {
-      "key": "yt:dQw4w9WgXcQ", "kind": "video", "url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
-      "title": "…", "title_source": "oembed", "channel": "…", "thumbnail_url": "…",
-      "duration_sec": 213, "progress_sec": null, "published_at": "2009-10-25T06:57:33Z",
-      "status": "inbox", "priority": 0, "notes": "", "tags": ["learn/rust"],
+  "source": {
+    "app": "infocabulator",
+    "app_version": "0.1.0",
+    "instance_id": "uuid",
+  },
+  "tags": [{ "path": "learn/rust", "color": null, "description": "" }],
+  "items": [
+    {
+      "key": "yt:dQw4w9WgXcQ",
+      "kind": "video",
+      "url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+      "title": "…",
+      "title_source": "oembed",
+      "channel": "…",
+      "thumbnail_url": "…",
+      "duration_sec": 213,
+      "progress_sec": null,
+      "published_at": "2009-10-25T06:57:33Z",
+      "status": "inbox",
+      "priority": 0,
+      "notes": "",
+      "tags": ["learn/rust"],
       "resolution": "resolved",
-      "added_at": "…", "updated_at": "…", "last_seen_at": "…" } ],
-  "agents": [ {
-      "agent_id": "uuid", "label": "", "browser": "Firefox 146.0", "last_seen_at": "…",
-      "windows": [ {
-          "window_uid": "uuid", "name": "", "purpose": "", "is_open": true, "last_seen_at": "…",
-          "tabs": [ { "tab_uid": "uuid", "index": 0, "item_key": "yt:…", "url": "…", "pinned": false } ] } ] } ]
+      "added_at": "…",
+      "updated_at": "…",
+      "last_seen_at": "…",
+    },
+  ],
+  "agents": [
+    {
+      "agent_id": "uuid",
+      "label": "",
+      "browser": "Firefox 146.0",
+      "last_seen_at": "…",
+      "windows": [
+        {
+          "window_uid": "uuid",
+          "name": "",
+          "purpose": "",
+          "is_open": true,
+          "last_seen_at": "…",
+          "tabs": [
+            {
+              "tab_uid": "uuid",
+              "index": 0,
+              "item_key": "yt:…",
+              "url": "…",
+              "pinned": false,
+            },
+          ],
+        },
+      ],
+    },
+  ],
 }
 ```
 
@@ -39,6 +79,7 @@ and (later) the replication payload between machines.
 **replace** — wipe items, tags, agents, windows, placements; then load.
 
 **merge** (default) — per item:
+
 - new key → inserted as-is
 - existing key →
   - title: offered with its `title_source`; ranking decides (see architecture §4.2)
@@ -51,6 +92,7 @@ and (later) the replication payload between machines.
   marked **closed** (they describe another place/time, not this browser now)
 
 ## Compatibility rules
+
 - Readers reject unknown `format` or a higher major `version`.
 - Unknown fields are ignored, so v1 readers can read v1.x archives.
 - v1.1 (M2): optional item `published_at`.

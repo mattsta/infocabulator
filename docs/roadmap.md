@@ -6,8 +6,8 @@ checkboxes and the status line of a milestone in the same change that does the
 work. Rules of the road:
 
 - A milestone is **Done** only when every acceptance criterion is demonstrably met
-  (a test, or a written manual check in the milestone's *Verification* notes).
-- New scope goes into the right milestone's *Backlog* list (or *Unscheduled*),
+  (a test, or a written manual check in the milestone's _Verification_ notes).
+- New scope goes into the right milestone's _Backlog_ list (or _Unscheduled_),
   never silently into the current one.
 - Significant design choices get an ADR in `docs/decisions/` and are linked here.
 
@@ -17,17 +17,17 @@ Legend: `[x]` done · `[ ]` todo · `[~]` in progress / partial
 
 ## Status at a glance
 
-| # | Milestone | Theme | Status |
-|---|---|---|---|
-| M0 | Foundations | Repo, docs, tooling, skeletons | **Done** |
-| M1 | See Everything | Identity, sync, real titles, search, jump, archive v1 | **Done — pending real-browser verification** |
-| M2 | Know the Content | Durations & progress from live pages, duplicates, dead links | **Done — pending real-browser verification** |
-| M3 | Organize | Tags, status, priority, named windows, triage, saved views, two-way bridge | **Done — pending real-browser verification** |
-| M4 | Many Machines | LAN hub, machine provenance, cross-machine search, summon & remote control | **Done — pending real-network verification** |
-| M5 | Declutter | Stash / unload / restore, gather, window restore | **Done — pending real-browser verification** |
-| M6 | Plan & Resurface | Time-fitting planner, activity history, resurfacing forgotten items | **Done — pending real-browser verification** |
-| M7 | Know the pages | Full page capture & extraction, then mechanical + semantic structure | **Done — pending real-browser verification** |
-| M8 | Interface pass | Modern UI libraries, richer visualizations, extension UX | In progress |
+| #   | Milestone        | Theme                                                                      | Status                                       |
+| --- | ---------------- | -------------------------------------------------------------------------- | -------------------------------------------- |
+| M0  | Foundations      | Repo, docs, tooling, skeletons                                             | **Done**                                     |
+| M1  | See Everything   | Identity, sync, real titles, search, jump, archive v1                      | **Done — pending real-browser verification** |
+| M2  | Know the Content | Durations & progress from live pages, duplicates, dead links               | **Done — pending real-browser verification** |
+| M3  | Organize         | Tags, status, priority, named windows, triage, saved views, two-way bridge | **Done — pending real-browser verification** |
+| M4  | Many Machines    | LAN hub, machine provenance, cross-machine search, summon & remote control | **Done — pending real-network verification** |
+| M5  | Declutter        | Stash / unload / restore, gather, window restore                           | **Done — pending real-browser verification** |
+| M6  | Plan & Resurface | Time-fitting planner, activity history, resurfacing forgotten items        | **Done — pending real-browser verification** |
+| M7  | Know the pages   | Full page capture & extraction, then mechanical + semantic structure       | **Done — pending real-browser verification** |
+| M8  | Interface pass   | Modern UI libraries, richer visualizations, extension UX                   | In progress                                  |
 
 **Release checkpoint 0.8.1 (2026-12-21):** M0–M7 complete and verified in a real Firefox; see `CHANGELOG.md`. Automated gate: `make check`, `make e2e`, `make e2e-real`, `make e2e-firefox`; what remains manual is `docs/runbook.md` §8.
 | — | Unscheduled | Server-to-server federation (multiple hubs syncing) | Design notes only |
@@ -49,16 +49,17 @@ model is already multi-agent (ADR-0006) — it is mostly security and UI.
 - [x] `Makefile` with setup / serve / test / lint / ext-run / ext-lint / check
 - [x] `CLAUDE.md` with working agreements
 
-**Acceptance:** `make check` passes on a fresh clone. *(verified 2026-12-10)*
+**Acceptance:** `make check` passes on a fresh clone. _(verified 2026-12-10)_
 
 ---
 
 ## M1 — See Everything ✅ (pending manual verification)
 
-**Goal:** every open tab, across every window, is findable by its *real* title —
+**Goal:** every open tab, across every window, is findable by its _real_ title —
 including unloaded tabs after a browser restart — and one click jumps to it.
 
 ### Deliverables
+
 - [x] Content identity: URL → item key (`yt:<id>`, `ytpl:<id>`, normalized `url:`) — `domain/identity.py`
 - [x] Title hygiene: strip `(3)` counters / ` - YouTube`, reject URL-ish & placeholder titles — `domain/titles.py`
 - [x] Title source ranking (session < page < live tab < oEmbed < user) — `domain/models.py`
@@ -75,14 +76,16 @@ including unloaded tabs after a browser restart — and one click jumps to it.
 - [x] Token auth for HTTP, WebSocket, and dashboard cookie
 
 ### Acceptance criteria
+
 1. After restarting Firefox with a large restored session, searching part of a
    video's title in the sidebar finds the (unloaded) tab within seconds of the
-   resolver running — without loading the tab. *(automated: resolver + sync tests; manual: see Verification)*
-2. Clicking a result focuses the right window and tab. *(manual)*
-3. Export → import into an empty database reproduces items, tags and window layouts. *(automated: `test_interchange.py`)*
-4. Server restart loses nothing; extension reconnects on its own. *(manual)*
+   resolver running — without loading the tab. _(automated: resolver + sync tests; manual: see Verification)_
+2. Clicking a result focuses the right window and tab. _(manual)_
+3. Export → import into an empty database reproduces items, tags and window layouts. _(automated: `test_interchange.py`)_
+4. Server restart loses nothing; extension reconnects on its own. _(manual)_
 
 ### Verification
+
 - [x] 2026-12-10 — 67 automated tests green (`make test`), ruff clean.
 - [x] 2026-12-10 — End-to-end with a real server + simulated extension over WebSocket:
       4 unloaded tabs whose title was their URL → oEmbed resolved 2 real videos with channels,
@@ -94,6 +97,7 @@ including unloaded tabs after a browser restart — and one click jumps to it.
 - [ ] Manual run in real Firefox against the real profile (40 windows × 20 tabs) — record timings here.
 
 ### Backlog (discovered during M1)
+
 - Window naming is stored and exported but has no UI until M3.
 - Server auto-start (macOS launchd agent via `infocab install-service`).
 - If the extension's storage is wiped, it gets a new `agent_id`; the old agent's
@@ -105,7 +109,7 @@ including unloaded tabs after a browser restart — and one click jumps to it.
 
 ## M2 — Know the Content ✅ (pending manual verification)
 
-**Goal:** know *how long* things are and *how far along* you are — from pages you
+**Goal:** know _how long_ things are and _how far along_ you are — from pages you
 actually open, with oEmbed as the only external lookup (ADR-0008).
 
 - [x] Protocol: `page_meta` (tab_uid, url, title, channel, published_at, duration, position, rate, paused)
@@ -116,7 +120,7 @@ actually open, with oEmbed as the only external lookup (ADR-0008).
       (Retry-After honoured, else 60 s doubling to 30 min)
 - [x] Generic page-title fetching made opt-in (`INFOCAB_RESOLVE_PAGES=1`)
 - [x] Item fields surfaced: duration, progress bar, remaining time, thumbnail, published date
-- [x] Duplicate detection + dead-content views — dashboard *Clean-up* page
+- [x] Duplicate detection + dead-content views — dashboard _Clean-up_ page
 - [x] Start-time awareness: `&t=` / `start=` / `#t=` seeds progress when unknown
 - [x] Migrations 2–3: `published_at`; items left pending by the dropped duration lookups resolved
 - [~] ~~Watch-page scraping and YouTube Data API resolvers~~ — built, then removed per ADR-0008
@@ -126,6 +130,7 @@ playback; progress updates within 15 s while playing and immediately on pause;
 unloaded tabs cause exactly one oEmbed request each and nothing else.
 
 ### Verification
+
 - [x] 2026-12-10 — 95 automated tests green; ruff clean.
 - [x] 2026-12-10 — Live run: 4 unloaded YouTube tabs → exactly 4 outbound requests, all
       oEmbed, ~1/s; deleted video marked unavailable; no fetch for the non-YouTube tab.
@@ -140,6 +145,7 @@ unloaded tabs cause exactly one oEmbed request each and nothing else.
 dashboard drive the browser (ADR-0009).
 
 ### Two-way bridge
+
 - [x] Commands are request/response; dashboard shows what the browser actually did
 - [x] `hello.capabilities` (e.g. `tab_groups`) — UI only offers supported actions
 - [x] New primitives: `set_window_title` (window name in the title bar, restored on
@@ -148,11 +154,12 @@ dashboard drive the browser (ADR-0009).
       for any search ("gather everything matching this into one group")
 
 ### Organizing
+
 - [x] Hierarchical tags: add/remove, rename/move a whole subtree (merges), delete subtree,
-      usage counts incl. descendants — dashboard *Tags* page
+      usage counts incl. descendants — dashboard _Tags_ page
 - [x] Status `inbox → queued → watching → done | dropped`, priority 0–3, notes, user title
       (never overwritten; empty hands back to automatic) — item page (✎)
-- [x] Named windows with a purpose line — *Sessions* page
+- [x] Named windows with a purpose line — _Sessions_ page
 - [x] Tab right-click menu: status, priority, most-used tags, "Organize in dashboard…"
 - [x] Triage screen: one inbox item at a time (open tabs first, then oldest), single keys
       `q w d x 3 s`, `t` to type tags
@@ -166,6 +173,7 @@ under 10 minutes; tags/status/views survive export → import; naming a window a
 grouping a tag are visible in Firefox.
 
 ### Verification
+
 - [x] 2026-12-10 — 114 automated tests green; ruff clean.
 - [x] 2026-12-10 — Real server + simulated browser: triage advanced to the next item,
       "Group tabs" sent `group_tabs` with exactly the matching tab, naming a window sent
@@ -174,10 +182,12 @@ grouping a tag are visible in Firefox.
       (needs a Firefox with the tab-groups extension API), triage timing on a real inbox.
 
 ### Backlog
+
 - Sidebar grouping modes; sidebar quick-tag input.
 - Tag colours/descriptions editing UI (stored and exported already).
 
 ### M3.1 — Scalable views (from usability feedback, 2026-12-10)
+
 - [x] Library columns are configurable (thumbnail, title, channel, site, status, priority,
       tags, length, watched %, left, added, updated, last open, last viewed, published, where);
       "make default"; saved views remember their columns (archive `views[].columns`)
@@ -186,7 +196,7 @@ grouping a tag are visible in Firefox.
       empty values always last
 - [x] Match count + paging ("show 200 more")
 - [x] `site:` filter (subdomains included, `www.` ignored)
-- [x] *Explore* page: the same items as collapsible trees by tag hierarchy, domain →
+- [x] _Explore_ page: the same items as collapsible trees by tag hierarchy, domain →
       subdomain → section (YouTube: channel), channel, date added (year → month → day),
       status → priority, browser → window; counts, total length, open counts, bars sized by
       count or length; "list" links jump to the filtered library
@@ -195,6 +205,7 @@ grouping a tag are visible in Firefox.
       rendered in headless Chrome against a real server with live oEmbed data
 
 ### M3.2 — Live views & ground-truth dates (from usability feedback, 2026-12-10)
+
 - [x] Library and Explore update live while typing and when a dropdown changes (no submit);
       region swap keeps focus, URL stays shareable, works without JS (`static/live.js`)
 - [x] Ground-truth browser dates kept on the item: **last viewed** (Firefox lastAccessed,
@@ -217,6 +228,7 @@ search and audit everything in one place, and pull things between machines.
 Design: ADR-0007 (hub-and-spoke on the LAN).
 
 ### Provenance
+
 - [x] `hello` gains `machine` (set in extension options, e.g. "Studio Mac") and `platform`
       (os/arch) — additive, no protocol bump
 - [x] Server records each browser's machine, platform, last remote address, first/last seen
@@ -225,8 +237,9 @@ Design: ADR-0007 (hub-and-spoke on the LAN).
 - [x] "Where" reads machine › window everywhere (dashboard, sidebar, API `placements[].where`)
 
 ### Hub networking & security
+
 - [x] `INFOCAB_HOST=0.0.0.0` with startup notice; loud warning when exposed without TLS
-- [x] Per-device tokens: `infocab pair NAME` / `devices` / `revoke`, dashboard *Devices* page,
+- [x] Per-device tokens: `infocab pair NAME` / `devices` / `revoke`, dashboard _Devices_ page,
       `/api/devices`; tokens stored as SHA-256 only, shown once
 - [x] Owner token accepted **only from loopback**; device management owner-only
 - [x] TLS: `INFOCAB_TLS_CERT` / `INFOCAB_TLS_KEY` (e.g. mkcert); extension uses wss/https
@@ -235,6 +248,7 @@ Design: ADR-0007 (hub-and-spoke on the LAN).
       layouts kept (fixes M1 backlog item)
 
 ### Cross-machine actions
+
 - [x] `on:<machine>` filter; sidebar shows "on Studio Mac › Window 2" for tabs elsewhere
 - [x] **Summon**: open an item here resuming videos (`&t=`); optionally close it everywhere else
       (sidebar Enter / Shift+Enter, dashboard item page, `/api/actions/summon`)
@@ -251,6 +265,7 @@ tabs with provenance; summoning a tab from the other machine opens it here and
 (optionally) closes it there; a revoked device token is refused immediately.
 
 ### Verification
+
 - [x] 2026-12-10 — 153 automated tests green; ruff clean.
 - [x] 2026-12-10 — Real server over **TLS** (self-signed), two simulated browsers, one presenting
       as 192.168.1.20: owner token 200 locally / 401 remotely; device token 200 remotely / 403 on
@@ -259,6 +274,7 @@ tabs with provenance; summoning a tab from the other machine opens it here and
 - [ ] Two real machines on the LAN with real Firefox (permission prompt, wss through mkcert).
 
 ### Notes
+
 - A **reverse proxy on the hub machine** (e.g. `tailscale serve`, nginx) makes remote requests
   arrive from 127.0.0.1. It must send `X-Forwarded-For` (uvicorn trusts it only from loopback),
   otherwise remote callers would look local and the owner token would work remotely.
@@ -285,10 +301,11 @@ tabs with provenance; summoning a tab from the other machine opens it here and
 **Acceptance:** stash 300 tabs and restore any of them with correct position and progress.
 
 ### Verification
+
 - [x] 2026-12-10 — 178 automated tests green; ruff clean.
 - [x] Found and fixed a **serious bug** while testing: free-text terms were ignored by bulk
       browser actions (stash/unload/gather/group by search would have hit every tab matching
-      the *other* filters). The finder now always applies full-text itself; regression tests
+      the _other_ filters). The finder now always applies full-text itself; regression tests
       for stash and group.
 - [x] Real server + simulated browser: named window stashed by query (4 videos, resume at 1:35),
       Stash page rendered and screenshot-checked.
@@ -302,6 +319,7 @@ tabs with provenance; summoning a tab from the other machine opens it here and
 vanishing just because they were saved a long time ago.
 
 ### Measure
+
 - [x] Activity log: added, opened, closed, status, tagged, stashed, restored, watched, focused
 - [x] **Attention** per item: time it was the visible tab of a focused window (stretches capped
       at 10 min unless a video was playing) — labelled approximate; window-focus changes now
@@ -311,6 +329,7 @@ vanishing just because they were saved a long time ago.
 - [x] Columns + sorts: Attention, Played
 
 ### Plan time
+
 - [x] Remaining time = (length − watched) ÷ your playback speed, rounded **up**
 - [x] "I have N minutes": optimal 0/1 knapsack on value (priority, started, queued, waiting),
       optional search to limit the pool, shows what didn't fit and how many have no known length
@@ -319,6 +338,7 @@ vanishing just because they were saved a long time ago.
 - [x] Backlog stats: total hours, by top-level tag and by channel/site
 
 ### Resurface & review
+
 - [x] Forgotten queue (inbox/queued, not viewed for 30 days, not snoozed), a few at a time:
       Keep (snooze 30 days) / Queue / Done / Drop
 - [x] Weekly digest: new, finished, stalled halfway, oldest untouched; week totals
@@ -332,6 +352,7 @@ exceeds the slot and explains what didn't fit; the digest lists items untouched 
 more than 30 days.
 
 ### Verification
+
 - [x] 2026-12-10 — 217 automated tests green (incl. a case where greedy-by-density is wrong
       and the optimizer finds the true best set; slots never overfilled); ruff clean.
 - [x] Real server, live oEmbed data, simulated browser playing and switching tabs: attention and
@@ -343,13 +364,14 @@ more than 30 days.
 ## M7 — Know the pages, then find structure ✅ (pending real-browser verification)
 
 **Goal:** every item is a real document, not a title — then find structure you didn't
-create by hand, both *mechanical* (browser facts) and *semantic* (meaning), and keep
+create by hand, both _mechanical_ (browser facts) and _semantic_ (meaning), and keep
 them apart. **Detailed plan: [`plans/M7-know-the-pages.md`](plans/M7-know-the-pages.md).**
 Design: ADR-0010 (full page capture), ADR-0011 (retention levels: full / digest /
 vectors / skip — process in memory, keep only what's needed), ADR-0012 (own embedding
 implementation adapted from an earlier project).
 
 ### M7.1 Capture & extract (ADR-0010)
+
 - [ ] All-sites capture script (thin): rendered HTML on load / in-page navigation / idle,
       gzip + size cap; injected into already-loaded tabs at startup
 - [ ] Server extraction queue (Python): main text, metadata, OpenGraph, schema.org JSON-LD,
@@ -363,12 +385,14 @@ implementation adapted from an earlier project).
 - [ ] Skip list (empty by default); forget a site's captured content
 
 ### M7.2 Mechanical structure (no models)
+
 - [ ] Opened together (same window, close in time), watched/read in sequence (activity log)
 - [ ] Same content at different URLs (content hash / canonical URL) → real duplicates
 - [ ] Link graph: which open/stashed items link to each other
 - [ ] Derived-data table: source, model/method, confidence; never overwrites facts or your edits
 
 ### M7.3 Semantic structure (local models)
+
 - [ ] Local embeddings via an existing embedding stack (llama-server + official GGUFs,
       reference-verified): EmbeddingGemma-300m default; bge-m3 / Qwen3-Embedding-0.6B for
       multilingual and long text; content-only text (channel/site shown beside, not embedded)

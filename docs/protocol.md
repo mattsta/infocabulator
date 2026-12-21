@@ -6,6 +6,7 @@ Transport: one WebSocket per browser profile at
 (source of truth).
 
 ## Handshake
+
 1. Client connects, sends `hello` first.
 2. Server replies `welcome` (or `error` + close if protocol mismatch).
 3. Client sends a full `snapshot` immediately, then whenever the session changes.
@@ -41,8 +42,16 @@ Snapshots are **complete state**, not deltas (ADR-0004). The server diffs.
 ```jsonc
 // M7 — the rendered page, from the all-sites capture script (ADR-0010).
 // html_gz = base64(gzip(UTF-8 HTML)); the server caps the decompressed size at 16 MB.
-{ "type": "page_capture", "tab_uid": "uuid", "url": "https://…", "title": "…",
-  "language": "en", "html_gz": "H4sIA…", "reason": "load" }   // load | navigate | idle | hidden
+{
+  "type": "page_capture",
+  "tab_uid": "uuid",
+  "url": "https://…",
+  "title": "…",
+  "language": "en",
+  "html_gz": "H4sIA…",
+  "reason": "load",
+} // load | navigate | idle | hidden
+
 // page_meta (YouTube) also carries "description": the current video's own description.
 ```
 
@@ -66,17 +75,20 @@ Snapshots are **complete state**, not deltas (ADR-0004). The server diffs.
 ```
 
 ## Commands are request/response (ADR-0009)
+
 Every `command` must be answered with a `command_result` carrying the same
 `command_id` (`ok: false` + `error` on failure). The server waits up to 5 s and
 reports the outcome to whoever asked (dashboard, API). Ops are primitives; the
 server decides what to do, the extension only does it.
 
 ## Offline browsers (M4)
+
 `open`, `open_window`, `close` and `discard` sent to a browser that isn't connected
 are held in the server's outbox and delivered after its next first snapshot
 (expire after 24 h by default). `activate`, titles and grouping are never held.
 
 ## Versioning
+
 `protocol` is a single integer. Additive message types (e.g. M2 `page_meta`)
 do not bump it; servers ignore unknown client fields. Breaking changes bump it
 and the server rejects mismatched clients with a readable error.

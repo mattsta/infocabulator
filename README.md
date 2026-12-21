@@ -8,12 +8,12 @@ duplicate pages) help you decide what to keep. Several machines can share one li
 
 ```
 ┌──────────── Firefox ────────────┐          ┌──────────── infocab server (Python) ─────────────┐
-│ extension/  (thin bridge, no    │  WS+HTTP │ bridge → session sync → items / placements        │
-│ build step, plain ES modules)   │ ───────► │ page capture → extract → embed (local llama.cpp)  │
-│  • stable tab/window UIDs       │ ◄─────── │ search: titles, page text, meaning (SQLite)       │
-│  • session snapshots, captures  │ commands │ planner, review, discover (topics, duplicates)    │
-│  • executes browser commands    │          │ dashboard (server-rendered HTML), JSON archive    │
-└─────────────────────────────────┘          └───────────────────────────────────────────────────┘
+│ extension/  (thin bridge, no    │  WS+HTTP │ bridge → session sync → items / placements       │
+│ build step, plain ES modules)   │ ───────► │ page capture → extract → embed (local llama.cpp) │
+│  • stable tab/window UIDs       │ ◄─────── │ search: titles, page text, meaning (SQLite)      │
+│  • session snapshots, captures  │ commands │ planner, review, discover (topics, duplicates)   │
+│  • executes browser commands    │          │ dashboard (server-rendered HTML), JSON archive   │
+└─────────────────────────────────┘          └──────────────────────────────────────────────────┘
 ```
 
 ## Quick start
@@ -26,24 +26,24 @@ make serve                                     # http://127.0.0.1:8737
 make token                                     # auth token + dashboard login link
 ```
 
-Load the extension: `about:debugging` → *This Firefox* → *Load Temporary Add-on…* →
+Load the extension: `about:debugging` → _This Firefox_ → _Load Temporary Add-on…_ →
 `extension/manifest.json`. In its options, paste the token. Full details, settings and
 troubleshooting: **[docs/runbook.md](docs/runbook.md)**.
 
 ## Repository map
 
-| Path | What lives there |
-|---|---|
-| `docs/runbook.md` | **How to run it**: server, models, extension, configuration, troubleshooting, release checklist |
-| `docs/roadmap.md` | **Project management source of truth** — milestones, status |
-| `docs/plans/` | Detailed iterative plan per milestone |
-| `docs/architecture.md` | System design, module responsibilities, data model, flows |
-| `docs/protocol.md` | Extension ⇄ server wire protocol |
-| `docs/interchange-format.md` | Export / import archive format |
-| `docs/decisions/` | Architecture Decision Records |
-| `CHANGELOG.md` | What each release contains |
-| `server/` | Python package `infocabulator` (uv project); `server/devtools/` end-to-end tooling |
-| `extension/` | Firefox WebExtension (MV2, plain JS, no bundler) |
+| Path                         | What lives there                                                                                |
+| ---------------------------- | ----------------------------------------------------------------------------------------------- |
+| `docs/runbook.md`            | **How to run it**: server, models, extension, configuration, troubleshooting, release checklist |
+| `docs/roadmap.md`            | **Project management source of truth** — milestones, status                                     |
+| `docs/plans/`                | Detailed iterative plan per milestone                                                           |
+| `docs/architecture.md`       | System design, module responsibilities, data model, flows                                       |
+| `docs/protocol.md`           | Extension ⇄ server wire protocol                                                                |
+| `docs/interchange-format.md` | Export / import archive format                                                                  |
+| `docs/decisions/`            | Architecture Decision Records                                                                   |
+| `CHANGELOG.md`               | What each release contains                                                                      |
+| `server/`                    | Python package `infocabulator` (uv project); `server/devtools/` end-to-end tooling              |
+| `extension/`                 | Firefox WebExtension (MV2, plain JS, no bundler)                                                |
 
 ## Common commands
 

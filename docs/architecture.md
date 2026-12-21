@@ -4,10 +4,10 @@
 
 Two processes, one responsibility each:
 
-| Component | Language | Responsibility | Must NOT |
-|---|---|---|---|
+| Component                    | Language                       | Responsibility                                                                                             | Must NOT                                                            |
+| ---------------------------- | ------------------------------ | ---------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
 | **Extension** (`extension/`) | plain JS, ES modules, no build | Observe the browser, give tabs/windows stable IDs, ship snapshots, execute commands, host a thin search UI | hold business logic, persist domain data, talk to third-party sites |
-| **Server** (`server/`) | Python ≥3.12 | Own all data, identity rules, metadata resolution, search, organization, export/import, dashboard | touch the browser directly (it only *asks* the extension) |
+| **Server** (`server/`)       | Python ≥3.12                   | Own all data, identity rules, metadata resolution, search, organization, export/import, dashboard          | touch the browser directly (it only _asks_ the extension)           |
 
 The extension is deliberately dumb: if the browser APIs required JS, it lives
 there; everything else is Python. (ADR-0001)
@@ -17,12 +17,12 @@ there; everything else is Python. (ADR-0001)
 **Item** — a piece of content, independent of where it is open.
 Identity comes from the content (`domain/identity.py`):
 
-| URL shape | Item key | Kind |
-|---|---|---|
-| `youtube.com/watch?v=ID`, `youtu.be/ID`, `/shorts/ID`, `/live/ID`, `/embed/ID` | `yt:ID` | `video` |
-| `youtube.com/playlist?list=L` | `ytpl:L` | `playlist` |
-| other `http(s)` | `url:` + normalized URL (lower-case host, no fragment, no tracking params, sorted query) | `page` |
-| `about:`, `moz-extension:`, `file:` … | `internal:` + URL | `internal` (never resolved) |
+| URL shape                                                                      | Item key                                                                                 | Kind                        |
+| ------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------- | --------------------------- |
+| `youtube.com/watch?v=ID`, `youtu.be/ID`, `/shorts/ID`, `/live/ID`, `/embed/ID` | `yt:ID`                                                                                  | `video`                     |
+| `youtube.com/playlist?list=L`                                                  | `ytpl:L`                                                                                 | `playlist`                  |
+| other `http(s)`                                                                | `url:` + normalized URL (lower-case host, no fragment, no tracking params, sorted query) | `page`                      |
+| `about:`, `moz-extension:`, `file:` …                                          | `internal:` + URL                                                                        | `internal` (never resolved) |
 
 **Agent** — one browser profile running the extension (`agent_id`, a UUID in
 `storage.local`). **Window** and **Placement** (an open tab) are namespaced by
@@ -82,6 +82,7 @@ Dependency direction: `api/bridge → services/resolution/interchange → storag
 ## 4. Key flows
 
 ### 4.1 Session sync
+
 1. Any tab/window event in the browser → background schedules a snapshot
    (debounce 750 ms, max wait 5 s). (ADR-0004)
 2. Snapshot = every normal window with every tab: uid, index, url, title,
@@ -93,7 +94,8 @@ Dependency direction: `api/bridge → services/resolution/interchange → storag
 4. The worker is woken if new jobs were queued.
 
 ### 4.2 Title truth
-Titles are *offered* to an item with a source; a lower-ranked source can never
+
+Titles are _offered_ to an item with a source; a lower-ranked source can never
 overwrite a higher one, equal rank refreshes:
 
 `session (restored tab) < page fetch < live tab < oEmbed < user`
@@ -103,22 +105,25 @@ before title); oEmbed outranks them for videos and every video is resolved
 through oEmbed anyway (it also supplies the channel).
 
 ### 4.3 Resolution
+
 External lookups are deliberately minimal (ADR-0008): **oEmbed** for videos and
 playlists (title, channel, thumbnail), paced ≤ 1 req/s with a host-wide pause on
 429/503; generic page titles only if opted in. Duration, progress and publish date
 come only from loaded pages via the content script's `page_meta` (M2).
 
 Job queue in SQLite (survives restarts). Worker takes due jobs, runs the
-resolver chain for the item kind; outcomes: *found* → apply, *gone* → mark
-unavailable, *retry* → backoff `60 s × 4^attempts` (≤ 6 h, ≤ 6 attempts),
-*unsupported* → next resolver. Requests are throttled per host; push-back pauses the whole host.
+resolver chain for the item kind; outcomes: _found_ → apply, _gone_ → mark
+unavailable, _retry_ → backoff `60 s × 4^attempts` (≤ 6 h, ≤ 6 attempts),
+_unsupported_ → next resolver. Requests are throttled per host; push-back pauses the whole host.
 
 ### 4.4 Search
+
 FTS5 with the `trigram` tokenizer over title, channel, url, tags, notes —
 substring matching, case-insensitive, instant at 10⁵ items. Terms < 3 chars use
 `LIKE`. Hits with an open placement rank first.
 
 ### 4.5 Commands (server → browser) — ADR-0009
+
 Dashboard/API → `BrowserActions` (bridge layer: turns a decision into primitive
 commands) → `AgentHub.request` → the agent's WebSocket → `background/commands.js`
 executes one WebExtension call → `command_result` resolves the awaiting request.
@@ -127,12 +132,14 @@ Browsers advertise optional features in `hello.capabilities`. The sidebar
 bypasses the server for jumping (it can call tab APIs itself).
 
 ### 4.7 Declutter (M5)
-`bridge/declutter.py` *records first, then closes*: tabs become entries of a named
+
+`bridge/declutter.py` _records first, then closes_: tabs become entries of a named
 stash (resume URL, order, source) in one transaction before any `close` command is
 sent, so a failed or offline close never loses anything. Restoring reuses
 `open_window`; the new window inherits the stash name via the command's result data.
 
 ### 4.8 Activity, attention and planning (M6)
+
 `storage/events.py` is an append-only activity log written by snapshot sync
 (added/opened/closed), curation (status/tags), declutter (stash/restore) and the
 player (watched). `services/activity.py` measures attention from active-tab /
@@ -141,6 +148,7 @@ the pure maths (remaining time, value, knapsack, first-fit-decreasing week plan)
 `services/planner.py` and `services/review.py` feed the Plan and Review pages.
 
 ### 4.9 Page content and structure (M7 — ADR-0010/0011/0012)
+
 One ingestion pipeline for pages, transcripts and PDFs: the extension ships the rendered
 page; the server extracts, normalizes, chunks, embeds and derives **in memory**, then a
 per-site **retention level** (`full` / `digest` / `vectors` / `skip`) decides what is
@@ -154,12 +162,13 @@ then words inside pages, then meaning; bulk browser actions use exact matches on
 Detailed plan: `docs/plans/M7-know-the-pages.md`.
 
 ### 4.6 Query language & organizing (M3)
+
 `domain/query.py` parses `terms #tag is:queued is:open kind:video p:2 sort:length`
 into an `ItemQuery`; `storage/item_query.py` (`ItemFinder`, read-only, joins
 items/tags/placements/windows) applies filters, FTS supplies relevance order.
 Sorting is a `SortSpec` (field + direction) over any column; SQLite gets a
 `host(url)` function so site sorting/filtering stays in SQL. `ItemFinder` is the
-*only* way to turn a query into items and always applies the free-text part itself
+_only_ way to turn a query into items and always applies the free-text part itself
 (a bulk action once ignored it — see roadmap M5). Saved views are named
 query strings plus dashboard columns. `services/explore.py` arranges the same
 search results as trees along a chosen dimension (tag, domain, channel, date,
@@ -167,6 +176,7 @@ status, window). `services/curation.py` holds human edits
 (status, priority, notes, user titles, tags, window names, views) and triage order.
 
 ### 4.10 End-to-end tooling (`server/devtools/`)
+
 Not shipped in the package. `harness.py` runs the real app in-process (uvicorn in a thread,
 throwaway data dir) and speaks the wire protocol as a simulated browser; `chrome.py` drives
 headless Chrome over the DevTools protocol for real pages and screenshots; `firefox.py`
@@ -175,20 +185,24 @@ control, response recording); `checks.py` / `firefox_checks.py` hold the named c
 `make e2e`, `make e2e-real`, `make e2e-firefox`.
 
 ## 5. Security
+
 Server binds to 127.0.0.1 by default. Every request needs a token as
 `Authorization: Bearer`, `?token=` on the WebSocket, or an HttpOnly SameSite
 cookie set by `/ui/login`:
+
 - the **owner token** (data dir, mode 0600) — accepted only from loopback;
 - **device tokens** (M4) — issued by pairing, stored as SHA-256, revocable,
   usable from the network when the hub binds beyond loopback (ideally with TLS).
-Device management is owner-only. Outbound requests: YouTube oEmbed and (configurable)
-page-title fetches only. No cookies are sent to third-party sites.
+  Device management is owner-only. Outbound requests: YouTube oEmbed and (configurable)
+  page-title fetches only. No cookies are sent to third-party sites.
 
 ## 6. Data directory
+
 `platformdirs.user_data_dir("infocabulator")` (macOS: `~/Library/Application Support/infocabulator`),
 override with `INFOCAB_DATA_DIR`. Contains `infocab.sqlite3` and `token`.
 
 ## 7. Multiple machines (M4) and federation (unscheduled)
+
 **M4 — LAN hub (ADR-0007):** one server, many extensions across machines. Already
 supported by the model: agents are namespaced, so remote browsers are just more
 agents. M4 adds per-device tokens, optional TLS, machine provenance
