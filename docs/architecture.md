@@ -166,6 +166,12 @@ search results as trees along a chosen dimension (tag, domain, channel, date,
 status, window). `services/curation.py` holds human edits
 (status, priority, notes, user titles, tags, window names, views) and triage order.
 
+### 4.10 End-to-end tooling (`server/devtools/`)
+Not shipped in the package. `harness.py` runs the real app in-process (uvicorn in a thread,
+throwaway data dir) and speaks the wire protocol as a simulated browser; `chrome.py` drives
+headless Chrome over the DevTools protocol for real pages and screenshots; `checks.py` holds
+the named checks behind `make e2e` / `make e2e-real`.
+
 ## 5. Security
 Server binds to 127.0.0.1 by default. Every request needs a token as
 `Authorization: Bearer`, `?token=` on the WebSocket, or an HttpOnly SameSite

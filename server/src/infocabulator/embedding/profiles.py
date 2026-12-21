@@ -16,6 +16,7 @@ PURPOSES = ("query", "document", "clustering")
 class EmbeddingProfile:
     name: str
     file: str  # GGUF file name under <models dir>/<name>/
+    repo: str  # official Hugging Face repository the file comes from (`infocab models install`)
     port: int
     context: int  # tokens; llama.cpp errors (never truncates) above this
     dims: int
@@ -47,6 +48,7 @@ PROFILES: dict[str, EmbeddingProfile] = {
         EmbeddingProfile(
             name="embeddinggemma-300m",
             file="embeddinggemma-300M-Q8_0.gguf",
+            repo="ggml-org/embeddinggemma-300M-GGUF",
             port=18761,
             context=2048,
             dims=768,
@@ -59,6 +61,7 @@ PROFILES: dict[str, EmbeddingProfile] = {
         EmbeddingProfile(
             name="bge-m3",
             file="bge-m3-q8_0.gguf",
+            repo="ggml-org/bge-m3-Q8_0-GGUF",
             port=18762,
             context=8192,
             dims=1024,
@@ -67,6 +70,7 @@ PROFILES: dict[str, EmbeddingProfile] = {
         EmbeddingProfile(
             name="qwen3-embedding-0.6b",
             file="Qwen3-Embedding-0.6B-Q8_0.gguf",
+            repo="Qwen/Qwen3-Embedding-0.6B-GGUF",
             port=18763,
             context=16384,
             dims=1024,

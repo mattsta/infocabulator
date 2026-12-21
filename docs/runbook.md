@@ -2,8 +2,11 @@
 
 ## 0. Prerequisites
 - macOS/Linux with [`uv`](https://docs.astral.sh/uv/) (manages Python for you)
-- Firefox ≥ 128
+- Firefox ≥ 139 (tab groups)
+- [`llama.cpp`](https://github.com/ggml-org/llama.cpp) for meaning search and topics:
+  `brew install llama.cpp` (provides `llama-server`). Without it everything else still works.
 - Node/npx only if you want `make ext-run`, `make ext-lint`, or to build/sign the extension
+- Google Chrome only for `make e2e-real` (automated real-page checks)
 
 ## 1. Start the server
 
@@ -19,6 +22,19 @@ Check it from another terminal:
 curl -s http://127.0.0.1:8737/api/health     # {"ok":true,...}
 make token                                    # prints token + dashboard login link
 ```
+
+### 1b. Embedding model (first time)
+
+```sh
+uv run --project server infocab models install            # the default model (~330 MB, once)
+uv run --project server infocab models install --from ~/somewhere/models   # or link files you have
+uv run --project server infocab models check              # each installed model runs
+```
+
+Files come from the models' official Hugging Face repositories and live in
+`<data dir>/models/<profile>/`. `--dry-run` only checks the source exists. The server starts
+`llama-server` on demand; with no model, search by words still works and Discover shows
+only the fact-based groups.
 
 The server must be running for search and sync. If it's down, the extension
 keeps retrying (1 s → 30 s backoff) and sends a full snapshot when it reconnects,
@@ -179,8 +195,12 @@ Then:
   `session`); URL-titled ones become searchable as oEmbed fills them in.
 - Non-YouTube tabs are not fetched: their title comes from Firefox (the saved
   title, or the live title once loaded).
+- Pages you have open are read **by your browser** as they load and processed locally
+  (text, key phrases, meaning vectors); with the default `digest` level the page text itself
+  is not kept. Tabs that were never loaded since a restart are read with Content → *Read now*.
 - Privacy: the only outbound requests are oEmbed lookups to youtube.com (plus
-  page-title fetches if you opt in). Nothing else leaves the machine.
+  page-title fetches if you opt in) and the one-time model download. Page content never
+  leaves the machine; private windows are never read.
 
 ## 7. Troubleshooting
 
@@ -195,4 +215,35 @@ Then:
 | Progress not updating | Reload the extension after upgrading (content scripts only attach to tabs loaded after that); then reload the YouTube tab |
 | Titles not appearing | `/api/status` → `pending_jobs`; server log for oEmbed errors (e.g. offline) |
 | Extension errors | `about:debugging` → Infocabulator → **Inspect** → Console |
+| Meaning search finds nothing / "meaning" missing | `infocab models check`; is `llama-server` installed? Content page shows how many items have vectors |
+| Discover → no topics | Needs ≥ 6 items with vectors; press *Read now* on Content after a restart, then *Find topics* |
+| Transcripts missing | Kept only when YouTube's own page loads them: turn captions on or open "Show transcript" once |
 | Start completely fresh | stop the server, delete the data directory (export first!) |
+
+## 8. Release checklist
+
+Automated (run before tagging a release):
+
+```sh
+make check       # ruff, server tests, extension tests, Mozilla's web-ext lint
+make e2e         # a real server + simulated browser: every page and endpoint answers
+make e2e-real    # + real pages via headless Chrome and the real model: meaning search
+                 #   finds the right pages, topics never mix subjects; screenshots
+                 #   land in server/e2e-artifacts/ for a visual pass
+```
+
+The tooling lives in `server/devtools/` (`uv run python -m devtools --help`): a live
+in-process server, a simulated browser speaking the wire protocol, and headless Chrome.
+It never launches Firefox (doing so can trigger Firefox's updater password prompt).
+
+Manual, in your real Firefox (things automation can't reach):
+
+1. Reload the extension; accept the new permissions (all websites, network requests).
+2. Sidebar connects; dashboard header shows your windows and tabs.
+3. Open an article, scroll halfway, close it; *Open* from the dashboard resumes there.
+4. Content → *Read now* reads unloaded tabs and unloads them again.
+5. A YouTube video with captions on → its item page shows a transcript; a search hit
+   shows ▶ m:ss and jumps there.
+6. A PDF opened in Firefox appears on Content with its text searchable.
+7. Discover → *Find topics* → *Group in browser* creates a Firefox tab group.
+8. Clicking an open item focuses the existing tab (no duplicate).

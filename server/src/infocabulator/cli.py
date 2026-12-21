@@ -35,8 +35,17 @@ def main(argv: list[str] | None = None) -> int:
     revoke = sub.add_parser("revoke", help="revoke a paired device's token")
     revoke.add_argument("name")
 
-    models = sub.add_parser("models", help="local embedding models: check | verify")
-    models.add_argument("action", choices=["check", "verify"])
+    models = sub.add_parser("models", help="local embedding models: install | check | verify")
+    models.add_argument("action", choices=["install", "check", "verify"])
+    models.add_argument(
+        "names", nargs="*", help="install: profile names (default: the configured profile)"
+    )
+    models.add_argument(
+        "--from", dest="source", type=Path, help="install: link from this folder, no download"
+    )
+    models.add_argument(
+        "--dry-run", action="store_true", help="install: only check the source exists"
+    )
 
     schema = sub.add_parser("schema", help="print the archive JSON Schema")
     schema.add_argument("--out", type=Path, help="write to a file instead of stdout")
@@ -188,6 +197,21 @@ def _models(settings: Settings, args: argparse.Namespace) -> int:
     from .services.embedding import LlamaEmbedder, verify
     from .storage import Store
 
+    if args.action == "install":
+        from .embedding.install import InstallError, install
+
+        names = args.names or [settings.embed_profile or "embeddinggemma-300m"]
+        unknown = [n for n in names if n not in PROFILES]
+        if unknown:
+            print(f"unknown profile(s): {', '.join(unknown)}; known: {', '.join(PROFILES)}")
+            return 2
+        try:
+            for name in names:
+                install(PROFILES[name], settings.models_dir, args.source, dry_run=args.dry_run)
+        except InstallError as exc:
+            print(f"✗ {exc}")
+            return 1
+        return 0
     if args.action == "check":
         ok = True
         for profile in PROFILES.values():
@@ -196,7 +220,8 @@ def _models(settings: Settings, args: argparse.Namespace) -> int:
             if not server.available:
                 print(
                     f"✗ {profile.name:<22} model or llama-server missing "
-                    f"({profile.gguf(settings.models_dir)})"
+                    f"({profile.gguf(settings.models_dir)}) — "
+                    f"`infocab models install {profile.name}`"
                 )
                 ok = ok and profile.name != settings.embed_profile
                 continue

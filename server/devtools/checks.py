@@ -1,0 +1,181 @@
+"""Named end-to-end checks. Each raises ``CheckFailed`` with a readable reason.
+
+- ``sweep``: every dashboard page and API endpoint answers, no server errors (offline)
+- ``real_pages``: real pages through Chrome → capture → real model → meaning search and
+  topics come out right (needs network, Chrome, installed models)
+- ``screenshots``: PNGs of the main dashboard pages for review
+"""
+
+from __future__ import annotations
+
+import time
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from .chrome import Chrome
+from .harness import LiveServer
+
+W = "https://en.wikipedia.org/wiki/"
+PY = "https://docs.python.org/3/library/"
+
+# Real pages in four subjects; topics should never mix subjects.
+SUBJECTS: dict[str, list[str]] = {
+    "optimization": [W + "Bin_packing_problem", W + "Knapsack_problem", W + "Linear_programming"],
+    "food": [W + "Spaghetti_aglio_e_olio", W + "Risotto", W + "Neapolitan_pizza"],
+    "python": [PY + "asyncio-task.html", PY + "threading.html", PY + "multiprocessing.html"],
+    "astronomy": [W + "Black_hole", W + "Neutron_star", W + "Galaxy"],
+}
+# Questions that share no title words with the page they should find.
+MEANING_QUERIES = {
+    "how to cook garlic noodles": W + "Spaghetti_aglio_e_olio",
+    "collapsed remnant of a massive star": W + "Neutron_star",
+    "run several things at once in a program": None,  # any python page
+}
+
+DASHBOARD_PAGES = [
+    "/ui",
+    "/ui?q=risotto",
+    "/ui?q=added:7d&c=title&c=added&c=opened&c=accessed&c=attention&c=watched&c=published",
+    "/ui/explore?by=topic",
+    "/ui/explore?by=site",
+    "/ui/explore?by=opened",
+    "/ui/discover",
+    "/ui/triage",
+    "/ui/plan?minutes=45",
+    "/ui/review",
+    "/ui/tags",
+    "/ui/sessions",
+    "/ui/sessions?closed=1",
+    "/ui/stash",
+    "/ui/cleanup",
+    "/ui/content",
+    "/ui/devices",
+]
+API_ENDPOINTS = [
+    "/api/health",
+    "/api/status",
+    "/api/search?q=risotto",
+    "/api/sessions",
+    "/api/agents",
+    "/api/tags",
+    "/api/views",
+    "/api/stashes",
+    "/api/export",
+]
+SCREENSHOT_PAGES = {
+    "library": "/ui",
+    "explore-topic": "/ui/explore?by=topic",
+    "discover": "/ui/discover",
+    "content": "/ui/content",
+    "plan": "/ui/plan",
+}
+
+
+class CheckFailed(AssertionError):
+    pass
+
+
+@dataclass
+class Report:
+    name: str
+    lines: list[str] = field(default_factory=list)
+
+    def note(self, line: str) -> None:
+        self.lines.append(line)
+        print(f"  {line}", flush=True)
+
+    def expect(self, ok: bool, reason: str) -> None:
+        if not ok:
+            raise CheckFailed(f"{self.name}: {reason}")
+
+
+def _simulated_session(server: LiveServer) -> None:
+    now = time.time() * 1000
+    urls = [u for pages in SUBJECTS.values() for u in pages]
+    urls.append("https://www.youtube.com/watch?v=dQw4w9WgXcQ")
+    with server.browser() as browser:
+        browser.snapshot(
+            [
+                {
+                    "url": u,
+                    "discarded": i % 2 == 0,
+                    "created_at": now - i * 6e4,
+                    "last_accessed": now - i * 3.6e6,
+                }
+                for i, u in enumerate(urls)
+            ]
+        )
+        time.sleep(0.5)
+
+
+def sweep(server: LiveServer) -> Report:
+    report = Report("sweep")
+    _simulated_session(server)
+    client = server.dashboard()
+    first_item = next(
+        iter(server.container.store.items.get_many([f"url:{SUBJECTS['astronomy'][0]}"])), None
+    )
+    pages = [*DASHBOARD_PAGES, *([f"/ui/item?key={first_item}"] if first_item else [])]
+    for path in [*pages, *API_ENDPOINTS]:
+        started = time.monotonic()
+        response = client.get(path)
+        ms = (time.monotonic() - started) * 1000
+        report.note(f"{response.status_code} {ms:6.0f} ms  {path}")
+        report.expect(response.status_code == 200, f"{path} answered {response.status_code}")
+    archive = client.get("/api/export").json()
+    exported = {i["key"] for i in archive["items"]}
+    missing = server.container.store.items.count() - len(exported)
+    report.expect(missing == 0, f"export is missing {missing} items")
+    report.expect(not server.errors.records, f"server logged errors: {server.errors.records}")
+    return report
+
+
+def real_pages(server: LiveServer, chrome: Chrome) -> Report:
+    report = Report("real_pages")
+    report.expect(server.container.embedder is not None, "server has no embedding model")
+    _simulated_session(server)
+    with server.browser() as browser:
+        for url in (u for pages in SUBJECTS.values() for u in pages):
+            browser.capture(url, chrome.html(url))
+    server.settle(sum(map(len, SUBJECTS.values())))
+    report.note(
+        f"captured {sum(map(len, SUBJECTS.values()))} pages: "
+        f"{server.container.store.content.stats()}"
+    )
+
+    client = server.dashboard()
+    for query, expected in MEANING_QUERIES.items():
+        hits = client.get("/api/search", params={"q": f"mode:meaning {query}"}).json()
+        top = hits[0]["item"]["url"] if hits else None
+        report.note(f"meaning {query!r} → {top}")
+        wanted = expected or PY
+        report.expect(top is not None and top.startswith(wanted), f"{query!r} found {top}")
+
+    run = server.container.topics.compute()
+    report.expect(run is not None, "no topic run")
+    subject_of = {u: s for s, pages in SUBJECTS.items() for u in pages}
+    for topic in run.topics:
+        urls = [k.removeprefix("url:") for k, _ in topic.members]
+        subjects = {subject_of.get(u, "other") for u in urls}
+        report.note(f"topic {topic.name!r}: {len(urls)} items, subjects {sorted(subjects)}")
+        report.expect(len(subjects) == 1, f"topic {topic.name!r} mixes {sorted(subjects)}")
+    report.expect(len(run.topics) >= 3, f"only {len(run.topics)} topics found (want ≥ 3)")
+    report.expect(not server.errors.records, f"server logged errors: {server.errors.records}")
+    return report
+
+
+def screenshots(server: LiveServer, chrome: Chrome, out: Path) -> Report:
+    report = Report("screenshots")
+    chrome.open(server.login_url("/ui"))
+    for name, path in SCREENSHOT_PAGES.items():
+        saved = chrome.screenshot(server.url + path, out / f"{name}.png")
+        report.note(f"{saved}")
+    return report
+
+
+CHECKS: dict[str, Callable[..., Report]] = {
+    "sweep": sweep,
+    "real-pages": real_pages,
+    "screenshots": screenshots,
+}

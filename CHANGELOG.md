@@ -1,0 +1,35 @@
+# Changelog
+
+Versions are shared by the server and the extension. Milestones: `docs/roadmap.md`.
+
+## 0.8.0 — 2026-12-21 · M7 Know the pages
+
+First release checkpoint. Everything below is automated-tested; items marked in the
+runbook's release checklist still need a pass in a real Firefox session.
+
+- **Page content:** pages are read by the browser as they load (articles, PDFs, YouTube
+  transcripts) and processed locally: text, key phrases, fingerprints, meaning vectors.
+  Retention per site: `full`, `digest` (default, no page text kept), `vectors`, `skip`.
+- **Search** in three tiers: titles, words inside pages, meaning — with snippets or the
+  matched section, and ▶ m:ss jumps into videos. Bulk actions use exact matches only.
+- **Reading:** reading time feeds the planner; scroll position resumes on open.
+- **Read unloaded tabs** after a restart, a few at a time, then unloads them again.
+- **Discover:** topics by meaning, tabs opened together, same content at different URLs,
+  pages linking to each other — applied only when you accept (tag, tab group, stash,
+  keep one copy) or dismissed for good. Explore gains a Topic view.
+- **Summaries** from a page's own sentences (`full` only); optional local chat model names
+  topics (`INFOCAB_LLM_URL`).
+- **Models:** `infocab models install | check | verify`; EmbeddingGemma 300M by default.
+- **Tooling:** `make e2e` / `make e2e-real` (reusable `server/devtools/`).
+- Requires Firefox 139+ (tab groups).
+- Fixed: relative-date filters (`added:7d`) used the wall clock instead of the app clock.
+
+## Earlier milestones (pre-release)
+
+- **M6 Plan & Resurface** — time-fitting planner, activity history, review of forgotten items.
+- **M5 Declutter** — stash / unload / restore, gather, window restore.
+- **M4 Many Machines** — LAN hub, paired devices, machine provenance, summon & remote control.
+- **M3 Organize** — tags, status, priority, named windows, triage, saved views, two-way bridge.
+- **M2 Know the Content** — durations and progress from live pages, duplicates, dead links.
+- **M1 See Everything** — stable identity, sync, real titles (oEmbed), search, jump, archive v1.
+- **M0 Foundations** — repository, docs, tooling.
