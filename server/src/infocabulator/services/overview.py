@@ -34,7 +34,8 @@ class AgentEntry:
 
 @dataclass(frozen=True, slots=True)
 class Stats:
-    items: int
+    items: int  # active items (open now)
+    history: int  # closed items kept (shown as a number only)
     open_tabs: int
     pending_jobs: int
     by_resolution: dict[str, int]
@@ -65,7 +66,8 @@ class SessionOverview:
     def stats(self) -> Stats:
         store = self._store
         return Stats(
-            items=store.items.count(),
+            items=store.active.count(),
+            history=store.active.history_count(),
             open_tabs=store.sessions.open_tab_count(),
             pending_jobs=store.jobs.pending_count(),
             by_resolution=store.items.count_by_resolution(),

@@ -123,12 +123,7 @@ class TriageService:
         self._store = store
 
     def next(self, skip: frozenset[str] = frozenset()) -> TriageState:
-        inbox = parse_query("is:inbox sort:oldest")
-        open_inbox = parse_query("is:inbox is:open sort:oldest")
-        candidates = self._store.finder.find(open_inbox, len(skip) + 1)
-        candidates += self._store.finder.find(inbox, len(skip) + 1)
+        candidates = self._store.finder.find(parse_query("is:inbox sort:oldest"), len(skip) + 1)
         item = next((i for i in candidates if i.key not in skip), None)
-        remaining = self._store.db.scalar(
-            "SELECT count(*) FROM items WHERE status = 'inbox' AND kind != 'internal'"
-        )
+        remaining = self._store.finder.count(parse_query("is:inbox"))
         return TriageState(item, remaining)

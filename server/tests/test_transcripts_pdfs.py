@@ -6,7 +6,7 @@ import io
 import json
 
 import pytest
-from conftest import HELLO, FakeEmbedder, auth, barrier
+from conftest import HELLO, FakeEmbedder, auth, barrier, open_tabs, snapshot_of
 
 from infocabulator.api.routes_ui import moment
 from infocabulator.content.policy import Retention
@@ -63,6 +63,7 @@ def make_pdf(text: str, title: str = "Spec") -> bytes:
 
 def test_transcript_is_searchable_and_chunks_carry_timestamps(store, clock):
     store.content.set_default_retention(Retention.FULL)
+    open_tabs(store, clock, YT)
     Ingestor(store, clock, FakeEmbedder()).process_now(
         Capture(YT, Source.TRANSCRIPT, text=TRANSCRIPT)
     )
@@ -107,6 +108,7 @@ def test_pdf_and_transcript_over_the_socket(client, container):
     with client.websocket_connect(f"/ws?token={container.auth.token}") as ws:
         ws.send_text(json.dumps(HELLO))
         ws.receive_text()
+        ws.send_text(json.dumps(snapshot_of("https://ex.com/plan.pdf", YT)))
         ws.send_text(
             json.dumps(
                 {

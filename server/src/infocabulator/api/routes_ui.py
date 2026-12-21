@@ -158,6 +158,7 @@ def _page(request: Request, template: str, **context: Any) -> Response:
         template,
         {
             "stats": c.overview.stats(),
+            "history_days": c.settings.history_days,
             "connected": set(connected),
             "group_agents": [a for a in connected if TAB_GROUPS in c.hub.capabilities(a)],
             "views": c.store.views.all(),

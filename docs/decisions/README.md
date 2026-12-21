@@ -17,3 +17,4 @@ Consequences. Superseding a decision = new ADR + mark the old one _Superseded by
 | [0010](0010-full-page-content-capture.md)         | Capture full page content from every loaded page                      | Accepted |
 | [0011](0011-content-retention-levels.md)          | Content retention levels: process everything, keep only what's needed | Accepted |
 | [0012](0012-own-embedding-implementation.md)      | Our own embedding implementation, adapted from an earlier project      | Accepted |
+| [0013](0013-active-only-by-default.md)           | Only open tabs matter: active by default everywhere; history expires   | Accepted |

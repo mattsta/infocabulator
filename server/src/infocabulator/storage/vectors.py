@@ -12,6 +12,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from .active import active_sql
 from .database import Database
 
 POOLED = -1
@@ -124,9 +125,10 @@ class VectorRepository:
         self._invalidate()
 
     def missing_items(self, profile: str, limit: int) -> list[str]:
-        """Items (not internal) without a pooled vector for this profile."""
+        """Active items without a pooled vector for this profile (history is never embedded)."""
         rows = self._db.query(
-            "SELECT i.key FROM items i WHERE i.kind != 'internal' AND NOT EXISTS ("
+            f"SELECT i.key FROM items i WHERE i.kind != 'internal' AND {active_sql()} "
+            "AND NOT EXISTS ("
             "SELECT 1 FROM vectors v WHERE v.item_key = i.key AND v.profile = ? AND v.chunk = -1)"
             " ORDER BY i.last_seen_at DESC LIMIT ?",
             (profile, limit),

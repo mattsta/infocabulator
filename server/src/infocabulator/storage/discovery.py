@@ -10,6 +10,7 @@ from collections import defaultdict
 from dataclasses import dataclass
 from datetime import datetime
 
+from .active import active_sql
 from .database import Database, dt_from_db, dt_to_db
 
 
@@ -74,9 +75,7 @@ class DiscoveryRepository:
     def scope(self, open_only: bool) -> set[str]:
         """Library items to suggest from: open tabs only, or everything incl. closed ones."""
         rows = self._db.query(
-            "SELECT i.key FROM items i WHERE i.kind != 'internal' AND (? = 0 OR EXISTS ("
-            "SELECT 1 FROM placements p JOIN windows w USING (agent_id, window_uid) "
-            "WHERE p.item_key = i.key AND w.is_open = 1))",
+            f"SELECT i.key FROM items i WHERE i.kind != 'internal' AND (? = 0 OR {active_sql()})",
             (1 if open_only else 0,),
         )
         return {r[0] for r in rows}

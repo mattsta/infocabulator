@@ -2,6 +2,20 @@
 
 Versions are shared by the server and the extension. Milestones: `docs/roadmap.md`.
 
+## 0.9.0 — 2026-12-21 · only open tabs matter (ADR-0013)
+
+- **Active by default, everywhere:** every page, count, search and suggestion covers items
+  open now — Library, Explore, Discover, Plan, Review, Triage, Tags, the header, the sidebar,
+  `/api/search`, `/api/status`. History appears only when asked: `is:any` (open and closed)
+  or `is:closed`. The header shows "N open items · M tabs · K in history".
+- **Background work skips history:** embedding catch-up, YouTube title lookups and topics
+  only process open items.
+- **History expires:** closed items you never curated (no tag, note, priority, status or
+  stash) are forgotten 30 days after they were last open — `INFOCAB_HISTORY_DAYS`, `0` keeps
+  everything. Curated items are kept. Without this, months of running would accumulate every
+  URL any tab ever showed.
+- **One definition of "open":** `storage/active.py`; a test fails if other code re-derives it.
+
 ## 0.8.3 — 2026-12-21 · Discover you can use
 
 - **Open tabs by default:** Discover looked at every item ever seen, including closed tabs.

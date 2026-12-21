@@ -255,8 +255,16 @@ def test_stale_browsers_windows_close_and_expired_commands_drop(store, clock):
     SessionSync(store, clock).apply_snapshot(agent(clock, "old"), [window("w", tab("t", YT))])
     store.outbox.put("c1", "old", "{}", clock(), clock() + timedelta(hours=1))
     keeper = Housekeeper(store, clock, stale_agent_hours=72)
-    assert keeper.run_once() == {"stale_windows_closed": 0, "commands_expired": 0}
+    assert keeper.run_once() == {
+        "stale_windows_closed": 0,
+        "commands_expired": 0,
+        "history_forgotten": 0,
+    }
     clock.advance(hours=73)
-    assert keeper.run_once() == {"stale_windows_closed": 1, "commands_expired": 1}
+    assert keeper.run_once() == {
+        "stale_windows_closed": 1,
+        "commands_expired": 1,
+        "history_forgotten": 0,
+    }
     assert store.sessions.open_tab_count() == 0
     assert store.sessions.placements_in_window("old", "w"), "layout is kept"

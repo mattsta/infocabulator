@@ -135,6 +135,14 @@ class DateFilter:
     older: bool = False
 
 
+class Scope(StrEnum):
+    """Which items a query covers. Default: only what is open now (storage/active.py)."""
+
+    ACTIVE = "active"  # open in an open window
+    CLOSED = "closed"  # history: no longer open anywhere
+    ANY = "any"
+
+
 @dataclass(frozen=True, slots=True)
 class ItemQuery:
     terms: tuple[str, ...] = ()
@@ -146,7 +154,7 @@ class ItemQuery:
     is_stashed: bool | None = None
     dates: tuple[DateFilter, ...] = ()
     mode: str = "both"  # both | exact | meaning
-    is_open: bool | None = None
+    scope: Scope = Scope.ACTIVE  # open tabs only, unless the query asks for history
     min_priority: int | None = None
     sort: SortSpec | None = None  # None → relevance with terms, recent without
 
@@ -162,6 +170,16 @@ class ItemQuery:
         return replace(self, sort=sort) if sort else self
 
 
+_SCOPE_WORDS = {
+    "open": Scope.ACTIVE,
+    "active": Scope.ACTIVE,
+    "closed": Scope.CLOSED,
+    "history": Scope.CLOSED,
+    "any": Scope.ANY,
+    "all": Scope.ANY,
+}
+
+
 def parse_query(text: str) -> ItemQuery:
     terms: list[str] = []
     tags: list[str] = []
@@ -172,7 +190,7 @@ def parse_query(text: str) -> ItemQuery:
     is_stashed: bool | None = None
     dates: list[DateFilter] = []
     mode = "both"
-    is_open: bool | None = None
+    scope: Scope | None = None
     min_priority: int | None = None
     sort: SortSpec | None = None
 
@@ -189,6 +207,9 @@ def parse_query(text: str) -> ItemQuery:
             if key == "is" and value == "stashed":
                 is_stashed = True
                 continue
+            if key == "is" and value in _SCOPE_WORDS:
+                scope = _SCOPE_WORDS[value]
+                continue
             if key == "idle" and (days := _parse_days(value)) is not None:
                 dates.append(DateFilter(DateField.VIEWED, days, older=True))
                 continue
@@ -197,9 +218,6 @@ def parse_query(text: str) -> ItemQuery:
                 if (days := _parse_days(value.lstrip("<>"))) is not None:
                     dates.append(DateFilter(DateField(key), days, older=older))
                     continue
-            if key == "is" and value in ("open", "closed"):
-                is_open = value == "open"
-                continue
             if key == "is" and value in ItemStatus._value2member_map_:
                 statuses.append(ItemStatus(value))
                 continue
@@ -233,7 +251,8 @@ def parse_query(text: str) -> ItemQuery:
         is_stashed=is_stashed,
         dates=tuple(dates),
         mode=mode,
-        is_open=is_open,
+        # Stashed items are closed by definition: `is:stashed` alone means any scope.
+        scope=scope or (Scope.ANY if is_stashed else Scope.ACTIVE),
         min_priority=min_priority,
         sort=sort,
     )

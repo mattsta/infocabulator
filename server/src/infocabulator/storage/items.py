@@ -6,6 +6,7 @@ from datetime import datetime
 
 from ..domain.identity import ItemKind
 from ..domain.models import Item, ItemStatus, Resolution, TitleSource
+from .active import active_sql
 from .database import Database, dt_from_db, dt_to_db, placeholders
 from .search_index import SearchIndex
 
@@ -104,6 +105,32 @@ class ItemRepository:
                 "UPDATE items SET kind = 'internal' WHERE key = ?", [(k,) for k in keys]
             )
         return len(keys)
+
+    def untouched_history(self, seen_before: datetime, limit: int) -> list[str]:
+        """Closed items last open before ``seen_before`` that you never curated: no tags,
+        notes, priority or status change, not stashed. These are what history expiry
+        forgets; anything you touched is kept."""
+        rows = self._db.query(
+            f"""
+            SELECT i.key FROM items i
+            WHERE i.kind != 'internal' AND NOT {active_sql()}
+              AND coalesce(i.last_seen_at, i.added_at) < ?
+              AND i.status = 'inbox' AND i.priority = 0 AND i.notes = ''
+              AND NOT EXISTS (SELECT 1 FROM item_tags t WHERE t.item_key = i.key)
+              AND NOT EXISTS (SELECT 1 FROM stash_items s WHERE s.item_key = i.key)
+            LIMIT ?
+            """,
+            (dt_to_db(seen_before), limit),
+        )
+        return [r[0] for r in rows]
+
+    def delete(self, keys: list[str]) -> None:
+        """Delete items; their placements, tags, vectors, captures, events … cascade."""
+        if not keys:
+            return
+        with self._db.transaction():
+            self._db.executemany("DELETE FROM items WHERE key = ?", [(k,) for k in keys])
+        self._index.refresh(keys)  # removes their title-index rows
 
     def count(self) -> int:
         return self._db.scalar("SELECT count(*) FROM items")

@@ -64,6 +64,7 @@ def status(request: Request) -> StatusOut:
         version=__version__,
         instance_id=c.instance_id,
         items=stats.items,
+        history=stats.history,
         open_tabs=stats.open_tabs,
         pending_jobs=stats.pending_jobs,
         by_resolution=stats.by_resolution,

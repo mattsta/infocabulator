@@ -156,3 +156,31 @@ class FakeEmbedder:
 
     def clustering(self, texts):
         return [self._vec(t) for t in texts]
+
+
+def open_tabs(store: Store, clock, *urls: str, agent_id: str = "agent-tabs") -> None:
+    """Make ``urls`` open tabs — the real precondition for any captured page (only active
+    items appear by default)."""
+    from infocabulator.services.session_sync import SessionSync
+
+    SessionSync(store, clock).apply_snapshot(
+        agent(clock, agent_id),
+        [window("open-tabs", *(tab(f"o{i}", u, index=i) for i, u in enumerate(urls)))],
+    )
+
+
+def snapshot_of(*urls: str) -> dict:
+    """Wire snapshot with ``urls`` open in one window (send after HELLO)."""
+    return {
+        "type": "snapshot",
+        "windows": [
+            {
+                "window_uid": "w-open",
+                "focused": True,
+                "tabs": [
+                    {"tab_uid": f"o{i}", "index": i, "url": u, "title": ""}
+                    for i, u in enumerate(urls)
+                ],
+            }
+        ],
+    }

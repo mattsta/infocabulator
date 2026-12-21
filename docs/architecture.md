@@ -163,7 +163,7 @@ Detailed plan: `docs/plans/M7-know-the-pages.md`.
 
 ### 4.6 Query language & organizing (M3)
 
-`domain/query.py` parses `terms #tag is:queued is:open kind:video p:2 sort:length`
+`domain/query.py` parses `terms #tag is:queued is:any kind:video p:2 sort:length` (scope: open items unless `is:closed`/`is:any`)
 into an `ItemQuery`; `storage/item_query.py` (`ItemFinder`, read-only, joins
 items/tags/placements/windows) applies filters, FTS supplies relevance order.
 Sorting is a `SortSpec` (field + direction) over any column; SQLite gets a
@@ -174,6 +174,12 @@ query strings plus dashboard columns. `services/explore.py` arranges the same
 search results as trees along a chosen dimension (tag, domain, channel, date,
 status, window). `services/curation.py` holds human edits
 (status, priority, notes, user titles, tags, window names, views) and triage order.
+
+### 4.11 What is active (ADR-0013)
+`storage/active.py` is the one definition of *active* (open in an open window): `active_sql()`
+for SQL, `Store.active` for Python. The query model's `scope` defaults to `ACTIVE`; every view,
+count and background job starts from the active set. Housekeeping forgets untouched history
+after `history_days` via `Store.forget_history` (each repository removes what it owns).
 
 ### 4.10 End-to-end tooling (`server/devtools/`)
 

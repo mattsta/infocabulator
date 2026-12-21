@@ -3,7 +3,7 @@
 import asyncio
 
 import pytest
-from conftest import FakeEmbedder, agent, window
+from conftest import FakeEmbedder, agent, open_tabs, window
 from test_declutter import FakeHub
 
 from infocabulator.api.routes_ui import highlight
@@ -40,6 +40,7 @@ def corpus(store, clock):
         ),
         "https://ex.com/pasta": ("Pasta", "garlic olive oil spaghetti dinner " * 6),
     }
+    open_tabs(store, clock, *docs)
     for url, (title, body) in docs.items():
         ingest.process_now(Capture(url, Source.PAGE, html=page(title, body)))
     sem = SemanticIndex(store, FakeEmbedder())
@@ -100,6 +101,7 @@ def test_bulk_actions_ignore_meaning_matches(store, clock):
 
 def test_api_and_dashboard_show_why(client, container):
     container.store.content.set_default_retention(Retention.FULL)
+    open_tabs(container.store, container.clock, "https://ex.com/s")
     container.ingest.process_now(
         Capture("https://ex.com/s", Source.PAGE, html=page("Notes", "zanzibar is here " * 5))
     )

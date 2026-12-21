@@ -25,7 +25,8 @@ def seed(store, clock):
 
 def test_substring_search_and_open_first(store, clock):
     seed(store, clock)
-    hits = SearchService(store).search("rust")
+    assert [h.item.title for h in SearchService(store).search("rust")] == ["Async Rust in depth"]
+    hits = SearchService(store).search("rust is:any")  # history only when asked; open first
     assert [h.item.title for h in hits] == ["Async Rust in depth", "Rust ownership explained"]
     assert hits[0].is_open and not hits[1].is_open
 
@@ -54,7 +55,8 @@ def test_quotes_in_query_are_safe(store, clock):
 
 def test_empty_query_lists_recent(store, clock):
     seed(store, clock)
-    assert len(SearchService(store).search("")) == 3
+    assert len(SearchService(store).search("")) == 2  # open items
+    assert len(SearchService(store).search("is:any")) == 3
 
 
 def test_search_sees_tags(store, clock):

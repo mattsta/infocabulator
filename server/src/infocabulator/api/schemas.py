@@ -189,7 +189,8 @@ class AgentOut(BaseModel):
 class StatusOut(BaseModel):
     version: str
     instance_id: str
-    items: int
+    items: int  # open now (active)
+    history: int = 0  # closed items kept; forgotten after INFOCAB_HISTORY_DAYS if untouched
     open_tabs: int
     pending_jobs: int
     by_resolution: dict[str, int]

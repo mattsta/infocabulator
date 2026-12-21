@@ -29,7 +29,7 @@ Legend: `[x]` done · `[ ]` todo · `[~]` in progress / partial
 | M7  | Know the pages   | Full page capture & extraction, then mechanical + semantic structure       | **Done — pending real-browser verification** |
 | M8  | Interface pass   | Modern UI libraries, richer visualizations, extension UX                   | In progress                                  |
 
-**Release checkpoint 0.8.1 (2026-12-21):** M0–M7 complete and verified in a real Firefox; see `CHANGELOG.md`. Automated gate: `make check`, `make e2e`, `make e2e-real`, `make e2e-firefox`; what remains manual is `docs/runbook.md` §8.
+**Release checkpoint 0.9.0 (2026-12-21):** only open tabs matter by default everywhere; history expires (ADR-0013). Earlier: **0.8.1 (2026-12-21):** M0–M7 complete and verified in a real Firefox; see `CHANGELOG.md`. Automated gate: `make check`, `make e2e`, `make e2e-real`, `make e2e-firefox`; what remains manual is `docs/runbook.md` §8.
 | — | Unscheduled | Server-to-server federation (multiple hubs syncing) | Design notes only |
 
 Order after M1 is a recommendation; reorder freely. M4 is cheap because the data

@@ -6,7 +6,7 @@ import gzip
 import json
 
 import pytest
-from conftest import HELLO, auth, barrier
+from conftest import HELLO, auth, barrier, open_tabs, snapshot_of
 
 from infocabulator.content.extract import extract_html, extract_text
 from infocabulator.content.fingerprint import content_hash, minhash, similarity
@@ -153,8 +153,9 @@ def test_search_inside_pages_depends_on_level(store, clock):
     key phrases come from the body, so frequent phrases *are* searchable — by design.)"""
     ingest = Ingestor(store, clock)
     store.content.set_site_policy("example.com", Retention.FULL)
-    ingest.process_now(Capture(URL, Source.PAGE, html=ARTICLE))
     other = "https://digest.example.org/a"
+    open_tabs(store, clock, URL, other)
+    ingest.process_now(Capture(URL, Source.PAGE, html=ARTICLE))
     ingest.process_now(Capture(other, Source.PAGE, html=ARTICLE.replace("Zanzibar", "Zanzibar")))
     search = SearchService(store)
     # body-only phrase: found on the `full` page only
@@ -183,6 +184,7 @@ def test_published_date_fills_the_item(store, clock):
 
 def test_youtube_description_is_its_own_source(store, clock):
     yt = "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
+    open_tabs(store, clock, yt)
     store.content.set_default_retention(Retention.FULL)
     Ingestor(store, clock).process_now(
         Capture(yt, Source.YOUTUBE, text="Official music video. Lyrics: never gonna give you up")
@@ -236,6 +238,7 @@ def test_page_capture_over_the_socket(client, container):
     with client.websocket_connect(f"/ws?token={container.auth.token}") as ws:
         ws.send_text(json.dumps(HELLO))
         ws.receive_text()
+        ws.send_text(json.dumps(snapshot_of(URL)))
         ws.send_text(
             json.dumps(
                 {

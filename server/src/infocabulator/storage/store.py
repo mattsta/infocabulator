@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import uuid
+from datetime import datetime
 from pathlib import Path
 
+from .active import ActiveItems
 from .content import ContentRepository
 from .database import Database
 from .devices import DeviceRepository
@@ -43,6 +45,17 @@ class Store:
         self.topics = TopicRepository(db)
         self.content = ContentRepository(db, self.meta)
         self.finder = ItemFinder(db, self.index, self.content)
+        self.active = ActiveItems(db)  # the one definition of "open now"
+
+    def forget_history(self, seen_before: datetime, batch: int = 500) -> int:
+        """Delete untouched closed items last open before ``seen_before`` (see
+        ItemRepository.untouched_history). Returns how many were forgotten."""
+        forgotten = 0
+        while keys := self.items.untouched_history(seen_before, batch):
+            self.content.forget(keys)
+            self.items.delete(keys)
+            forgotten += len(keys)
+        return forgotten
 
     @classmethod
     def open(cls, path: Path | str) -> Store:

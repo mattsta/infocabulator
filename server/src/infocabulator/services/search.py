@@ -6,7 +6,7 @@ from dataclasses import dataclass, replace
 from datetime import datetime
 
 from ..domain.models import Item, PlacementView
-from ..domain.query import RECENT, RELEVANCE, ItemQuery, SortSpec, parse_query
+from ..domain.query import RECENT, RELEVANCE, ItemQuery, Scope, SortSpec, parse_query
 from ..storage import Store
 
 
@@ -91,7 +91,7 @@ class SearchService:
         # Open tabs float up only for the two "no explicit order" sorts.
         open_first = (
             offset == 0
-            and query.is_open is None
+            and query.scope is Scope.ANY
             and query.effective_sort in (RELEVANCE, RECENT)
             and query.sort is None
         )

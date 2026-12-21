@@ -2,7 +2,7 @@ import pytest
 
 from infocabulator.domain.identity import ItemKind
 from infocabulator.domain.models import ItemStatus
-from infocabulator.domain.query import SortField, SortSpec, parse_query
+from infocabulator.domain.query import Scope, SortField, SortSpec, parse_query
 
 
 def test_full_syntax():
@@ -13,7 +13,7 @@ def test_full_syntax():
     assert q.terms == ("rust", "async")
     assert q.tags == ("learn/rust",)
     assert q.statuses == (ItemStatus.QUEUED, ItemStatus.WATCHING)
-    assert q.is_open is True
+    assert q.scope is Scope.ACTIVE
     assert q.kinds == (ItemKind.VIDEO,)
     assert q.sites == ("youtube.com",)
     assert q.min_priority == 2

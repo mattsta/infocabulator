@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime
 
+from .active import active_sql
 from .database import Database, dt_from_db, dt_to_db
 
 METADATA = "metadata"
@@ -32,11 +33,13 @@ class JobRepository:
         return cursor.rowcount > 0
 
     def enqueue_missing(self, now: datetime, kind: str = METADATA) -> int:
-        """Queue every pending item that has no job (self-healing after upgrades/imports)."""
+        """Queue every *active* pending item that has no job (self-healing after upgrades/
+        imports). History is never looked up."""
         cursor = self._db.execute(
-            """
+            f"""
             INSERT OR IGNORE INTO jobs (item_key, kind, next_at)
-            SELECT key, ?, ? FROM items WHERE resolution = 'pending' AND kind != 'internal'
+            SELECT i.key, ?, ? FROM items i
+            WHERE i.resolution = 'pending' AND i.kind != 'internal' AND {active_sql()}
             """,
             (kind, dt_to_db(now)),
         )

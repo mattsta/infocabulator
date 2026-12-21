@@ -89,17 +89,21 @@ def test_query_filters(seeded, clock):
     cur.edit_item(B, ItemEdit(add_tags=("learn/rust",)))
     cur.edit_item(C, ItemEdit(add_tags=("food",)))
     search = SearchService(seeded)
-    assert set(keys(search.search("#learn/rust"))) == {A, B}  # includes the subtree
+    # Only open items by default; B is closed and appears only when asked for.
+    assert keys(search.search("#learn/rust")) == [A]
+    assert set(keys(search.search("#learn/rust is:any"))) == {A, B}  # includes the subtree
     assert keys(search.search("#learn/rust/async")) == [A]
-    assert set(keys(search.search("#learn"))) == {A, B}
-    assert keys(search.search("#learn/ru")) == [], "prefix of a segment is not a parent"
+    assert set(keys(search.search("#learn is:any"))) == {A, B}
+    assert keys(search.search("#learn/ru is:any")) == [], "prefix of a segment is not a parent"
     assert keys(search.search("is:queued")) == [A]
-    assert set(keys(search.search("is:inbox"))) == {B, C}
+    assert set(keys(search.search("is:inbox"))) == {C}
+    assert set(keys(search.search("is:inbox is:any"))) == {B, C}
     assert set(keys(search.search("is:open"))) == {A, C}
+    assert set(keys(search.search(""))) == {A, C}  # the default is open
     assert keys(search.search("is:closed")) == [B]
     assert keys(search.search("p:2")) == [A]
     assert keys(search.search("rust is:closed")) == [B]
-    assert keys(search.search("#learn sort:oldest")) == [A, B]
+    assert keys(search.search("#learn sort:oldest is:any")) == [A, B]
 
 
 def test_tag_rename_moves_subtree_and_merges(seeded, clock):
@@ -120,7 +124,7 @@ def test_tag_delete_and_tree_counts(seeded, clock):
     cur.edit_item(A, ItemEdit(add_tags=("learn/rust/async",)))
     cur.edit_item(B, ItemEdit(add_tags=("learn/rust",)))
     tree = {n.path: n for n in seeded.tags.tree()}
-    assert (tree["learn"].direct, tree["learn"].total) == (0, 2)
+    assert (tree["learn"].direct, tree["learn"].total) == (0, 1)  # counts open items only
     assert tree["learn/rust"].children == ("learn/rust/async",)
     assert cur.delete_tag("learn/rust") == 2
     assert [t.path for t in seeded.tags.all()] == ["learn"]
@@ -130,12 +134,11 @@ def test_tag_delete_and_tree_counts(seeded, clock):
 def test_triage_order_open_first_then_oldest_and_skip(seeded, clock):
     triage = TriageService(seeded)
     first = triage.next()
-    assert first.item.key == A and first.remaining == 3  # open + oldest
-    assert triage.next(frozenset({A})).item.key == C  # next open one
-    assert triage.next(frozenset({A, C})).item.key == B  # closed
+    assert first.item.key == A and first.remaining == 2  # open items only, oldest first
+    assert triage.next(frozenset({A})).item.key == C
+    assert triage.next(frozenset({A, C})).item is None  # B is closed: not triaged
     CurationService(seeded, clock).edit_item(A, ItemEdit(status=ItemStatus.DROPPED))
-    assert triage.next().remaining == 2
-    assert triage.next(frozenset({B, C})).item is None
+    assert triage.next().remaining == 1
 
 
 def test_saved_views_roundtrip_through_archive(seeded, clock):

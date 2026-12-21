@@ -6,6 +6,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 
 from ..domain.tags import ancestors, normalize_tag_path
+from .active import active_sql
 from .database import Database, dt_to_db, placeholders
 from .search_index import SearchIndex
 
@@ -123,7 +124,8 @@ class TagRepository:
         direct = {
             r["tag_path"]: r["n"]
             for r in self._db.query(
-                "SELECT tag_path, count(*) AS n FROM item_tags GROUP BY tag_path"
+                "SELECT tag_path, count(*) AS n FROM item_tags t "
+                f"WHERE {active_sql('t', 'item_key')} GROUP BY tag_path"
             )
         }
         records = self.all()

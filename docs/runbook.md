@@ -92,6 +92,10 @@ resolution starts in the background.
   Change the shortcut in `about:addons` → ⚙ → _Manage Extension Shortcuts_.
 - **Dashboard:** sidebar footer → _Open dashboard_, or the login link from `make token`.
   _Library_ = search everything; _Sessions_ = browser → windows → tabs.
+- **Only open tabs, by default, everywhere** (ADR-0013): every page, count and search covers
+  items open now. Add `is:any` to include closed ones, `is:closed` for only those. Closed items
+  you never touched (no tag, note, priority, status, stash) are forgotten after 30 days
+  (`INFOCAB_HISTORY_DAYS`, `0` = keep).
 - **Search language** (sidebar and dashboard): `rust async #learn/rust is:queued is:open
 kind:video site:youtube.com p:2 sort:-added`. `sort:` takes any column (`added`, `accessed`,
   `title`, `length`, …), `-`/`+` for direction. Save any search as a _view_ (it keeps its
@@ -195,6 +199,7 @@ Then:
 | Hub bind address                            | `127.0.0.1` (this machine only)                            | `INFOCAB_HOST=0.0.0.0` (+ TLS)                                                  |
 | TLS                                         | off                                                        | `INFOCAB_TLS_CERT`, `INFOCAB_TLS_KEY`                                           |
 | Silent browser → its windows marked closed  | 72 h                                                       | `INFOCAB_STALE_AGENT_HOURS`                                                     |
+| Untouched closed items forgotten after | 30 days (`0` = keep forever) | `INFOCAB_HISTORY_DAYS` |
 | Queued commands for offline browsers expire | 24 h                                                       | `INFOCAB_COMMAND_TTL_HOURS`                                                     |
 
 ## 6. What to expect on the first big sync

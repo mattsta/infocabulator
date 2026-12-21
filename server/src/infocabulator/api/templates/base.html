@@ -28,7 +28,8 @@
     </nav>
     {% if stats %}
     <p class="stats">
-      {{ stats.items }} items · {{ stats.open_tabs }} open tabs
+      {{ stats.items }} open items · {{ stats.open_tabs }} tabs
+      {% if stats.history %}· <a class="muted" href="/ui?q=is:closed" title="Closed items you never curated are forgotten after {{ history_days|int }} days">{{ stats.history }} in history</a>{% endif %}
       {% if stats.pending_jobs %}· <span class="busy">{{ stats.pending_jobs }} resolving</span>{% endif %}
       {% if connected %}· <span class="ok">{{ connected|length }} browser{{ '' if connected|length == 1 else 's' }} connected</span>
       {% else %}· <span class="warn">no browser connected</span>{% endif %}

@@ -225,7 +225,7 @@ class TopicService:
         self.last_error: str | None = None
 
     def compute(
-        self, params: Params = Params(), scope: set[str] | None = None, scope_name: str = "all"
+        self, params: Params = Params(), scope: set[str] | None = None, scope_name: str = "open"
     ) -> TopicRun | None:
         """Cluster the items (in ``scope``, if given) that have a vector; persist the run."""
         if self._profile is None:
@@ -234,7 +234,9 @@ class TopicService:
         self.running = True
         try:
             matrix = self._store.vectors.matrix(self._profile, pooled=True)
-            rows_in = [i for i, k in enumerate(matrix.keys) if scope is None or k in scope]
+            if scope is None:
+                scope = self._store.active.keys()  # active only unless asked otherwise
+            rows_in = [i for i, k in enumerate(matrix.keys) if k in scope]
             keys = [matrix.keys[i] for i in rows_in]
             if len(keys) < 6:
                 self.last_error = "need at least 6 items with vectors"

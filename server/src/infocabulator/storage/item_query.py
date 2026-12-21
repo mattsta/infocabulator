@@ -10,15 +10,13 @@ from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
 
 from ..domain.models import Item
-from ..domain.query import DateField, ItemQuery, SortField
+from ..domain.query import DateField, ItemQuery, Scope, SortField
+from .active import active_sql
 from .database import Database, dt_to_db, placeholders
 from .items import _COLUMNS, _from_row
 from .search_index import SearchIndex
 
-_OPEN = (
-    "EXISTS (SELECT 1 FROM placements p JOIN windows w USING (agent_id, window_uid) "
-    "WHERE p.item_key = i.key AND w.is_open = 1)"
-)
+_OPEN = active_sql("i")  # the one definition (storage/active.py)
 
 # SQL expression per sortable field. NULLs always sort last, whatever the direction.
 _SORT_EXPR = {
@@ -153,15 +151,11 @@ class ItemFinder:
                 params.extend([site, "%." + site])
         if query.machines:
             ors = " OR ".join(
-                "replace(lower(a.machine), ' ', '-') LIKE ? ESCAPE '\\' "
-                "OR a.agent_id LIKE ? ESCAPE '\\'"
+                "replace(lower(aa.machine), ' ', '-') LIKE ? ESCAPE '\\' "
+                "OR aa.agent_id LIKE ? ESCAPE '\\'"
                 for _ in query.machines
             )
-            clauses.append(
-                "EXISTS (SELECT 1 FROM placements p JOIN windows w USING (agent_id, window_uid) "
-                "JOIN agents a USING (agent_id) "
-                f"WHERE p.item_key = i.key AND w.is_open = 1 AND ({ors}))"
-            )
+            clauses.append(active_sql("i", on_agents=ors))
             for machine in query.machines:
                 like = _escape_like(machine) + "%"
                 params.extend([like, like])
@@ -185,8 +179,10 @@ class ItemFinder:
                 "AND (t.tag_path = ? OR substr(t.tag_path, 1, ?) = ?))"
             )
             params.extend([tag, len(tag) + 1, tag + "/"])
-        if query.is_open is not None:
-            clauses.append(_OPEN if query.is_open else f"NOT {_OPEN}")
+        if query.scope is Scope.ACTIVE:
+            clauses.append(_OPEN)
+        elif query.scope is Scope.CLOSED:
+            clauses.append(f"NOT {_OPEN}")
         return " AND ".join(clauses), params
 
 

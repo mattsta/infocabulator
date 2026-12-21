@@ -146,7 +146,9 @@ class Container:
             triage=TriageService(store),
             actions=actions,
             declutter=Declutter(store, actions, clock),
-            housekeeper=Housekeeper(store, clock, settings.stale_agent_hours),
+            housekeeper=Housekeeper(
+                store, clock, settings.stale_agent_hours, settings.history_days
+            ),
             worker=worker,
             http=http,
             instance_id=store.instance_id(),

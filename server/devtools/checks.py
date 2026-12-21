@@ -192,7 +192,10 @@ def idle(server: LiveServer, quiet_seconds: float = 30) -> Report:
     report.expect(container.embedder is not None, "server has no embedding model")
     profile = container.embedder.profile_name
     missing = lambda: len(container.store.vectors.missing_items(profile, 1_000_000))  # noqa: E731
-    report.note(f"library: {container.store.items.count()} items, {missing()} without a vector")
+    report.note(
+        f"library: {container.store.active.count()} open items "
+        f"({container.store.active.history_count()} in history), {missing()} without a vector"
+    )
     started = time.monotonic()
     wait_until(lambda: missing() == 0, 600, "the catch-up to finish")
     report.note(f"caught up in {time.monotonic() - started:.1f}s")

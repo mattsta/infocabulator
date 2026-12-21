@@ -14,6 +14,7 @@ from ..content.extract import Extracted
 from ..content.fingerprint import content_hash, minhash
 from ..content.policy import DEFAULT_RETENTION, Retention
 from ..domain.identity import identify
+from .active import active_sql
 from .database import Database, dt_from_db, dt_to_db, placeholders
 from .meta import MetaRepository
 
@@ -265,8 +266,17 @@ class ContentRepository:
         )
         return {r[0] for r in rows}
 
+    def forget(self, keys: list[str]) -> None:
+        """Drop the page-text index rows of deleted items (the other content tables
+        cascade from items)."""
+        if keys:
+            self._db.executemany("DELETE FROM content_fts WHERE item_key = ?", [(k,) for k in keys])
+
     def stats(self) -> dict[str, int]:
-        rows = self._db.query("SELECT retention, count(*) AS n FROM captures GROUP BY retention")
+        rows = self._db.query(
+            "SELECT retention, count(*) AS n FROM captures c "
+            f"WHERE {active_sql('c', 'item_key')} GROUP BY retention"
+        )
         return {r["retention"]: r["n"] for r in rows}
 
 

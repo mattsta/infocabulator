@@ -3,7 +3,7 @@
 import asyncio
 import json
 
-from conftest import HELLO, auth, barrier
+from conftest import HELLO, auth, barrier, snapshot_of
 from test_content import ARTICLE, URL
 from test_declutter import FakeHub
 
@@ -77,6 +77,7 @@ def test_scroll_fraction_over_the_socket(client, container):
     with client.websocket_connect(f"/ws?token={container.auth.token}") as ws:
         ws.send_text(json.dumps(HELLO))
         ws.receive_text()
+        ws.send_text(json.dumps(snapshot_of(URL)))
         ws.send_text(json.dumps({"type": "page_meta", "url": URL, "scroll_fraction": 0.75}))
         barrier(ws)
     item = client.get(f"/api/items/{KEY}", headers=auth(container)).json()["item"]
