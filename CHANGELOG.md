@@ -2,6 +2,29 @@
 
 Versions are shared by the server and the extension. Milestones: `docs/roadmap.md`.
 
+## 0.12.2 — 2026-12-29 · a tour, questions answered, every tool a command
+
+- **A tour of every screen** (README → Tour, `docs/tour.md`): screenshots of an invented
+  library, sharp at 2×, regenerated from the real app by `make walkthrough`. It also fails
+  when search by meaning misses a question or answers an unrelated one.
+- **Search by meaning answers questions:** "how do I cancel a task" found nothing (questions
+  score below the old fixed cut-off); matches now need ≥ 0.25 and to be within 0.08 of the
+  best one.
+- **Meaning map: eight topics coloured at once** — the three validated colours × a shape per
+  topic (● ■ ▲ ◆ ▼ ✚ ★ ▶), every combination unique; neighbouring clusters get different
+  colours.
+- README: a **security and privacy** section (local only, tokens, host check, what leaves the
+  machine, LAN mode status).
+- CI on GitHub Actions (Linux and macOS): `make check` and `make coldstart` on every push.
+- `make e2e-real` reads saved copies of its real pages (`uv run infocab-fixtures` refreshes
+  them), so it runs offline and gives the same result every time.
+- `INFOCAB_LOOKUPS=0`: no outbound lookups at all (fully offline). All checks run offline.
+- Every tool is a `uv run` command (`infocab-check`, `infocab-walkthrough`, `infocab-scale`,
+  `infocab-coldstart`, …); the conformance test rejects running modules through the
+  interpreter directly.
+- Fixed: Columns / Save view drew an empty box when closed; Triage showed the page title in
+  the condensed label font.
+
 ## 0.12.1 — 2026-12-21 · split a mixed topic; install anywhere
 
 - **Discover → Split…** for a topic that mixes unrelated pages: the ways its pages separate

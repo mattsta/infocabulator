@@ -113,6 +113,8 @@ class Container:
             follow_redirects=True,
             headers={"User-Agent": USER_AGENT, "Accept-Language": "en"},
         )
+        if resolvers is None and not settings.lookups:
+            resolvers = []  # INFOCAB_LOOKUPS=0: nothing leaves the machine
         if resolvers is None:
             # ADR-0008: the only external lookups. Everything else comes from live pages.
             resolvers = [

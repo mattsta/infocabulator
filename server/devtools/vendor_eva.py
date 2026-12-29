@@ -1,4 +1,4 @@
-"""Copy eva-ui into the dashboard's static files: ``uv run python -m devtools.vendor_eva SRC``.
+"""Copy eva-ui into the dashboard's static files: ``uv run infocab-vendor-eva SRC``.
 
 eva-ui is our private, vendored UI kit (ADR-0015). This copies ``css/`` and ``js/`` from a
 checkout of it (without the opt-in WebGPU post layer), its licence, and records the source
@@ -49,7 +49,7 @@ override in `static/app.css` (unlayered rules beat eva-ui's `@layer eva`).
 - Left out: the opt-in WebGPU post layer (`js/post/`, `js/components/post-layer.js`);
   demos, docs site and tests. Fonts are self-hosted separately (`static/vendor/fonts/`).
 
-Update: `uv run --project server python -m devtools.vendor_eva <path to eva-ui>`.
+Update: `uv run --project server infocab-vendor-eva <path to eva-ui>`.
 """
     )
     return commit

@@ -1,6 +1,6 @@
 """What would Split do to each topic? Dry run on a copy of a library (never the original).
 
-    uv run python -m devtools.topic_split [--library PATH] [--topic WORDS]
+    uv run infocab-topic-split [--library PATH] [--topic WORDS]
 
 For every topic of the latest run: the split options Discover → Split… would offer, cleanest
 first, with the pages in each group — to judge the split rule on real data.

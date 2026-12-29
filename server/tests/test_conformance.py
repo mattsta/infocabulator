@@ -82,15 +82,25 @@ def test_only_the_container_module_builds_the_container():
 
 
 LOCAL_PATHS = re.compile(
-    r"/Users/[A-Za-z]|/home/[a-z][a-z0-9_-]*/|~/repos/|/var/folders/|/private/tmp/|C:\\Users\\"
+    r"/Users/[A-Za-z]|/home/[a-z][a-z0-9_-]*/|~/repos/"  # conformance: allow
+    r"|/var/folders/|/private/tmp/|C:\\Users\\"  # conformance: allow
 )
 
 
 def tracked_text_files() -> list[Path]:
+    """Every file that is or will be in the repository (not ignored ones)."""
+    # tracked files and new ones not yet committed (but not ignored ones): a new file must
+    # not slip through until after it is committed
     names = subprocess.run(
-        ["git", "ls-files"], cwd=ROOT, capture_output=True, text=True, check=True
+        ["git", "ls-files", "--cached", "--others", "--exclude-standard"],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        check=True,
     ).stdout.split()
-    return [ROOT / n for n in names if not n.endswith((".woff2", ".png", ".lock", ".gguf"))]
+    return [
+        ROOT / n for n in names if not n.endswith((".woff2", ".png", ".webp", ".lock", ".gguf"))
+    ]
 
 
 def test_no_machine_specific_paths_in_tracked_files():
@@ -104,6 +114,40 @@ def test_no_machine_specific_paths_in_tracked_files():
             if LOCAL_PATHS.search(line) and "conformance: allow" not in line:
                 found.append(f"{path.relative_to(ROOT)}:{n}: {line.strip()[:100]}")
     assert not found, "paths of one machine (use generic ones):\n" + "\n".join(found)
+
+
+def test_tools_run_as_uv_entry_points_never_python_dash_m():
+    """Every tool is a ``uv run <entrypoint>`` — never the interpreter's -m / -c flags."""
+    # the shell form, and the argument-list form in code (a "-m" item before our package);
+    # both are built from pieces so the pattern never matches this file itself
+    bad = re.compile(
+        "python" + r" -[mc]\b" + "|" + r"""["']-[mc]["'],\s*["'](infocabulator|devtools)"""
+    )
+    found = [
+        f"{path.relative_to(ROOT)}:{n}"
+        for path in tracked_text_files()
+        if path.exists() and path.suffix not in (".woff2",)
+        for n, line in enumerate(path.read_text(errors="ignore").splitlines(), 1)
+        if bad.search(line)
+    ]
+    assert not found, f"use a uv run entry point instead: {found}"
+
+
+def test_every_entry_point_resolves_and_the_server_never_imports_devtools():
+    import importlib
+    import tomllib
+
+    scripts = tomllib.loads((ROOT / "server/pyproject.toml").read_text())["project"]["scripts"]
+    for name, target in scripts.items():
+        module, func = target.split(":")
+        assert callable(getattr(importlib.import_module(module), func)), name
+    users = [
+        f"{path.relative_to(ROOT)}:{line}"
+        for path in PACKAGE.rglob("*.py")
+        for name, line in imports(path)
+        if name.split(".")[0] == "devtools"
+    ]
+    assert not users, users
 
 
 def test_every_make_target_is_documented():
@@ -121,9 +165,7 @@ def test_every_module_is_in_the_architecture_module_map():
         for path in sorted(PACKAGE.rglob("*.py"))
         if path.name != "__init__.py" and path.name not in section
     ]
-    assert not missing, (
-        f"not in docs/architecture.md §3: {missing} — `uv run python -m devtools.module_map`"
-    )
+    assert not missing, f"not in docs/architecture.md §3: {missing} — `uv run infocab-module-map`"
 
 
 def test_every_module_says_what_it_is_for():

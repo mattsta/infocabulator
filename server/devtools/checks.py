@@ -16,6 +16,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from urllib.parse import urlencode
 
+from . import fixtures
 from .chrome import Chrome
 from .harness import LiveServer, wait_until
 
@@ -101,15 +102,21 @@ class Report:
             raise CheckFailed(f"{self.name}: {reason}")
 
 
+VIDEO = "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
+VIDEO_TITLE = "Rick Astley - Never Gonna Give You Up (Official Video)"
+
+
 def _simulated_session(server: LiveServer) -> None:
     now = time.time() * 1000
     urls = [u for pages in SUBJECTS.values() for u in pages]
-    urls.append("https://www.youtube.com/watch?v=dQw4w9WgXcQ")
+    urls.append(VIDEO)
     with server.browser() as browser:
         browser.snapshot(
             [
                 {
                     "url": u,
+                    # Firefox reports a tab's title itself; checks run offline (no lookups)
+                    "title": VIDEO_TITLE if u == VIDEO else "",
                     "discarded": i % 2 == 0,
                     "created_at": now - i * 6e4,
                     "last_accessed": now - i * 3.6e6,
@@ -148,7 +155,7 @@ def real_pages(server: LiveServer, chrome: Chrome) -> Report:
     _simulated_session(server)
     with server.browser() as browser:
         for url in (u for pages in SUBJECTS.values() for u in pages):
-            browser.capture(url, chrome.html(url))
+            browser.capture(url, fixtures.load(url))  # saved copies: offline, deterministic
     server.settle(sum(map(len, SUBJECTS.values())))
     report.note(
         f"captured {sum(map(len, SUBJECTS.values()))} pages: "

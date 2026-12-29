@@ -19,7 +19,10 @@ from .embedding import Embedder
 
 log = logging.getLogger(__name__)
 
-MEANING_FLOOR = 0.35  # cosine below this is noise for EmbeddingGemma (probe: 0.6 vs 0.09)
+MEANING_FLOOR = 0.25  # cosine below this is noise for EmbeddingGemma (unrelated text ≈ 0.1)
+MEANING_BAND = 0.08  # keep matches this close to the best one: a question ("how do I cancel a
+# task") scores ~0.3 against the right pages, a keyword query ~0.6 — a fixed 0.35 floor
+# dropped every answer to a question; a band keeps the few right pages either way
 SIMILAR_FLOOR = 0.45
 _QUERY_CACHE = 256
 
@@ -61,7 +64,10 @@ class SemanticIndex:
                 self._queries.popitem(last=False)
         return vector
 
-    def search(self, text: str, limit: int = 200, floor: float = MEANING_FLOOR) -> list[MeaningHit]:
+    def search(
+        self, text: str, limit: int = 200, floor: float = MEANING_FLOOR, band: float = MEANING_BAND
+    ) -> list[MeaningHit]:
+        """Pages by meaning: at least ``floor``, and within ``band`` of the best match."""
         query = self._query_vector(text)
         if query is None:
             return []
@@ -70,8 +76,10 @@ class SemanticIndex:
             return []
         scores = matrix.vectors @ query
         best: dict[str, int] = {}
-        for row in np.argsort(-scores):
-            if scores[row] < floor or len(best) >= limit:
+        order = np.argsort(-scores)
+        cut = max(floor, float(scores[order[0]]) - band) if len(order) else floor
+        for row in order:
+            if scores[row] < cut or len(best) >= limit:
                 break
             best.setdefault(matrix.keys[row], int(row))
         return [

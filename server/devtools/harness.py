@@ -119,10 +119,16 @@ class LiveServer:
 
 @contextlib.contextmanager
 def live_server(
-    *, models: bool = False, data_dir: Path | None = None, library: Path | None = None
+    *,
+    models: bool = False,
+    data_dir: Path | None = None,
+    library: Path | None = None,
+    lookups: bool = False,
 ) -> Iterator[LiveServer]:
     """Start a server on a free port. ``models=True`` uses the installed embedding models;
-    ``library`` starts from a *copy* of that database (the original is never opened)."""
+    ``library`` starts from a *copy* of that database (the original is never opened).
+    No outbound lookups unless ``lookups=True`` — checks use invented video IDs, which must
+    never reach YouTube."""
     with contextlib.ExitStack() as stack:
         if data_dir is None:
             data_dir = Path(stack.enter_context(tempfile.TemporaryDirectory(prefix="infocab-")))
@@ -139,6 +145,7 @@ def live_server(
             defaults,
             port=free_port(),
             embed_profile=defaults.embed_profile if models else "",
+            lookups=lookups,
         )
         token = OwnerToken.load_or_create(settings.token_path).token
         errors = ErrorLog()

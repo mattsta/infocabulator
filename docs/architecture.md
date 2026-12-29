@@ -42,7 +42,7 @@ last placements — a free "last known layout" that M4 turns into restorable sta
 ## 3. Module map (server)
 
 Generated from the code — each module's docstring, first line
-(`cd server && uv run python -m devtools.module_map`); `tests/test_conformance.py` fails
+(`cd server && uv run infocab-module-map`); `tests/test_conformance.py` fails
 when a module is missing here.
 
 ```
@@ -249,15 +249,19 @@ Detailed plan: `docs/plans/M7-know-the-pages.md`.
 
 ### 4.10 End-to-end tooling (`server/devtools/`)
 
-Not shipped in the package. `harness.py` runs the real app in-process (uvicorn on its own
-event loop, throwaway data dir) and speaks the wire protocol as a simulated browser (which
+Every tool is a `uv run infocab-…` entry point (`server/pyproject.toml`; the check runner is
+`infocab-check`); the server never imports `devtools` (a conformance test). `harness.py` runs the real app in-process (uvicorn on its own
+event loop, throwaway data dir, no outbound lookups) and speaks the wire protocol as a simulated browser (which
 can also answer commands); `chrome.py` drives headless Chrome over the DevTools protocol (real
 key input, screenshots); `firefox.py` drives a real headless Firefox over Marionette
 (installs the extension, privileged tab control, refuses to start while a Firefox update is
 staged); `checks.py` / `firefox_checks.py` hold the named checks behind `make e2e`,
 `make e2e-real`, `make e2e-pages`, `make e2e-firefox` — each check declares what it needs, and
 the runner fails a name it can't run. Also: `scale.py` (load test with budgets, `make scale`),
-`coldstart.py` (a fresh clone installs and runs, `make coldstart`), `topic_split.py` (what
+`coldstart.py` (a fresh clone installs and runs, `make coldstart`), `fixtures.py` (saved copies of the real pages `make e2e-real` reads, so it runs
+offline; `uv run infocab-fixtures` re-saves them), `walkthrough.py` +
+`walkthrough_data.py` (an invented library through the real paths, every screen photographed
+for `docs/tour.md`, `make walkthrough`), `topic_split.py` (what
 Split would offer, on a copy of a library), `module_map.py` (§3), `vendor_eva.py` /
 `vendor_fonts.py` (refresh the vendored UI kit and fonts), `shot.py` (screenshot any page).
 
@@ -277,6 +281,10 @@ Map/Structure/Compare/Model pages and HTML fragments; `static/meaning.js` only d
 and swaps fragments. Map positions are kept (`storage/map_positions.py`): new pages are placed
 by nearest neighbours, _Re-arrange_ re-lays and Procrustes-aligns onto the old map; topics carry
 a `stable_id` across runs (member overlap) with stability hysteresis.
+
+Colour on the map: 3 hues validated all-pairs (no fourth passes on a scatter) × one shape
+per slot (● ■ ▲ ◆ ▼ ✚ ★ ▶) — 8 groups coloured at once, each unique; a new group takes the
+free slot whose hue is least used nearby. Filled = read, ring = title only.
 
 ### 4.13 Interface (ADR-0015)
 

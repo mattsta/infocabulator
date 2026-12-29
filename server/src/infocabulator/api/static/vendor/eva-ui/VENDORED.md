@@ -9,4 +9,4 @@ override in `static/app.css` (unlayered rules beat eva-ui's `@layer eva`).
 - Left out: the opt-in WebGPU post layer (`js/post/`, `js/components/post-layer.js`);
   demos, docs site and tests. Fonts are self-hosted separately (`static/vendor/fonts/`).
 
-Update: `uv run --project server python -m devtools.vendor_eva <path to eva-ui>`.
+Update: `uv run --project server infocab-vendor-eva <path to eva-ui>`.

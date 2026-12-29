@@ -4,7 +4,7 @@
 every item (titles, and four sections for 600 open pages), 300 tagged. Then every page and
 operation that has to stay quick is timed against a budget; a miss fails the check.
 
-    uv run python -m devtools.scale            # or: make scale
+    uv run infocab-scale            # or: make scale
 """
 
 from __future__ import annotations

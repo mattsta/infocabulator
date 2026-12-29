@@ -1,4 +1,4 @@
-"""End-to-end checks against a real server: ``uv run python -m devtools CHECK...``.
+"""End-to-end checks against a real server: ``uv run infocab-check CHECK...``.
 
 sweep         every page and endpoint answers (offline, fast) — `make e2e`
 real-pages    real pages + real model: meaning search and topics — `make e2e-real`

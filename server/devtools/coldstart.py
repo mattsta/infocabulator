@@ -1,6 +1,6 @@
 """Fresh-install check: clone this repository into an empty folder and follow the README.
 
-    uv run python -m devtools.coldstart [--tests] [--models]     # or: make coldstart
+    uv run infocab-coldstart [--tests] [--models]     # or: make coldstart
 
 Proves a new machine needs nothing from this one: a clean clone (committed files only),
 ``uv sync``, the server started with an empty data directory on a free port, the dashboard

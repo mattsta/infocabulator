@@ -1,6 +1,6 @@
 """Print the server's module map from the code: each module with its docstring's first line.
 
-    uv run python -m devtools.module_map          # paste into docs/architecture.md §3
+    uv run infocab-module-map          # paste into docs/architecture.md §3
 
 The conformance test checks that every module is named in that section.
 """

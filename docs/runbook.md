@@ -180,7 +180,7 @@ kind:video site:youtube.com p:2 sort:-added`. `sort:` takes any column (`added`,
   them their own topic. Kept when topics refresh (new pages join the closest group); **Merge
   N split topics back** forgets them. **Topic detail** (Broader / Automatic / Finer) changes
   how big topics are everywhere. To see what Split would offer for every topic, without
-  changing anything: `cd server && uv run python -m devtools.topic_split [--topic WORDS]`.
+  changing anything: `cd server && uv run infocab-topic-split [--topic WORDS]`.
   (press **Find topics**), _Opened together_, _Same content at different URLs_ (**Keep one copy**),
   _Linked to each other_. Accept as a tag, a browser tab group or a stash, or dismiss for good.
 - **Read unloaded tabs:** Content → _Read now_ loads a few unloaded tabs at a time, reads them,
@@ -296,6 +296,7 @@ it again). Nothing else is written anywhere.
 | Data directory                              | `~/Library/Application Support/infocabulator` (macOS)       | `INFOCAB_DATA_DIR`                                                              |
 | Database / token                            | `infocab.sqlite3`, `token` (mode 0600) in the data dir      | delete `token` + restart to rotate, then re-paste                               |
 | YouTube oEmbed pacing                       | 1 request/s (+ jitter); 429/503 pauses all YouTube lookups  | `INFOCAB_OEMBED_INTERVAL` (seconds, min 0.25)                                   |
+| No outbound lookups at all (fully offline)  | lookups on (YouTube oEmbed titles)                          | `INFOCAB_LOOKUPS=0` — titles then come only from your browser                   |
 | Generic (non-YouTube) page-title fetching   | **off** — titles come from the live tab                     | `INFOCAB_RESOLVE_PAGES=1`                                                       |
 | Requests per host                           | ≤ 4/s (0.25 s spacing), 4 concurrent                        | code: `container.py`                                                            |
 | Retry schedule                              | 1 min × 4ⁿ, max 6 h, 6 attempts then `failed`               | code: `resolution/worker.py`                                                    |
@@ -376,7 +377,8 @@ Automated (run before tagging a release):
 ```sh
 make check       # ruff, server tests, extension tests, Mozilla's web-ext lint
 make e2e         # a real server + simulated browser: every page and endpoint answers
-make e2e-real    # + real pages via headless Chrome and the real model: meaning search
+make e2e-real    # + real pages (saved copies, offline; `uv run infocab-fixtures` refreshes
+                 #   them) and the real model: meaning search
                  #   finds the right pages, topics never mix subjects; screenshots
                  #   land in server/e2e-artifacts/ for a visual pass
 make e2e-pages   # every page, full length, in all six themes (script errors fail)
@@ -386,9 +388,11 @@ make e2e-firefox # the real extension in a real headless Firefox (throwaway prof
                  #   tabs, YouTube transcript, undo, background reading, sidebar theme
 make scale       # 800 tabs / 2 000 items: every page timed against its budget (§5b)
 make coldstart   # a fresh clone installs, starts, passes doctor and its tests
+make walkthrough # synthetic library → every screen re-photographed (docs/images, docs/tour.md);
+                 #   fails if search by meaning misses a question or answers nonsense
 ```
 
-The tooling lives in `server/devtools/` (`uv run python -m devtools --help`): a live
+The tooling lives in `server/devtools/` (`uv run infocab-check --help`): a live
 in-process server, a simulated browser speaking the wire protocol, and headless Chrome.
 The Firefox check refuses to start while a Firefox update is staged (restart your Firefox
 first). It runs its own Firefox with a throwaway profile and

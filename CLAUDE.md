@@ -28,6 +28,9 @@
 - `make serve`, `make token`, `make doctor`, `make ext-run`
 - `make e2e`, `make e2e-real`, `make e2e-pages`, `make e2e-firefox`, `make scale`,
   `make coldstart` (see the runbook's release checklist)
-- New module → a docstring and a line in architecture §3 (`uv run python -m devtools.module_map`)
+- New module → a docstring and a line in architecture §3 (`uv run infocab-module-map`)
 - Never write one machine's paths into tracked files (no home dirs, no private projects)
+- Every tool runs as a `uv run <entrypoint>` (`[project.scripts]` in `server/pyproject.toml`):
+  never run a module or snippet through the interpreter's `-m` / `-c` flags, anywhere — new
+  tool → new entry point
 - Server data dir override for experiments: `INFOCAB_DATA_DIR=<some temp dir> make serve`

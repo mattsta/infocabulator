@@ -460,6 +460,9 @@ user's: install the service, a day of real use, then the other machines (plan â†
 - [x] Repository ready to publish: local paths and private project names removed from all
       files and all history; `tests/test_conformance.py` guards layering, a pure domain,
       the module map, docstrings, machine-specific paths and documented make targets
+- [x] Synthetic walkthrough: every screen photographed for the README (`make walkthrough`);
+      it found and fixed: questions got no meaning matches, badge spacing, a duplicated split
+      option, empty collapsible frames, the Triage title font, a capture-count plural
 - [ ] Full QA walkthrough of every feature and integration (the user), then live use on
       several machines and the public release
 

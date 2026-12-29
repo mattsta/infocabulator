@@ -1,4 +1,4 @@
-"""Screenshot any page in headless Chrome: ``uv run python -m devtools.shot URL OUT``.
+"""Screenshot any page in headless Chrome: ``uv run infocab-shot URL OUT``.
 
 ``--serve DIR`` serves a directory on a free local port first (URL is then a path, e.g.
 ``/site/index.html``) — for looking at static references such as a UI kit's docs.

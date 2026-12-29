@@ -24,10 +24,12 @@
   const R = 4.5; // dot radius: ≥ 8px markers
 
   const STORE = "infocab.meaning";
+  const COLOURS = 3; // validated hues (app.css --map-1…3)
+  const SLOTS = 8; // groups coloured at once: colour × shape, each unique
   const saved = (() => { try { return JSON.parse(localStorage.getItem(STORE)) || {}; } catch { return {}; } })();
   const state = {
     mode: saved.mode && data.groups[saved.mode] ? saved.mode : "topic",
-    focus: {}, // mode → [id | null, id | null, id | null]: slot i is always colour i
+    focus: {}, // mode → SLOTS × (id | null): slot i is always colour i % 3 with shape i
     scale: 1, tx: 0, ty: 0,
     hover: null,
     selected: new Set(),
@@ -39,13 +41,39 @@
   // Colours follow groups, not ranks: each slot keeps its group across reloads and re-runs
   // (topic ids are stable). A group that disappeared frees its slot; only empty slots are
   // filled, with the largest groups not yet coloured.
+  // Eight slots = the 3 validated colours (all-pairs on a scatter: no 4th hue passes) ×
+  // 8 shapes — composite encoding, so every slot is unique and slots sharing a colour always
+  // differ in shape. A new group takes the free slot whose colour is least used nearby, so
+  // clusters of one colour sit far apart.
   for (const [mode, groups] of Object.entries(data.groups)) {
     const present = new Set(groups.map((g) => g.id));
-    const slots = (saved.focus?.[mode] || [null, null, null]).slice(0, 3).map((id) => (present.has(id) ? id : null));
-    while (slots.length < 3) slots.push(null);
+    const slots = (saved.focus?.[mode] || []).slice(0, SLOTS).map((id) => (present.has(id) ? id : null));
+    while (slots.length < SLOTS) slots.push(null);
+    const centre = centres(mode);
     const spare = groups.filter((g) => !NOT_A_GROUP.has(g.id) && !slots.includes(g.id));
-    for (let i = 0; i < 3; i++) if (slots[i] == null && spare.length) slots[i] = spare.shift().id;
+    for (const g of spare) {
+      const free = slots.map((id, i) => (id == null ? i : -1)).filter((i) => i >= 0);
+      if (!free.length) break;
+      slots[bestSlot(free, g.id, slots, centre)] = g.id;
+    }
     state.focus[mode] = slots;
+  }
+  function centres(mode) {
+    const sums = new Map();
+    for (const p of data.points) for (const id of p.g[mode] || []) {
+      const s = sums.get(id) || [0, 0, 0];
+      s[0] += p.x; s[1] += p.y; s[2] += 1; sums.set(id, s);
+    }
+    return new Map([...sums].map(([id, [x, y, n]]) => [id, [x / n, y / n]]));
+  }
+  function bestSlot(free, id, slots, centre) {
+    const here = centre.get(id);
+    const crowding = (slot) => slots.reduce((sum, other, j) => {
+      if (other == null || j % COLOURS !== slot % COLOURS || !here || !centre.get(other)) return sum;
+      const [x, y] = centre.get(other);
+      return sum + 1 / (Math.hypot(here[0] - x, here[1] - y) + 0.02);
+    }, 0);
+    return free.reduce((best, slot) => (crowding(slot) < crowding(best) ? slot : best), free[0]);
   }
   const remember = () => {
     try { localStorage.setItem(STORE, JSON.stringify({ mode: state.mode, focus: state.focus })); } catch {}
@@ -62,19 +90,34 @@
     const css = getComputedStyle(document.querySelector(".eva-shell"));
     const v = (name) => css.getPropertyValue(name).trim();
     return {
-      series: [v("--map-1"), v("--map-2"), v("--map-3")],
+      series: [v("--map-1"), v("--map-2"), v("--map-3")], // COLOURS validated hues
       other: v("--map-other"),
       ramp: [0, 1, 2, 3, 4].map((i) => v(`--map-ramp-${i}`)),
       bg: v("--eva-surface"), fg: v("--eva-ink"), muted: v("--eva-muted"),
     };
   }
 
-  // circle, square, triangle: one shape per colour slot (-1 = not in focus: small circle)
+  // One shape per slot: ● ■ ▲ ◆ ▼ ✚ ★ ▶ (-1 = not in focus: small circle). Polygons are
+  // unit outlines (x, y in −1…1), scaled by r.
+  const POLYGONS = {
+    2: [[0, -1.15], [1.05, 0.8], [-1.05, 0.8]],
+    3: [[0, -1.25], [1.1, 0], [0, 1.25], [-1.1, 0]],
+    4: [[0, 1.15], [1.05, -0.8], [-1.05, -0.8]],
+    5: [[-0.35, -1], [0.35, -1], [0.35, -0.35], [1, -0.35], [1, 0.35], [0.35, 0.35], [0.35, 1],
+        [-0.35, 1], [-0.35, 0.35], [-1, 0.35], [-1, -0.35], [-0.35, -0.35]],
+    6: Array.from({ length: 10 }, (_, i) => {
+      const a = -Math.PI / 2 + (i * Math.PI) / 5, k = i % 2 ? 0.5 : 1.25;
+      return [Math.cos(a) * k, Math.sin(a) * k];
+    }),
+    7: [[-0.85, -1.1], [1.15, 0], [-0.85, 1.1]],
+  };
   function mark(x, y, r, shape) {
     ctx.beginPath();
     if (shape === 1) ctx.rect(x - r * 0.9, y - r * 0.9, r * 1.8, r * 1.8);
-    else if (shape === 2) { ctx.moveTo(x, y - r * 1.15); ctx.lineTo(x + r * 1.05, y + r * 0.8); ctx.lineTo(x - r * 1.05, y + r * 0.8); ctx.closePath(); }
-    else ctx.arc(x, y, shape < 0 ? r * 0.8 : r, 0, Math.PI * 2);
+    else if (POLYGONS[shape]) {
+      POLYGONS[shape].forEach(([px, py], i) => (i ? ctx.lineTo : ctx.moveTo).call(ctx, x + px * r, y + py * r));
+      ctx.closePath();
+    } else ctx.arc(x, y, shape < 0 ? r * 0.8 : r, 0, Math.PI * 2);
   }
 
   // --- geometry -------------------------------------------------------------------------
@@ -113,9 +156,9 @@
       const i = ageBin(p.a);
       return i < 0 ? palette.other : palette.ramp[i];
     }
-    const slot = slotOf(p);
-    return slot < 0 ? palette.other : palette.series[slot];
+    return slotColour(slotOf(p));
   }
+  const slotColour = (slot) => (slot < 0 ? palette.other : palette.series[slot % COLOURS]);
   const focused = (p) => state.mode === "age" || slotOf(p) >= 0;
 
   // --- drawing --------------------------------------------------------------------------
@@ -228,14 +271,14 @@
     const focus = state.focus[state.mode];
     for (const g of data.groups[state.mode]) {
       const slot = focus.indexOf(g.id);
-      const button = chip(`${g.label} (${g.n})`, slot < 0 ? palette.other : palette.series[slot], slot >= 0, slot);
-      button.title = slot < 0 ? "Colour this group (takes a free colour, or the third one)" : "Stop colouring this group";
+      const button = chip(`${g.label} (${g.n})`, slotColour(slot), slot >= 0, slot);
+      button.title = slot < 0 ? "Colour this group (takes a free colour and shape, or the last one)" : "Stop colouring this group";
       button.addEventListener("click", () => {
         const i = focus.indexOf(g.id);
         if (i >= 0) focus[i] = null; // free the slot; the other colours stay put
         else {
-          const free = focus.indexOf(null);
-          focus[free >= 0 ? free : 2] = g.id;
+          const free = focus.map((id, j) => (id == null ? j : -1)).filter((j) => j >= 0);
+          focus[free.length ? bestSlot(free, g.id, focus, centres(state.mode)) : SLOTS - 1] = g.id;
         }
         remember(); renderLegend(); draw();
       });

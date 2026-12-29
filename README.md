@@ -18,6 +18,26 @@ duplicate pages) help you decide what to keep. Everything runs on your own machi
 
 Each install is its own island: one server per machine, for that machine's Firefox.
 
+## Tour
+
+Search by words or by meaning — a question finds the pages that answer it:
+
+![Search by meaning](docs/images/search-meaning.webp)
+
+Structure found for you, applied only when you accept it — topics by meaning, tabs opened
+together, identical pages:
+
+![Discover](docs/images/discover.webp)
+
+Every open page placed by what it is about:
+
+![Meaning map](docs/images/meaning-map.webp)
+
+**[The full tour](docs/tour.md)** shows every screen: Library, Sessions, Plan, Triage,
+Clean-up, Stash, Tags, Content, System, Activity, the ⌘K palette, splitting a topic, themes.
+The screenshots use a made-up library and are regenerated from the real app with
+`make walkthrough`.
+
 ## Install on a new machine
 
 ### 1. Prerequisites
@@ -98,6 +118,30 @@ only.
 Everything else — using it, settings, troubleshooting — is in
 **[docs/runbook.md](docs/runbook.md)**.
 
+## Security and privacy
+
+- **Local only by default.** The server listens on `127.0.0.1`: nothing else on the network
+  can reach it. Each install is its own island.
+- **Every request is authenticated:** the owner token (in the data dir, readable only by
+  you, accepted only from this machine) or a paired device's token. The dashboard keeps it
+  in an HttpOnly, SameSite cookie.
+- **The login link from `make token` contains the owner token** — treat it like a
+  password. After you use it, it is in your browser's history.
+- **Host check:** requests must be addressed to this machine (an IP, `localhost` or its own
+  name), which blocks DNS rebinding — a web page reaching the local server through a
+  domain it controls. More names: `INFOCAB_ALLOWED_HOSTS`.
+- **What leaves the machine:** YouTube oEmbed lookups for video titles and thumbnails, and
+  the one-time model download from Hugging Face. Fetching other pages' titles is off by
+  default. `INFOCAB_LOOKUPS=0` turns off every outbound lookup.
+- **Page content stays local:** pages are read by your browser and processed on this
+  machine; what is kept on disk follows the retention level (runbook §5). Private windows
+  are never read.
+- **Several machines (LAN hub)** — `INFOCAB_HOST=0.0.0.0` with TLS and device tokens — exists
+  but has not been reviewed for untrusted networks; it is off by default and not
+  recommended yet.
+- Found a security problem? Please open a private security advisory on the repository
+  rather than a public issue.
+
 ## Development
 
 ```sh
@@ -113,9 +157,11 @@ make e2e-firefox  # the real extension in a throwaway headless Firefox (refuses 
                   # Firefox update is staged; INFOCAB_FIREFOX=/path to choose a Firefox)
 make scale        # 800 tabs / 2 000 items: every page timed against its budget
 make coldstart    # a fresh clone in a temp folder installs, starts and passes its tests
+make walkthrough  # synthetic library → screenshots of every screen (docs/tour.md)
+uv run infocab-fixtures  # re-save the real pages make e2e-real reads (offline otherwise)
 ```
 
-Tooling lives in `server/devtools/` (`cd server && uv run python -m devtools --help`).
+Tooling lives in `server/devtools/` (`cd server && uv run infocab-check --help`).
 
 ## Repository map
 

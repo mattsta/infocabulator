@@ -17,6 +17,8 @@ class Settings:
     host: str = "127.0.0.1"
     port: int = DEFAULT_PORT
     # External lookups (ADR-0008): oEmbed always, paced; generic page fetching opt-in.
+    # lookups=False: no outbound lookups at all (fully offline; also every devtools server).
+    lookups: bool = True
     oembed_interval: float = 1.0
     resolve_pages: bool = False
     # Multi-machine hub (M4, ADR-0007)
@@ -72,6 +74,7 @@ class Settings:
             data_dir=Path(env.get("INFOCAB_DATA_DIR") or user_data_dir("infocabulator")),
             host=env.get("INFOCAB_HOST", "127.0.0.1"),
             port=int(env.get("INFOCAB_PORT", DEFAULT_PORT)),
+            lookups=_flag(env.get("INFOCAB_LOOKUPS", "1")),
             oembed_interval=max(0.25, float(env.get("INFOCAB_OEMBED_INTERVAL", 1.0))),
             resolve_pages=_flag(env.get("INFOCAB_RESOLVE_PAGES", "0")),
             tls_cert=Path(env["INFOCAB_TLS_CERT"]) if env.get("INFOCAB_TLS_CERT") else None,

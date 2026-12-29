@@ -1,4 +1,4 @@
-"""Self-host the eva-ui font faces: ``uv run python -m devtools.vendor_fonts``.
+"""Self-host the eva-ui font faces: ``uv run infocab-vendor-fonts``.
 
 The dashboard must not make requests to outside services (no Google Fonts), so the faces
 the themes use are downloaded once from the Fontsource mirror of Google Fonts (latin

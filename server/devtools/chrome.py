@@ -44,6 +44,11 @@ def find_chrome() -> str:
     )
 
 
+def _image(format: str) -> dict:
+    """Screenshot options: png, or webp/jpeg at a quality that keeps text crisp."""
+    return {"format": format} if format == "png" else {"format": format, "quality": 88}
+
+
 class Chrome:
     def __init__(self, ws: ClientConnection) -> None:
         self._ws = ws
@@ -141,23 +146,32 @@ class Chrome:
         time.sleep(0.3)
         return self.capture(path)
 
-    def capture(self, path: Path) -> Path:
+    def capture(self, path: Path, format: str = "png") -> Path:
         """Screenshot of the current page as it is now (no navigation)."""
-        data = self.call("Page.captureScreenshot", format="png")["data"]
+        data = self.call("Page.captureScreenshot", **_image(format))["data"]
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(base64.b64decode(data))
         return path
 
-    def screenshot(self, url: str, path: Path, width: int = 1300, height: int = 1400) -> Path:
+    def screenshot(
+        self,
+        url: str,
+        path: Path,
+        width: int = 1300,
+        height: int = 1400,
+        format: str = "png",
+        scale: float = 1,
+    ) -> Path:
+        """``width`` × ``height`` CSS pixels; ``scale`` 2 = a Retina-sharp image."""
         self.call(
             "Emulation.setDeviceMetricsOverride",
             width=width,
             height=height,
-            deviceScaleFactor=1,
+            deviceScaleFactor=scale,
             mobile=False,
         )
         self.open(url, settle=1.0)
-        data = self.call("Page.captureScreenshot", format="png")["data"]
+        data = self.call("Page.captureScreenshot", **_image(format))["data"]
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(base64.b64decode(data))
         return path
